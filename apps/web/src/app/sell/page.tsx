@@ -142,7 +142,7 @@ export default function SellPage() {
               <button
                 type="button"
                 onClick={() => router.push("/auth?callbackUrl=/sell")}
-                className="w-full flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#FF8738] via-[#FE9901] to-[#FFA05F] hover:from-[#FE9901] hover:to-[#FF8738] py-3.5 text-xs font-bold text-[#07152B] shadow-md shadow-[#FF8738]/25 hover:shadow-lg hover:shadow-[#FF8738]/35 transition-all cursor-pointer"
+                className="w-full flex items-center justify-center gap-2 rounded-full bg-[#F97316] hover:bg-[#EA580C] py-3.5 text-xs font-bold text-white shadow-md shadow-orange-500/25 hover:shadow-lg hover:shadow-orange-500/35 transition-all cursor-pointer"
               >
                 <UserCheck className="h-4 w-4" /> Sign In to List Items
               </button>
@@ -261,7 +261,7 @@ export default function SellPage() {
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
                     placeholder="e.g. Casio fx-991EX Calculator or Dell Latitude 5420"
-                    className="w-full rounded-xl border border-slate-200 dark:border-twilight-700 bg-slate-50 dark:bg-twilight-750 px-3.5 py-2.5 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:border-[#FF8738] focus:ring-2 focus:ring-[#FF8738]/20 focus:bg-white dark:focus:bg-twilight-750 focus:outline-none"
+                    className="w-full rounded-xl border border-slate-200 dark:border-twilight-700 bg-slate-50 dark:bg-twilight-750 px-3.5 py-2.5 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:border-[#F97316] focus:ring-2 focus:ring-[#F97316]/20 focus:bg-white dark:focus:bg-twilight-750 focus:outline-none"
                   />
                 </div>
 
@@ -386,7 +386,7 @@ export default function SellPage() {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="w-full flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#FF8738] via-[#FE9901] to-[#FFA05F] hover:from-[#FE9901] hover:to-[#FF8738] py-3.5 text-xs font-bold text-[#07152B] shadow-md shadow-[#FF8738]/25 hover:shadow-lg hover:shadow-[#FF8738]/35 transition-all disabled:opacity-50 cursor-pointer"
+                className="w-full flex items-center justify-center gap-2 rounded-full bg-[#F97316] hover:bg-[#EA580C] py-3.5 text-xs font-bold text-white shadow-md shadow-orange-500/25 hover:shadow-lg hover:shadow-orange-500/35 transition-all disabled:opacity-50 cursor-pointer"
               >
                 {isSubmitting ? (
                   <span className="flex items-center gap-2">

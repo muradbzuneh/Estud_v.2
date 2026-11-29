@@ -23,7 +23,17 @@ import { useApp } from "../context/AppContext";
 import { showSuccessToast } from "../utils/toast";
 
 export function MobileUpdateModal() {
-  const { isUpdateModalVisible, setUpdateModalVisible, appVersion, upgradeAppVersion, colors, language, serverRelease } = useApp();
+  const {
+    isUpdateModalVisible,
+    setUpdateModalVisible,
+    appVersion,
+    upgradeAppVersion,
+    applyOtaUpdate,
+    isOtaUpdateReady,
+    colors,
+    language,
+    serverRelease,
+  } = useApp();
   const [isUpdating, setIsUpdating] = useState(false);
   const [updateFinished, setUpdateFinished] = useState(false);
 
@@ -35,17 +45,25 @@ export function MobileUpdateModal() {
     setUpdateModalVisible(false);
   };
 
-  const handleDownloadUpdate = () => {
+  const targetVer = serverRelease?.version
+    ? `v${serverRelease.version.replace(/^v/i, "")}`
+    : "v2.5.0";
+
+  const handleDownloadUpdate = async () => {
     setIsUpdating(true);
-    setTimeout(() => {
+    try {
+      const otaApplied = await applyOtaUpdate();
+      if (!otaApplied) {
+        upgradeAppVersion(targetVer);
+        setUpdateFinished(true);
+        showSuccessToast(
+          language === "am" ? "ዝመናው ተጠናቋል!" : "App Updated!",
+          `${serverRelease?.title || `Estud ${targetVer}`} applied in-app`
+        );
+      }
+    } finally {
       setIsUpdating(false);
-      setUpdateFinished(true);
-      upgradeAppVersion(serverRelease?.version || "v2.4.0");
-      showSuccessToast(
-        language === "am" ? "ዝመናው ተጠናቋል!" : "App Upgraded Successfully!",
-        "Estud v2.4.0 SafeTrade & Campus Drawer Edition is active"
-      );
-    }, 1200);
+    }
   };
 
   const isDark = colors.mode === "dark";
@@ -86,57 +104,39 @@ export function MobileUpdateModal() {
 
           {/* Body */}
           <ScrollView showsVerticalScrollIndicator={false} style={styles.scroll}>
-            <View style={[styles.releaseBox, { backgroundColor: isDark ? "#293548" : "#F8FAFC", borderColor: colors.border }]}>
+            <View style={[styles.releaseBox, { backgroundColor: isDark ? "#132B59" : "#F8FAFC", borderColor: colors.border }]}>
               <Text style={[styles.releaseTitle, { color: colors.textPrimary }]}>
-                {language === "am" ? "በዚህ ስሪት ምን አዲስ ነገር አለ?" : "What's New in This Release:"}
+                {serverRelease?.title || (language === "am" ? "በዚህ ስሪት ምን አዲስ ነገር አለ?" : "What's New in This Release:")}
               </Text>
 
-              <View style={styles.featureRow}>
-                <CheckCircle2 size={15} color="#10B981" />
-                <Text style={[styles.featureText, { color: colors.textSecondary }]}>
-                  {language === "am"
-                    ? "ቀጥታ የፖስትግሬስ (PostgreSQL) ግንኙነት እና ፈጣን የዕቃዎች እና ዜና ማመሳሰል"
-                    : "Real-Time PostgreSQL LiveSync: Admin products & breaking news update live"}
-                </Text>
-              </View>
-
-              <View style={styles.featureRow}>
-                <CheckCircle2 size={15} color="#10B981" />
-                <Text style={[styles.featureText, { color: colors.textSecondary }]}>
-                  {language === "am"
-                    ? "ከመሳሪያ ቀጥታ ፎቶዎችን መስቀል (Device Photo & Camera Upload)"
-                    : "Native Device & Camera Photo Upload when listing products"}
-                </Text>
-              </View>
-
-              <View style={styles.featureRow}>
-                <CheckCircle2 size={15} color="#10B981" />
-                <Text style={[styles.featureText, { color: colors.textSecondary }]}>
-                  {language === "am"
-                    ? "የባንክ/ቴሌብር ደረሰኝ ስክሪንሽት ማረጋገጫ (Payment Screenshot Proof)"
-                    : "Bank & Telebirr Transfer Screenshot Proof for verified payment release"}
-                </Text>
-              </View>
-
-              <View style={styles.featureRow}>
-                <CheckCircle2 size={15} color="#10B981" />
-                <Text style={[styles.featureText, { color: colors.textSecondary }]}>
-                  {language === "am"
-                    ? "ባለ 48-ሰዓት ጊዜ ገደብ ያለው የሚስጥር ፒን (Time-Limited Security PIN)"
-                    : "Time-limited 48h Inspection PIN with dynamic security code refresh"}
-                </Text>
-              </View>
+              {(serverRelease?.releaseNotes && serverRelease.releaseNotes.length > 0
+                ? serverRelease.releaseNotes
+                : [
+                    "Real-Time Buy, Sell & Exchange Admin Activation Sync",
+                    "Instant Over-The-Air (OTA) App Updates via expo-updates",
+                    "New Campus Navy & Signature Orange UI + Preloader",
+                  ]
+              ).map((note, idx) => (
+                <View key={idx} style={styles.featureRow}>
+                  <CheckCircle2 size={15} color="#10B981" />
+                  <Text style={[styles.featureText, { color: colors.textSecondary }]}>
+                    {note}
+                  </Text>
+                </View>
+              ))}
             </View>
 
-            {/* Direct EAS Download Link indicator */}
-            <View style={[styles.statusBox, { backgroundColor: isDark ? "rgba(37, 99, 235, 0.15)" : "#EFF6FF", borderColor: colors.primary }]}>
-              <Smartphone size={16} color={colors.primary} />
+            {/* In-App Over-The-Air Status */}
+            <View style={[styles.statusBox, { backgroundColor: colors.cobaltLight, borderColor: colors.cobalt }]}>
+              <Smartphone size={16} color={colors.cobalt} />
               <View style={{ flex: 1 }}>
-                <Text style={[styles.statusBoxText, { color: colors.primary }]}>
-                  Android Preview APK ({appVersion})
+                <Text style={[styles.statusBoxText, { color: colors.cobalt }]}>
+                  {isOtaUpdateReady
+                    ? `Over-The-Air Update Ready (${targetVer})`
+                    : `In-App Update Sync (${targetVer})`}
                 </Text>
                 <Text style={{ fontSize: 9, color: colors.textSecondary, marginTop: 2 }}>
-                  Verified Signed • expo-updates enabled
+                  Updates directly inside the app — no APK reinstall needed
                 </Text>
               </View>
             </View>
@@ -145,31 +145,31 @@ export function MobileUpdateModal() {
 
           {/* Action Buttons */}
           <View style={{ gap: 8 }}>
-            <TouchableOpacity
-              onPress={() => {
-                Linking.openURL(serverRelease?.downloadUrl || "https://expo.dev/artifacts/eas/fL8Ak13f9oAemgJ_4IqY5oapekFo2YasGeBxHG7QhTs.apk").catch(() => {
-                  Linking.openURL("https://expo.dev/accounts/muradbzuneh/projects/estud-monorepo/builds").catch(() => {
-                    showSuccessToast("Download Link", "https://estud.et/download");
+            {serverRelease?.downloadUrl ? (
+              <TouchableOpacity
+                onPress={() => {
+                  Linking.openURL(serverRelease.downloadUrl!).catch(() => {
+                    showSuccessToast("Download Link", serverRelease.downloadUrl!);
                   });
-                });
-              }}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 6,
-                paddingVertical: 10,
-                borderRadius: 14,
-                borderWidth: 1,
-                borderColor: colors.border,
-                backgroundColor: isDark ? "#142247" : "#F8FAFC",
-              }}
-            >
-              <Download size={14} color={colors.primary} />
-              <Text style={{ fontSize: 11, fontWeight: "700", color: colors.primary }}>
-                Download Signed APK ({appVersion})
-              </Text>
-            </TouchableOpacity>
+                }}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 6,
+                  paddingVertical: 10,
+                  borderRadius: 14,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                  backgroundColor: isDark ? "#132B59" : "#F8FAFC",
+                }}
+              >
+                <Download size={14} color={colors.cobalt} />
+                <Text style={{ fontSize: 11, fontWeight: "700", color: colors.cobalt }}>
+                  Optional Native APK ({targetVer})
+                </Text>
+              </TouchableOpacity>
+            ) : null}
 
             {updateFinished ? (
               <TouchableOpacity

@@ -56,16 +56,16 @@ export function MobileSearchBar({
 
 const styles = StyleSheet.create({
   container: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     marginBottom: 14,
   },
   inputWrapper: {
     flexDirection: "row",
     alignItems: "center",
-    borderRadius: 24,
+    borderRadius: 16,
     borderWidth: 1,
     paddingHorizontal: 12,
-    height: 44,
+    height: 46,
   },
   searchIcon: {
     marginRight: 8,

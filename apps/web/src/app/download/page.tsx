@@ -26,8 +26,8 @@ export default function DownloadPage() {
   const handleDownload = () => {
     setDownloadStarted(true);
     const link = document.createElement("a");
-    link.href = "https://expo.dev/artifacts/eas/uuqMvjcZXGx4UEVJ97jHpuEvM4vVCl6fBgklW443JWI.apk";
-    link.download = "estud-v2.3.1.apk";
+    link.href = "https://expo.dev/artifacts/eas/SxbcJtzwuYavOiEIZ_6HibhHfngUvKcMxlBys8y_Xdg.apk";
+    link.download = "estud-v2.5.0.apk";
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -35,32 +35,32 @@ export default function DownloadPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#071328] text-white selection:bg-[#FE9901] selection:text-[#071328]">
+    <div className="min-h-screen flex flex-col bg-[#081C44] text-white selection:bg-[#F97316] selection:text-white">
       <Navbar />
 
       <main className="flex-1 max-w-5xl mx-auto w-full px-4 sm:px-6 py-10 space-y-12">
         {/* Breadcrumb */}
         <nav className="flex items-center gap-2 text-xs text-slate-400">
-          <Link href="/" className="hover:text-amber-400 transition">Marketplace</Link>
+          <Link href="/" className="hover:text-[#FB923C] transition">Marketplace</Link>
           <ChevronRight className="h-3 w-3 text-slate-600" />
           <span className="text-white font-medium">Download Mobile App</span>
         </nav>
 
         {/* Hero Banner */}
-        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0F224A] via-[#0A1733] to-[#060E20] border border-blue-500/20 p-8 sm:p-12 shadow-2xl">
-          <div className="absolute -top-24 -right-24 w-96 h-96 bg-[#FE9901]/10 rounded-full blur-3xl pointer-events-none" />
+        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0F2958] via-[#0A2047] to-[#050F26] border border-blue-500/20 p-8 sm:p-12 shadow-2xl">
+          <div className="absolute -top-24 -right-24 w-96 h-96 bg-[#F97316]/12 rounded-full blur-3xl pointer-events-none" />
           <div className="absolute -bottom-24 -left-24 w-96 h-96 bg-blue-500/10 rounded-full blur-3xl pointer-events-none" />
 
           <div className="relative z-10 grid grid-cols-1 md:grid-cols-12 gap-8 items-center">
             {/* Left Content */}
             <div className="md:col-span-7 space-y-5">
-              <div className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-amber-500/20 to-orange-500/20 border border-amber-500/30 px-3.5 py-1 text-xs font-bold text-amber-300">
+              <div className="inline-flex items-center gap-2 rounded-full bg-orange-500/15 border border-orange-500/30 px-3.5 py-1 text-xs font-bold text-[#FB923C]">
                 <Sparkles className="h-3.5 w-3.5" />
-                <span>OFFICIAL RELEASE &bull; v2.3.1 (STABLE)</span>
+                <span>OFFICIAL RELEASE &bull; v2.5.0 (STABLE)</span>
               </div>
 
               <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight leading-tight">
-                Get <span className="bg-gradient-to-r from-[#FF8738] via-[#FE9901] to-[#FFA05F] bg-clip-text text-transparent">Estud Mobile</span> for Android
+                Get <span className="bg-gradient-to-r from-[#F97316] via-[#FB923C] to-[#FDBA74] bg-clip-text text-transparent">Estud Mobile</span> for Android
               </h1>
 
               <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-xl">
@@ -71,7 +71,7 @@ export default function DownloadPage() {
               <div className="grid grid-cols-3 gap-3 py-2 text-xs">
                 <div className="rounded-xl bg-white/5 border border-white/10 p-2.5">
                   <div className="text-slate-400 text-[10px] uppercase font-bold">Version</div>
-                  <div className="font-mono font-bold text-amber-300">v2.3.1 Signed</div>
+                  <div className="font-mono font-bold text-[#FB923C]">v2.5.0 Signed</div>
                 </div>
                 <div className="rounded-xl bg-white/5 border border-white/10 p-2.5">
                   <div className="text-slate-400 text-[10px] uppercase font-bold">Format</div>
@@ -88,10 +88,10 @@ export default function DownloadPage() {
                 <button
                   type="button"
                   onClick={handleDownload}
-                  className="flex items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-[#FF8738] via-[#FE9901] to-[#FFA05F] hover:from-[#FE9901] hover:to-[#FF8738] px-6 py-4 text-sm font-black text-[#07152B] shadow-lg shadow-[#FF8738]/30 hover:shadow-xl hover:shadow-[#FF8738]/40 transition active:scale-[0.98] cursor-pointer"
+                  className="flex items-center justify-center gap-2.5 rounded-full bg-[#F97316] hover:bg-[#EA580C] px-6 py-4 text-sm font-black text-white shadow-lg shadow-orange-500/30 hover:shadow-xl hover:shadow-orange-500/40 transition active:scale-[0.98] cursor-pointer"
                 >
                   <Download className="h-5 w-5 stroke-[2.5]" />
-                  <span>{downloadStarted ? "Downloading APK..." : "Download Estud v2.3.0 APK"}</span>
+                  <span>{downloadStarted ? "Downloading APK..." : "Download Estud v2.5.0 APK"}</span>
                 </button>
 
                 <a

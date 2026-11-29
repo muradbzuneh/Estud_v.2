@@ -19,13 +19,14 @@ import {
   Sparkles,
   RefreshCw,
   FileCheck,
+  Repeat,
 } from "lucide-react-native";
 import { useApp } from "../context/AppContext";
 import { showSuccessToast, showInfoToast } from "../utils/toast";
 
 export function ActivityScreen() {
-  const { orders, completeOrder, approveOrderPayment, setActiveTab, colors, t, language } = useApp();
-  const [filter, setFilter] = useState<"active" | "completed">("active");
+  const { orders, exchanges, completeOrder, approveOrderPayment, setActiveTab, colors, t, language } = useApp();
+  const [filter, setFilter] = useState<"active" | "exchanges" | "completed">("active");
 
   const activeOrders = orders.filter((o) => o.status !== "completed");
   const completedOrders = orders.filter((o) => o.status === "completed");
@@ -60,7 +61,7 @@ export function ActivityScreen() {
         </View>
       </Animatable.View>
 
-      {/* Tabs: Active vs Completed */}
+      {/* Tabs: Active Orders vs Exchanges vs Completed */}
       <View style={[styles.tabToggle, { backgroundColor: isDark ? colors.cardElevated : "#F1F5F9" }]}>
         <TouchableOpacity
           onPress={() => setFilter("active")}
@@ -77,6 +78,23 @@ export function ActivityScreen() {
             ]}
           >
             {t.tabActiveEscrow} ({activeOrders.length})
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => setFilter("exchanges")}
+          style={[
+            styles.toggleBtn,
+            filter === "exchanges" && [styles.toggleBtnActive, { backgroundColor: colors.card }],
+          ]}
+        >
+          <Text
+            style={[
+              styles.toggleBtnText,
+              { color: filter === "exchanges" ? colors.primary : colors.textSecondary },
+              filter === "exchanges" && { fontWeight: "800" },
+            ]}
+          >
+            Exchanges ({exchanges.length})
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
@@ -98,8 +116,121 @@ export function ActivityScreen() {
         </TouchableOpacity>
       </View>
 
-      {/* Empty State */}
-      {displayOrders.length === 0 ? (
+      {filter === "exchanges" ? (
+        exchanges.length === 0 ? (
+          <Animatable.View
+            animation="fadeInUp"
+            duration={500}
+            style={[styles.emptyCard, { backgroundColor: colors.card, borderColor: colors.border }]}
+          >
+            <Repeat size={44} color={colors.textMuted} />
+            <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>
+              No exchange proposals yet
+            </Text>
+            <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
+              Open any item and tap &ldquo;Exchange&rdquo; to propose a student barter swap. All proposals require Admin activation first.
+            </Text>
+            <TouchableOpacity
+              onPress={() => setActiveTab("explore")}
+              style={[styles.browseBtn, { backgroundColor: colors.primary }]}
+            >
+              <Text style={styles.browseBtnText}>{t.heroExploreBtn}</Text>
+            </TouchableOpacity>
+          </Animatable.View>
+        ) : (
+          exchanges.map((ex, idx) => {
+            const isPending = ex.status === "PROPOSED";
+            const isRejected = ex.status === "REJECTED" || ex.status === "CANCELLED";
+            const isDone = ex.status === "COMPLETED" || ex.status === "HANDOVER_COMPLETED";
+            return (
+              <Animatable.View
+                key={ex.id}
+                animation="fadeInUp"
+                duration={400}
+                delay={idx * 80}
+                style={[styles.orderCard, { backgroundColor: colors.card, borderColor: colors.border }]}
+              >
+                <View style={styles.orderTopRow}>
+                  <View>
+                    <Text style={[styles.orderNumber, { color: colors.textPrimary }]}>
+                      {ex.exchangeNumber}
+                    </Text>
+                    <Text style={[styles.orderTime, { color: colors.textMuted }]}>{ex.createdAt}</Text>
+                  </View>
+                  <View
+                    style={[
+                      styles.statusBadge,
+                      isDone
+                        ? { backgroundColor: "rgba(16, 185, 129, 0.15)", borderColor: "#10B981" }
+                        : isRejected
+                        ? { backgroundColor: "rgba(239, 68, 68, 0.15)", borderColor: "#EF4444" }
+                        : isPending
+                        ? { backgroundColor: "rgba(249, 115, 22, 0.15)", borderColor: "#F97316" }
+                        : { backgroundColor: colors.cobaltLight, borderColor: colors.cobalt },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.statusBadgeText,
+                        {
+                          color: isDone
+                            ? "#10B981"
+                            : isRejected
+                            ? "#EF4444"
+                            : isPending
+                            ? "#F97316"
+                            : colors.cobalt,
+                        },
+                      ]}
+                    >
+                      {isPending
+                        ? "Awaiting Admin Activation"
+                        : isDone
+                        ? "Swap Completed"
+                        : isRejected
+                        ? "Declined"
+                        : `Activated (${ex.status})`}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 10 }}>
+                  <Image source={{ uri: ex.offeredImageUrl }} style={styles.productThumb} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 10, color: colors.textMuted, fontWeight: "700" }}>YOUR OFFER</Text>
+                    <Text numberOfLines={1} style={[styles.productTitle, { color: colors.textPrimary }]}>
+                      {ex.offeredTitle}
+                    </Text>
+                    <Text style={{ fontSize: 11, fontWeight: "800", color: colors.primary }}>
+                      ETB {ex.offeredValue.toLocaleString()}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 10 }}>
+                  <Image source={{ uri: ex.requestedImageUrl }} style={styles.productThumb} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 10, color: colors.textMuted, fontWeight: "700" }}>REQUESTED ITEM</Text>
+                    <Text numberOfLines={1} style={[styles.productTitle, { color: colors.textPrimary }]}>
+                      {ex.requestedTitle}
+                    </Text>
+                    <Text style={{ fontSize: 11, fontWeight: "800", color: colors.cobalt }}>
+                      ETB {ex.requestedValue.toLocaleString()}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={[styles.locationBox, { backgroundColor: isDark ? "#132B59" : "#F8FAFC", borderColor: colors.border }]}>
+                  <Repeat size={13} color={colors.cobalt} />
+                  <Text style={[styles.locationText, { color: colors.textSecondary }]}>
+                    Difference: ETB {ex.cashDifference.toLocaleString()} &bull; {ex.campus}
+                  </Text>
+                </View>
+              </Animatable.View>
+            );
+          })
+        )
+      ) : displayOrders.length === 0 ? (
         <Animatable.View
           animation="fadeInUp"
           duration={500}
@@ -263,15 +394,15 @@ export function ActivityScreen() {
                   style={[
                     styles.pinCard,
                     {
-                      backgroundColor: isDark ? "rgba(29, 107, 243, 0.15)" : "#EFF6FF",
-                      borderColor: colors.primary,
+                      backgroundColor: colors.cobaltLight,
+                      borderColor: colors.cobalt,
                     },
                   ]}
                 >
                   <View style={styles.pinHeader}>
                     <View style={styles.pinHeaderLeft}>
-                      <Lock size={14} color={colors.primary} />
-                      <Text style={[styles.pinHeaderTitle, { color: colors.primary }]}>
+                      <Lock size={14} color={colors.cobalt} />
+                      <Text style={[styles.pinHeaderTitle, { color: colors.cobalt }]}>
                         {t.secretPinTitle}
                       </Text>
                     </View>

@@ -51,6 +51,13 @@ export const productsRouter = router({
       });
     }),
 
+  listMyMobileListings: publicProcedure
+    .input(z.object({ sellerId: z.string().optional() }).optional())
+    .query(async ({ ctx, input }) => {
+      const service = new ProductsService(ctx.db);
+      return service.listMobileSubmittedListings(ctx.user?.id || input?.sellerId);
+    }),
+
   adminValuate: adminProcedure
     .input(adminValuationSchema)
     .mutation(async ({ ctx, input }) => {
@@ -98,7 +105,7 @@ export const productsRouter = router({
 
   listCategories: publicProcedure.query(async ({ ctx }) => {
     const service = new ProductsService(ctx.db);
-    return service.adminListCategories();
+    return service.listCategoriesLight();
   }),
 
   adminListCategories: publicProcedure.query(async ({ ctx }) => {

@@ -271,17 +271,17 @@ export function Navbar({
             >
               <Heart className="h-3.5 w-3.5" />
               {wishlistCount > 0 && (
-                <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-brand-600 text-[9px] font-medium text-white">
+                <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-[#F97316] text-[9px] font-bold text-white">
                   {wishlistCount}
                 </span>
               )}
             </button>
 
-            {/* Primary Action Button: Luminous Golden Yellow Accent */}
+            {/* Primary Action Button: Signature Vibrant Orange */}
             <Link
               href="/sell"
               onClick={handleSellClick}
-              className="inline-flex items-center justify-center rounded-full bg-gradient-to-r from-amber-400 via-amber-500 to-yellow-400 hover:from-amber-500 hover:to-yellow-500 text-slate-950 px-4 py-2 text-xs font-bold transition shadow-sm shadow-amber-500/20 active:scale-95"
+              className="inline-flex items-center justify-center rounded-full bg-[#F97316] hover:bg-[#EA580C] text-white px-4 py-2 text-xs font-bold transition shadow-sm shadow-orange-500/25 active:scale-95"
             >
               <span>{t("nav.sell")}</span>
             </Link>
@@ -460,7 +460,7 @@ export function Navbar({
                   setMobileMenuOpen(false);
                   handleSellClick(e);
                 }}
-                className="rounded-xl px-3 py-2 font-bold text-amber-500 hover:bg-amber-50 dark:hover:bg-twilight-800 transition"
+                className="rounded-xl px-3 py-2 font-bold text-[#F97316] hover:bg-orange-50 dark:hover:bg-twilight-800 transition"
               >
                 {t("nav.sell")}
               </Link>

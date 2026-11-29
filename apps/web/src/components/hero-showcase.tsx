@@ -107,7 +107,7 @@ export function HeroShowcase() {
 
   return (
     <div
-      className="relative w-full max-w-xl mx-auto"
+      className="relative w-full max-w-lg mx-auto lg:ml-auto lg:mr-0"
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
@@ -120,10 +120,10 @@ export function HeroShowcase() {
       />
 
       {/* Main Showcase Container - Clean, Frameless Luxury Aesthetic */}
-      <div className="relative rounded-3xl border border-white/15 bg-slate-900/60 backdrop-blur-xl p-3 sm:p-4 shadow-2xl overflow-hidden">
+      <div className="relative rounded-3xl border border-white/15 bg-slate-900/60 backdrop-blur-xl p-3 sm:p-3.5 shadow-2xl overflow-hidden">
         
         {/* Animated Slide Viewport */}
-        <div className="group relative w-full aspect-[4/3] sm:aspect-[16/11] rounded-2xl overflow-hidden bg-slate-950 flex items-center justify-center">
+        <div className="group relative w-full aspect-[4/3] sm:aspect-[16/10] rounded-2xl overflow-hidden bg-slate-950 flex items-center justify-center">
           <AnimatePresence initial={false} custom={direction} mode="wait">
             <motion.div
               key={activeSlide.id}
@@ -201,10 +201,10 @@ export function HeroShowcase() {
                     initial={{ width: "0%" }}
                     animate={{ width: "100%" }}
                     transition={{ duration: AUTOPLAY_INTERVAL / 1000, ease: "linear" }}
-                    className="h-full bg-gradient-to-r from-amber-400 to-yellow-400 rounded-full"
+                    className="h-full bg-gradient-to-r from-[#F97316] to-[#FB923C] rounded-full"
                   />
                 ) : isActive && isHovered ? (
-                  <div className="h-full w-full bg-amber-400 rounded-full" />
+                  <div className="h-full w-full bg-[#F97316] rounded-full" />
                 ) : null}
               </button>
             );

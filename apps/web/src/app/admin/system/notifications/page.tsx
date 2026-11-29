@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Bell, Send, Users, Building2, CheckCircle2, Clock, AlertTriangle, Sparkles } from "lucide-react";
+import { Bell, Send, Users, Building2, CheckCircle2, Clock, AlertTriangle, Sparkles, Smartphone, Link as LinkIcon } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,6 +17,29 @@ export default function AdminNotificationsPage() {
 
   // tRPC query and mutation
   const broadcastsQuery = trpc.broadcasts.listLive.useQuery();
+  const latestReleaseQuery = trpc.broadcasts.getLatestRelease.useQuery();
+
+  const [releaseVersion, setReleaseVersion] = React.useState("2.5.0");
+  const [releaseTitle, setReleaseTitle] = React.useState("Estud v2.5.0 Premium UI & Real-Time Sync");
+  const [releaseDownloadUrl, setReleaseDownloadUrl] = React.useState("");
+  const [releaseNotesText, setReleaseNotesText] = React.useState(
+    "New Campus Navy & Signature Orange UI\nReal-time Buy, Sell & Exchange Admin Activation\nInstant Over-The-Air (OTA) App Updates"
+  );
+  const [forceUpdate, setForceUpdate] = React.useState(false);
+  const [releaseSuccess, setReleaseSuccess] = React.useState(false);
+
+  React.useEffect(() => {
+    if (latestReleaseQuery.data) {
+      setReleaseVersion(latestReleaseQuery.data.version);
+      setReleaseTitle(latestReleaseQuery.data.title);
+      setReleaseDownloadUrl(latestReleaseQuery.data.downloadUrl || "");
+      if (latestReleaseQuery.data.releaseNotes?.length) {
+        setReleaseNotesText(latestReleaseQuery.data.releaseNotes.join("\n"));
+      }
+      setForceUpdate(latestReleaseQuery.data.forceUpdate);
+    }
+  }, [latestReleaseQuery.data]);
+
   const createBroadcastMutation = trpc.broadcasts.create.useMutation({
     onSuccess: () => {
       setSentSuccess(true);
@@ -26,6 +49,33 @@ export default function AdminNotificationsPage() {
       setTimeout(() => setSentSuccess(false), 4000);
     },
   });
+
+  const publishReleaseMutation = trpc.broadcasts.publishRelease.useMutation({
+    onSuccess: () => {
+      setReleaseSuccess(true);
+      latestReleaseQuery.refetch();
+      broadcastsQuery.refetch();
+      setTimeout(() => setReleaseSuccess(false), 5000);
+    },
+  });
+
+  const handlePublishRelease = (e: React.FormEvent) => {
+    e.preventDefault();
+    const notes = releaseNotesText
+      .split("\n")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (!releaseVersion.trim() || !releaseTitle.trim() || notes.length === 0) return;
+
+    publishReleaseMutation.mutate({
+      version: releaseVersion.trim(),
+      versionCode: (latestReleaseQuery.data?.versionCode || 9) + 1,
+      title: releaseTitle.trim(),
+      releaseNotes: notes,
+      downloadUrl: releaseDownloadUrl.trim() || undefined,
+      forceUpdate,
+    });
+  };
 
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
@@ -165,6 +215,96 @@ export default function AdminNotificationsPage() {
           </Card>
         </div>
       </div>
+
+      {/* Mobile App Release & In-App Update Link Publisher */}
+      <Card className="border border-primary/30 bg-gradient-to-br from-card to-primary/5">
+        <CardHeader>
+          <CardTitle className="text-base font-bold flex items-center gap-2">
+            <Smartphone className="w-5 h-5 text-primary" />
+            Push Mobile App Update &amp; Download Link
+          </CardTitle>
+          <p className="text-xs text-muted-foreground">
+            Publish a new app version or APK download link here. Every connected mobile app automatically receives an in-app notification, update banner, and download button without requiring manual code edits.
+          </p>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handlePublishRelease} className="space-y-4">
+            {releaseSuccess && (
+              <div className="p-3 rounded-lg bg-emerald-500/10 text-emerald-600 border border-emerald-200 text-xs flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>
+                  Release v{releaseVersion} published! Mobile apps will display the Update Alert banner &amp; notification within seconds.
+                </span>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-muted-foreground">New Version</label>
+                <Input
+                  placeholder="e.g. 2.5.1"
+                  value={releaseVersion}
+                  onChange={(e) => setReleaseVersion(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5 sm:col-span-2">
+                <label className="text-xs font-semibold text-muted-foreground">Release Title</label>
+                <Input
+                  placeholder="e.g. Estud v2.5.1 Performance & UI Update"
+                  value={releaseTitle}
+                  onChange={(e) => setReleaseTitle(e.target.value)}
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
+                <LinkIcon className="w-3.5 h-3.5 text-primary" />
+                Optional Native APK Link (leave empty for Over-The-Air in-app update)
+              </label>
+              <Input
+                type="url"
+                placeholder="Leave blank for OTA update (no APK link needed)"
+                value={releaseDownloadUrl}
+                onChange={(e) => setReleaseDownloadUrl(e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-muted-foreground">
+                Release Notes (one bullet per line)
+              </label>
+              <textarea
+                rows={3}
+                value={releaseNotesText}
+                onChange={(e) => setReleaseNotesText(e.target.value)}
+                className="w-full p-3 rounded-md border border-input bg-background text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={forceUpdate}
+                  onChange={(e) => setForceUpdate(e.target.checked)}
+                  className="rounded border-input"
+                />
+                Mark as Urgent / Recommended Update
+              </label>
+
+              <Button type="submit" disabled={publishReleaseMutation.isLoading} className="gap-2">
+                <Sparkles className="w-4 h-4" />
+                {publishReleaseMutation.isLoading
+                  ? "Publishing Update..."
+                  : "Publish Update & Notify Apps"}
+              </Button>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
 
       {/* Live Sent Broadcasts Feed */}
       <Card className="border border-border">

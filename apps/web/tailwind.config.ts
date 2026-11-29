@@ -53,23 +53,23 @@ const config: Config = {
           border: "hsl(var(--sidebar-border))",
           ring: "hsl(var(--sidebar-ring))",
         },
-        // Logo-aligned Midnight Navy dark theme palette (matches dark squircle background)
+        // Deep Campus Navy dark theme palette (matches Preloader & Hero Navy)
         twilight: {
-          950: "#040711",
-          900: "#070d1e", // Deepest midnight navy page background (exact logo match)
-          850: "#0b142c", // Dark navbar & headers
-          800: "#101d3f", // Dark cards & container panels
-          750: "#15254f", // Dark inputs & nested sub-cards
-          700: "#1d3266", // Dark borders & dividers
-          600: "#274385", // Dark active borders
-          500: "#3d63b8",
-          400: "#7093db", // Dark secondary & placeholder text
-          300: "#a3bdf0", // Dark body & subtitle text
-          200: "#cbd9f7",
-          100: "#e6edfb",
-          50: "#f4f7fd",
+          950: "#050F26",
+          900: "#071633", // Deepest campus navy page background
+          850: "#0A2047", // Dark navbar & headers
+          800: "#0F2958", // Dark cards & container panels
+          750: "#15336B", // Dark inputs & nested sub-cards
+          700: "#1D4285", // Dark borders & dividers
+          600: "#2753A3", // Dark active borders
+          500: "#3B6EC8",
+          400: "#7DA2E3", // Dark secondary & placeholder text
+          300: "#B2C9F2", // Dark body & subtitle text
+          200: "#D2E0F9",
+          100: "#EAF1FD",
+          50: "#F5F8FE",
         },
-        // Primary Brand: Estud Electric Cobalt Blue (from top ribbon of logo)
+        // Trust Cobalt Blue (matches Hero Blue & Student Badges)
         brand: {
           50: "#eff6ff",
           100: "#dbeafe",
@@ -77,24 +77,24 @@ const config: Config = {
           300: "#93c5fd",
           400: "#60a5fa",
           500: "#3b82f6",
-          600: "#1d6bf3", // Vibrant Electric Blue
+          600: "#1d6bf3", // Vibrant Cobalt Blue
           700: "#144ecc", // Hover state
-          800: "#1040a8", // Active state
-          900: "#0c3080",
-          950: "#071c4d",
+          800: "#0A2458", // Deep Campus Navy
+          900: "#081C44",
+          950: "#051330",
         },
-        // Secondary Brand: Estud Golden Yellow / Amber (from bottom ribbon of logo)
+        // Primary Action: Signature Estud Vibrant Orange (matches Mockup CTAs & Logo 'e')
         gold: {
-          50: "#fffbeb",
-          100: "#fef3c7",
-          200: "#fde68a",
-          300: "#fcd34d",
-          400: "#fbbf24", // Luminous Gold
-          500: "#f59e0b", // Primary Logo Golden Amber
-          600: "#d97706", // Darker gold / hover
-          700: "#b45309",
-          800: "#92400e",
-          900: "#78350f",
+          50: "#fff7ed",
+          100: "#ffedd5",
+          200: "#fed7aa",
+          300: "#fdba74",
+          400: "#fb923c", // Luminous Orange
+          500: "#f97316", // Signature Vibrant Orange
+          600: "#ea580c", // Darker orange hover
+          700: "#c2410c",
+          800: "#9a3412",
+          900: "#7c2d12",
         },
       },
       borderRadius: {

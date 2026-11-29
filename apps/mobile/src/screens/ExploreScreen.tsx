@@ -89,21 +89,21 @@ export function ExploreScreen() {
           style={[
             styles.campusBar,
             {
-              backgroundColor: isDark ? "rgba(29, 107, 243, 0.15)" : "#EFF6FF",
-              borderColor: isDark ? colors.primary : "#BFDBFE",
+              backgroundColor: colors.cobaltLight,
+              borderColor: isDark ? "rgba(96, 165, 250, 0.35)" : "#BFDBFE",
             },
           ]}
         >
           <View style={styles.campusBarLeft}>
-            <MapPin size={13} color={colors.primary} />
-            <Text style={[styles.campusBarText, { color: colors.primary }]}>
+            <MapPin size={13} color={colors.cobalt} />
+            <Text style={[styles.campusBarText, { color: colors.cobalt }]}>
               {t.filterByCampus} {currentCampus}
             </Text>
           </View>
           <Text style={[styles.changeText, { color: colors.primary }]}>{t.change}</Text>
         </TouchableOpacity>
 
-        {/* Campus Lost & Found Desk Banner */}
+        {/* Campus Lost & Found Desk Banner - Deep Royal Navy Card matching Design */}
         <TouchableOpacity
           onPress={() => setLostFoundModalVisible(true)}
           activeOpacity={0.88}
@@ -112,27 +112,32 @@ export function ExploreScreen() {
             alignItems: "center",
             justifyContent: "space-between",
             marginTop: 10,
-            padding: 12,
+            padding: 13,
             borderRadius: 18,
-            backgroundColor: isDark ? "rgba(16, 185, 129, 0.12)" : "#ECFDF5",
+            backgroundColor: isDark ? "#0F2958" : "#0A2458",
             borderWidth: 1,
-            borderColor: isDark ? "rgba(16, 185, 129, 0.3)" : "#A7F3D0",
+            borderColor: isDark ? "rgba(96, 165, 250, 0.25)" : "#153D8A",
+            shadowColor: "#0A2458",
+            shadowOffset: { width: 0, height: 4 },
+            shadowOpacity: 0.16,
+            shadowRadius: 8,
+            elevation: 3,
           }}
         >
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flex: 1 }}>
-            <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: "#10B981", alignItems: "center", justifyContent: "center" }}>
-              <ShieldCheck size={18} color="#FFFFFF" />
+            <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(249, 115, 22, 0.18)", borderWidth: 1, borderColor: "rgba(249, 115, 22, 0.4)", alignItems: "center", justifyContent: "center" }}>
+              <ShieldCheck size={18} color="#FB923C" />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={{ fontSize: 12, fontWeight: "900", color: isDark ? "#34D399" : "#065F46" }}>
+              <Text style={{ fontSize: 13, fontWeight: "900", color: "#FFFFFF" }}>
                 Campus Lost &amp; Found Desk
               </Text>
-              <Text style={{ fontSize: 10, color: isDark ? "#A7F3D0" : "#047857" }}>
-                Report lost items or claim found gear at campus hubs
+              <Text style={{ fontSize: 10, color: "#CBD5E1" }}>
+                Find what you lost or claim found gear at campus hubs
               </Text>
             </View>
           </View>
-          <View style={{ backgroundColor: "#10B981", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10 }}>
+          <View style={{ backgroundColor: "#F97316", paddingHorizontal: 11, paddingVertical: 5, borderRadius: 12 }}>
             <Text style={{ color: "#FFFFFF", fontSize: 10, fontWeight: "800" }}>Open Desk</Text>
           </View>
         </TouchableOpacity>

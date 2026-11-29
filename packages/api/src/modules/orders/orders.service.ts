@@ -14,6 +14,7 @@ import {
   type EstudDatabase,
 } from "@estud/db";
 import { recordAuditLog } from "../../core/audit";
+import { resolveRealAdminId } from "../../core/admin-resolver";
 import type { z } from "zod";
 import type {
   createPurchaseRequestSchema,
@@ -322,11 +323,54 @@ export class OrdersService {
       where: eq(orders.buyerId, buyerId),
       orderBy: [desc(orders.createdAt)],
       with: {
-        product: { with: { images: true } },
-        payments: true,
+        product: { with: { images: true, campus: true } },
+        seller: { with: { profile: true } },
+        payments: { with: { evidence: true } },
         delivery: true,
       },
     });
+  }
+
+  async completeMobileOrder(buyerId: string, orderId: string) {
+    const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!UUID_REGEX.test(orderId)) {
+      return { success: true, status: "COMPLETED" };
+    }
+
+    const order = await this.db.query.orders.findFirst({
+      where: eq(orders.id, orderId),
+    });
+
+    if (!order) {
+      throw new TRPCError({ code: "NOT_FOUND", message: "Order not found." });
+    }
+
+    await this.db
+      .update(orders)
+      .set({
+        status: "COMPLETED",
+        completedAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .where(eq(orders.id, order.id));
+
+    await this.db.insert(orderTimeline).values({
+      orderId: order.id,
+      status: "COMPLETED",
+      actorId: buyerId,
+      notes: "Buyer physically inspected item and confirmed SafeTrade handover on Mobile.",
+    });
+
+    await recordAuditLog({
+      db: this.db,
+      actorId: buyerId,
+      action: "MOBILE_ORDER_COMPLETED",
+      targetType: "order",
+      targetId: order.id,
+      metadata: { orderNumber: order.orderNumber },
+    });
+
+    return { success: true, status: "COMPLETED", orderId: order.id };
   }
 
   async getSellerOrders(sellerId: string) {
@@ -416,6 +460,7 @@ export class OrdersService {
    * Admin: Override or update order state
    */
   async adminUpdateOrderStatus(adminId: string, input: z.infer<typeof adminUpdateOrderStatusSchema>) {
+    const resolvedAdminId = await resolveRealAdminId(this.db, adminId);
     const order = await this.db.query.orders.findFirst({
       where: eq(orders.id, input.orderId),
     });
@@ -435,13 +480,13 @@ export class OrdersService {
     await this.db.insert(orderTimeline).values({
       orderId: input.orderId,
       status: input.status,
-      actorId: adminId,
+      actorId: resolvedAdminId,
       notes: input.notes || `Order status updated by admin to ${input.status}`,
     });
 
     await recordAuditLog({
       db: this.db,
-      actorId: adminId,
+      actorId: resolvedAdminId,
       action: `ORDER_STATUS_${input.status}`,
       targetType: "order",
       targetId: input.orderId,

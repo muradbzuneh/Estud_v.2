@@ -25,6 +25,7 @@ import {
   type EstudDatabase,
 } from "@estud/db";
 import { recordAuditLog } from "../../core/audit";
+import { resolveRealAdminId } from "../../core/admin-resolver";
 import { cloudinary } from "../../core/cloudinary";
 import type { z } from "zod";
 import type {
@@ -50,18 +51,37 @@ interface CacheEntry {
   timestamp: number;
 }
 const listCache = new Map<string, CacheEntry>();
+const categoriesCache: { data: any[] | null; timestamp: number } = { data: null, timestamp: 0 };
 const CACHE_TTL_MS = 25000; // 25 seconds in-memory TTL
+const DEFAULT_PRODUCT_PLACEHOLDER =
+  "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205480/estud/products/i1rk4m8ywq8mccyfzuv1.jpg";
 
 export class ProductsService {
   constructor(private db: EstudDatabase) {}
 
-  async list(input: z.infer<typeof listProductsFilterSchema>) {
-    const cacheKey = JSON.stringify(input);
-    const cached = listCache.get(cacheKey);
-    if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
-      return cached.data;
+  private async uploadImagesToCloudinary(rawImages: string[]): Promise<string[]> {
+    const processed: string[] = [];
+    for (const img of rawImages) {
+      if (img && (img.startsWith("data:") || img.length > 500)) {
+        try {
+          const uploadRes = await cloudinary.uploader.upload(img, {
+            folder: "estud/products",
+            timeout: 12000,
+            transformation: [{ width: 1000, crop: "limit", quality: "auto" }],
+          });
+          processed.push(uploadRes.secure_url);
+        } catch (err) {
+          console.error("[ProductsService] Cloudinary upload failed:", err);
+          processed.push(DEFAULT_PRODUCT_PLACEHOLDER);
+        }
+      } else if (img) {
+        processed.push(img);
+      }
     }
+    return processed;
+  }
 
+  async list(input: z.infer<typeof listProductsFilterSchema>) {
     const conditions = [eq(products.status, "APPROVED")];
 
     if (input.search && input.search.trim().length > 0) {
@@ -96,13 +116,18 @@ export class ProductsService {
       },
     });
 
-    const result = {
-      items,
+    const safeItems = items.map((item) => ({
+      ...item,
+      images: (item.images || []).map((img) => ({
+        ...img,
+        imageUrl: img.imageUrl && img.imageUrl.length > 4000 ? DEFAULT_PRODUCT_PLACEHOLDER : img.imageUrl,
+      })),
+    }));
+
+    return {
+      items: safeItems,
       nextCursor: items.length === input.limit ? input.cursor + input.limit : null,
     };
-    listCache.set(cacheKey, { data: result, timestamp: Date.now() });
-
-    return result;
   }
 
   /**
@@ -221,28 +246,10 @@ export class ProductsService {
       });
     }
     if (rawImagesToInsert.length === 0) {
-      rawImagesToInsert.push(
-        "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205480/estud/products/i1rk4m8ywq8mccyfzuv1.jpg"
-      );
+      rawImagesToInsert.push(DEFAULT_PRODUCT_PLACEHOLDER);
     }
 
-    const processedImages: string[] = [];
-    for (const img of rawImagesToInsert) {
-      if (img.startsWith("data:") || img.length > 500) {
-        try {
-          const uploadRes = await cloudinary.uploader.upload(img, {
-            folder: "estud/products",
-            transformation: [{ width: 1000, crop: "limit", quality: "auto" }],
-          });
-          processedImages.push(uploadRes.secure_url);
-        } catch (err) {
-          console.error("[ProductsService] Cloudinary upload failed:", err);
-          processedImages.push("https://res.cloudinary.com/dyq706cyi/image/upload/v1795205480/estud/products/i1rk4m8ywq8mccyfzuv1.jpg");
-        }
-      } else {
-        processedImages.push(img);
-      }
-    }
+    const processedImages = await this.uploadImagesToCloudinary(rawImagesToInsert);
 
     await this.db.insert(productImages).values(
       processedImages.map((url, index) => ({
@@ -341,8 +348,9 @@ export class ProductsService {
       .returning();
 
     if (input.images.length > 0) {
+      const uploadedUrls = await this.uploadImagesToCloudinary(input.images);
       await this.db.insert(productImages).values(
-        input.images.map((url, index) => ({
+        uploadedUrls.map((url, index) => ({
           productId: newProduct.id,
           imageUrl: url,
           isPrimary: index === 0,
@@ -396,6 +404,7 @@ export class ProductsService {
    * Admin establishes valuation & calculates 5% Estud commission (SRS FR-VAL-03, 5.2)
    */
   async adminValuate(adminId: string, input: z.infer<typeof adminValuationSchema>) {
+    const resolvedAdminId = await resolveRealAdminId(this.db, adminId);
     const product = await this.db.query.products.findFirst({
       where: eq(products.id, input.productId),
     });
@@ -412,7 +421,7 @@ export class ProductsService {
       .insert(valuations)
       .values({
         productId: product.id,
-        adminId,
+        adminId: resolvedAdminId,
         proposedPrice: product.proposedPrice,
         approvedValue: input.approvedValue.toFixed(2),
         commissionRate: "0.0500",
@@ -434,7 +443,7 @@ export class ProductsService {
 
     await recordAuditLog({
       db: this.db,
-      actorId: adminId,
+      actorId: resolvedAdminId,
       action: "PRODUCT_VALUED",
       targetType: "product",
       targetId: product.id,
@@ -445,6 +454,7 @@ export class ProductsService {
   }
 
   async adminApprove(adminId: string, input: z.infer<typeof adminApproveSchema>) {
+    const resolvedAdminId = await resolveRealAdminId(this.db, adminId);
     await this.db
       .update(products)
       .set({ status: "APPROVED" })
@@ -454,14 +464,14 @@ export class ProductsService {
 
     await this.db.insert(listingApprovals).values({
       productId: input.productId,
-      adminId,
+      adminId: resolvedAdminId,
       status: "APPROVED",
       feedbackMessage: input.feedbackMessage,
     });
 
     await recordAuditLog({
       db: this.db,
-      actorId: adminId,
+      actorId: resolvedAdminId,
       action: "LISTING_APPROVED",
       targetType: "product",
       targetId: input.productId,
@@ -524,15 +534,20 @@ export class ProductsService {
         offset,
         orderBy: orderByClause,
         with: {
-          images: true,
-          category: true,
+          images: {
+            columns: { id: true, imageUrl: true, isPrimary: true, displayOrder: true },
+          },
+          category: {
+            columns: { id: true, name: true, slug: true },
+          },
           seller: {
+            columns: { id: true, name: true, email: true },
             with: {
-              profile: true,
+              profile: {
+                columns: { fullName: true },
+              },
             },
           },
-          institution: true,
-          campus: true,
         },
       }),
       this.db
@@ -541,10 +556,18 @@ export class ProductsService {
         .where(whereClause),
     ]);
 
+    const safeItems = items.map((item) => ({
+      ...item,
+      images: (item.images || []).map((img) => ({
+        ...img,
+        imageUrl: img.imageUrl && img.imageUrl.length > 4000 ? DEFAULT_PRODUCT_PLACEHOLDER : img.imageUrl,
+      })),
+    }));
+
     const total = totalResult[0]?.count ?? 0;
 
     return {
-      items,
+      items: safeItems,
       total,
       page: input.page,
       pageSize: input.pageSize,
@@ -553,44 +576,31 @@ export class ProductsService {
   }
 
   /**
-   * Admin: Get metrics cards for Listings dashboard
+   * Admin: Get metrics cards for Listings dashboard (single SQL query)
    */
   async adminGetStats() {
     try {
-      const [totalRes, publishedRes, pendingRes, removedRes] = await Promise.all([
-        this.db.select({ count: sql<number>`count(*)::int` }).from(products),
-        this.db
-          .select({ count: sql<number>`count(*)::int` })
-          .from(products)
-          .where(eq(products.status, "APPROVED")),
-        this.db
-          .select({ count: sql<number>`count(*)::int` })
-          .from(products)
-          .where(
-            or(
-              eq(products.status, "PENDING_VALUATION"),
-              eq(products.status, "VALUED"),
-              eq(products.status, "DRAFT")
-            )
-          ),
-        this.db
-          .select({ count: sql<number>`count(*)::int` })
-          .from(products)
-          .where(or(eq(products.status, "REJECTED"), eq(products.status, "ARCHIVED"))),
-      ]);
+      const [row] = await this.db
+        .select({
+          totalItems: sql<number>`count(*)::int`,
+          publishedItems: sql<number>`count(*) filter (where ${products.status} = 'APPROVED')::int`,
+          pendingReviewItems: sql<number>`count(*) filter (where ${products.status} in ('PENDING_VALUATION', 'VALUED', 'DRAFT'))::int`,
+          removedItems: sql<number>`count(*) filter (where ${products.status} in ('REJECTED', 'ARCHIVED'))::int`,
+        })
+        .from(products);
 
       return {
-        totalItems: totalRes[0]?.count ?? 0,
-        publishedItems: publishedRes[0]?.count ?? 0,
-        pendingReviewItems: pendingRes[0]?.count ?? 0,
-        removedItems: removedRes[0]?.count ?? 0,
+        totalItems: row?.totalItems ?? 0,
+        publishedItems: row?.publishedItems ?? 0,
+        pendingReviewItems: row?.pendingReviewItems ?? 0,
+        removedItems: row?.removedItems ?? 0,
       };
     } catch (err) {
       console.warn("DB connection fallback for adminGetStats:", err);
       return {
-        totalItems: 6,
-        publishedItems: 5,
-        pendingReviewItems: 1,
+        totalItems: 0,
+        publishedItems: 0,
+        pendingReviewItems: 0,
         removedItems: 0,
       };
     }
@@ -691,6 +701,7 @@ export class ProductsService {
    * Admin: Update status of a product (pause, archive, approve, reject)
    */
   async adminUpdateStatus(adminId: string, input: z.infer<typeof adminUpdateProductStatusSchema>) {
+    const resolvedAdminId = await resolveRealAdminId(this.db, adminId);
     const product = await this.db.query.products.findFirst({
       where: eq(products.id, input.productId),
     });
@@ -707,9 +718,11 @@ export class ProductsService {
       })
       .where(eq(products.id, input.productId));
 
+    listCache.clear();
+
     await recordAuditLog({
       db: this.db,
-      actorId: adminId,
+      actorId: resolvedAdminId,
       action: `PRODUCT_STATUS_${input.status}`,
       targetType: "product",
       targetId: input.productId,
@@ -723,6 +736,7 @@ export class ProductsService {
    * Admin: Bulk action on products
    */
   async adminBulkAction(adminId: string, input: z.infer<typeof adminBulkProductActionSchema>) {
+    const resolvedAdminId = await resolveRealAdminId(this.db, adminId);
     if (input.action === "ARCHIVE") {
       await this.db
         .update(products)
@@ -740,9 +754,11 @@ export class ProductsService {
         .where(inArray(products.id, input.productIds));
     }
 
+    listCache.clear();
+
     await recordAuditLog({
       db: this.db,
-      actorId: adminId,
+      actorId: resolvedAdminId,
       action: `PRODUCT_BULK_${input.action}`,
       targetType: "product",
       targetId: input.productIds.join(","),
@@ -753,22 +769,55 @@ export class ProductsService {
   }
 
   /**
-   * Admin: List categories with subcategory hierarchy and product counts
+   * Lightweight category list for dropdowns & navigation (avoids loading all products)
    */
-  async adminListCategories() {
-    return this.db.query.categories.findMany({
+  async listCategoriesLight() {
+    if (categoriesCache.data && Date.now() - categoriesCache.timestamp < CACHE_TTL_MS) {
+      return categoriesCache.data;
+    }
+    const cats = await this.db.query.categories.findMany({
       orderBy: [asc(categories.displayOrder), asc(categories.name)],
       with: {
         subcategories: true,
-        products: true,
       },
     });
+    categoriesCache.data = cats;
+    categoriesCache.timestamp = Date.now();
+    return cats;
+  }
+
+  /**
+   * Admin: List categories with subcategory hierarchy and lightweight product counts
+   */
+  async adminListCategories() {
+    const [cats, counts] = await Promise.all([
+      this.db.query.categories.findMany({
+        orderBy: [asc(categories.displayOrder), asc(categories.name)],
+        with: {
+          subcategories: true,
+        },
+      }),
+      this.db
+        .select({
+          categoryId: products.categoryId,
+          count: sql<number>`count(*)::int`,
+        })
+        .from(products)
+        .groupBy(products.categoryId),
+    ]);
+
+    const countMap = new Map(counts.map((c) => [c.categoryId, c.count]));
+    return cats.map((c) => ({
+      ...c,
+      products: Array.from({ length: countMap.get(c.id) || 0 }, (_, idx) => ({ id: `${c.id}-${idx}` })),
+    }));
   }
 
   /**
    * Admin: Create a product category
    */
   async adminCreateCategory(adminId: string, input: z.infer<typeof adminCreateCategorySchema>) {
+    const resolvedAdminId = await resolveRealAdminId(this.db, adminId);
     const [created] = await this.db
       .insert(categories)
       .values({
@@ -781,9 +830,11 @@ export class ProductsService {
       })
       .returning();
 
+    categoriesCache.data = null;
+
     await recordAuditLog({
       db: this.db,
-      actorId: adminId,
+      actorId: resolvedAdminId,
       action: "CATEGORY_CREATED",
       targetType: "category",
       targetId: created.id,
@@ -797,6 +848,7 @@ export class ProductsService {
    * Admin: Update category details
    */
   async adminUpdateCategory(adminId: string, input: z.infer<typeof adminUpdateCategorySchema>) {
+    const resolvedAdminId = await resolveRealAdminId(this.db, adminId);
     const [updated] = await this.db
       .update(categories)
       .set({
@@ -810,9 +862,11 @@ export class ProductsService {
       .where(eq(categories.id, input.categoryId))
       .returning();
 
+    categoriesCache.data = null;
+
     await recordAuditLog({
       db: this.db,
-      actorId: adminId,
+      actorId: resolvedAdminId,
       action: "CATEGORY_UPDATED",
       targetType: "category",
       targetId: input.categoryId,
@@ -893,6 +947,7 @@ export class ProductsService {
     adminId: string,
     input: z.infer<typeof adminModerateEducationalSchema>
   ) {
+    const resolvedAdminId = await resolveRealAdminId(this.db, adminId);
     const mat = await this.db.query.educationalMaterials.findFirst({
       where: eq(educationalMaterials.id, input.materialId),
     });
@@ -912,7 +967,7 @@ export class ProductsService {
 
     await recordAuditLog({
       db: this.db,
-      actorId: adminId,
+      actorId: resolvedAdminId,
       action: `EDUCATIONAL_MATERIAL_${input.status}`,
       targetType: "product",
       targetId: mat.productId,
@@ -926,10 +981,15 @@ export class ProductsService {
    * Admin: Add new product item directly (Complete CRUD)
    */
   async adminCreateProduct(adminId: string, input: z.infer<typeof adminCreateProductSchema>) {
+    const resolvedAdminId = await resolveRealAdminId(this.db, adminId);
+
+    // Upload any base64 images to Cloudinary so DB rows stay lightweight
+    const processedImages = await this.uploadImagesToCloudinary(input.images || []);
+
     const [newProduct] = await this.db
       .insert(products)
       .values({
-        sellerId: adminId,
+        sellerId: resolvedAdminId,
         categoryId: input.categoryId,
         title: input.title,
         description: input.description,
@@ -943,9 +1003,9 @@ export class ProductsService {
       })
       .returning();
 
-    if (input.images && input.images.length > 0) {
+    if (processedImages.length > 0) {
       await this.db.insert(productImages).values(
-        input.images.map((url, index) => ({
+        processedImages.map((url, index) => ({
           productId: newProduct.id,
           imageUrl: url,
           isPrimary: index === 0,
@@ -956,7 +1016,7 @@ export class ProductsService {
 
     await recordAuditLog({
       db: this.db,
-      actorId: adminId,
+      actorId: resolvedAdminId,
       action: "PRODUCT_CREATED_BY_ADMIN",
       targetType: "product",
       targetId: newProduct.id,
@@ -972,6 +1032,7 @@ export class ProductsService {
    * Admin: Update product details (Complete CRUD)
    */
   async adminUpdateProductDetails(adminId: string, input: z.infer<typeof adminUpdateProductDetailsSchema>) {
+    const resolvedAdminId = await resolveRealAdminId(this.db, adminId);
     const updateData: Record<string, any> = { updatedAt: new Date() };
 
     if (input.title !== undefined) updateData.title = input.title;
@@ -994,9 +1055,11 @@ export class ProductsService {
       throw new TRPCError({ code: "NOT_FOUND", message: "Product not found" });
     }
 
+    listCache.clear();
+
     await recordAuditLog({
       db: this.db,
-      actorId: adminId,
+      actorId: resolvedAdminId,
       action: "PRODUCT_UPDATED_BY_ADMIN",
       targetType: "product",
       targetId: input.productId,
@@ -1010,6 +1073,7 @@ export class ProductsService {
    * Admin: Delete or archive product (Complete CRUD)
    */
   async adminDeleteProduct(adminId: string, input: z.infer<typeof adminDeleteProductSchema>) {
+    const resolvedAdminId = await resolveRealAdminId(this.db, adminId);
     try {
       // Delete images first
       await this.db.delete(productImages).where(eq(productImages.productId, input.productId));
@@ -1025,7 +1089,7 @@ export class ProductsService {
 
       await recordAuditLog({
         db: this.db,
-        actorId: adminId,
+        actorId: resolvedAdminId,
         action: "PRODUCT_DELETED_BY_ADMIN",
         targetType: "product",
         targetId: input.productId,
@@ -1042,13 +1106,53 @@ export class ProductsService {
 
       await recordAuditLog({
         db: this.db,
-        actorId: adminId,
+        actorId: resolvedAdminId,
         action: "PRODUCT_ARCHIVED_BY_ADMIN",
         targetType: "product",
         targetId: input.productId,
       });
 
+      listCache.clear();
+
       return archived;
     }
+  }
+
+  /**
+   * Mobile: List recent listings submitted by a student (including pending Admin activation)
+   */
+  async listMobileSubmittedListings(sellerId?: string) {
+    let resolvedSellerId = sellerId;
+    if (resolvedSellerId) {
+      const existing = await this.db.query.users.findFirst({
+        where: eq(users.id, resolvedSellerId),
+      });
+      if (!existing) resolvedSellerId = undefined;
+    }
+
+    if (!resolvedSellerId) {
+      const fallbackUser =
+        (await this.db.query.users.findFirst({
+          where: or(
+            ilike(users.email, "%muradbzuneh%"),
+            ilike(users.email, "%student%"),
+            ilike(users.name, "%Murad%")
+          ),
+        })) || (await this.db.query.users.findFirst());
+      resolvedSellerId = fallbackUser?.id;
+    }
+
+    if (!resolvedSellerId) return [];
+
+    return this.db.query.products.findMany({
+      where: eq(products.sellerId, resolvedSellerId),
+      limit: 30,
+      orderBy: [desc(products.createdAt)],
+      with: {
+        images: true,
+        category: true,
+        campus: true,
+      },
+    });
   }
 }

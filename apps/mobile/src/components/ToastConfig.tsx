@@ -43,7 +43,7 @@ export const toastConfig = {
   update: ({ text1, text2 }: BaseToastProps) => (
     <View style={[styles.toastContainer, styles.updateToast]}>
       <View style={[styles.iconWrapper, styles.updateIconWrapper]}>
-        <Sparkles size={18} color="#F59E0B" />
+        <Sparkles size={18} color="#F97316" />
       </View>
       <View style={styles.textContainer}>
         {text1 && <Text style={styles.titleText}>{text1}</Text>}
@@ -58,7 +58,7 @@ const styles = StyleSheet.create({
     width: "92%",
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#0B1528",
+    backgroundColor: "#081C44",
     borderRadius: 16,
     borderWidth: 1,
     paddingVertical: 10,
@@ -77,10 +77,10 @@ const styles = StyleSheet.create({
     borderColor: "rgba(239, 68, 68, 0.4)",
   },
   infoToast: {
-    borderColor: "rgba(59, 130, 246, 0.4)",
+    borderColor: "rgba(29, 107, 243, 0.45)",
   },
   updateToast: {
-    borderColor: "rgba(245, 158, 11, 0.4)",
+    borderColor: "rgba(249, 115, 22, 0.5)",
   },
   iconWrapper: {
     width: 32,

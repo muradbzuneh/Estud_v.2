@@ -330,7 +330,7 @@ export function AuthModal({ isOpen, onClose, initialMode = "signin" }: AuthModal
                 handleClose();
                 if (callbackUrl) router.push(callbackUrl as any);
               }}
-              className="mt-6 w-full rounded-xl bg-gradient-to-r from-[#FF8738] via-[#FE9901] to-[#FFA05F] hover:from-[#FE9901] hover:to-[#FF8738] py-3 text-xs font-bold text-[#07152B] shadow-md shadow-[#FF8738]/25 hover:shadow-lg hover:shadow-[#FF8738]/35 transition cursor-pointer"
+              className="mt-6 w-full rounded-full bg-[#F97316] hover:bg-[#EA580C] py-3 text-xs font-bold text-white shadow-md shadow-orange-500/25 hover:shadow-lg hover:shadow-orange-500/35 transition cursor-pointer"
             >
               Continue to Marketplace
             </button>
@@ -455,7 +455,7 @@ export function AuthModal({ isOpen, onClose, initialMode = "signin" }: AuthModal
                     setFieldErrors({});
                     setError(null);
                   }}
-                  className="text-[#FF8738] dark:text-[#FFA05F] font-semibold hover:underline cursor-pointer"
+                  className="text-[#F97316] dark:text-[#FB923C] font-semibold hover:underline cursor-pointer"
                 >
                   Use {authMethod === "email" ? "Phone (+251)" : "Email"}
                 </button>
@@ -589,7 +589,7 @@ export function AuthModal({ isOpen, onClose, initialMode = "signin" }: AuthModal
                   <button
                     type="button"
                     onClick={handleSwitchToSignup}
-                    className="font-bold text-[#FF8738] dark:text-[#FFA05F] hover:underline cursor-pointer"
+                    className="font-bold text-[#F97316] dark:text-[#FB923C] hover:underline cursor-pointer"
                   >
                     Sign up free
                   </button>
@@ -605,7 +605,7 @@ export function AuthModal({ isOpen, onClose, initialMode = "signin" }: AuthModal
                       setFieldErrors({});
                       setUnregisteredPrompt(false);
                     }}
-                    className="font-bold text-[#FF8738] dark:text-[#FFA05F] hover:underline cursor-pointer"
+                    className="font-bold text-[#F97316] dark:text-[#FB923C] hover:underline cursor-pointer"
                   >
                     Log in
                   </button>

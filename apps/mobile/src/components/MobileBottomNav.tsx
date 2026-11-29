@@ -83,8 +83,9 @@ export function MobileBottomNav({
             style={[
               styles.sellButton,
               {
-                backgroundColor: currentTab === "sell" ? colors.accent : colors.primary,
+                backgroundColor: colors.primary,
                 borderColor: colors.card,
+                shadowColor: colors.primary,
               },
             ]}
           >
@@ -93,7 +94,7 @@ export function MobileBottomNav({
           <Text
             style={[
               styles.sellLabel,
-              { color: currentTab === "sell" ? colors.accent : colors.primary },
+              { color: currentTab === "sell" ? colors.primary : colors.textSecondary },
             ]}
           >
             {t.tabSell}
@@ -188,9 +189,9 @@ const styles = StyleSheet.create({
     borderRadius: 25,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#1D6BF3",
+    shadowColor: "#F97316",
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.38,
+    shadowOpacity: 0.35,
     shadowRadius: 8,
     elevation: 8,
     borderWidth: 3,

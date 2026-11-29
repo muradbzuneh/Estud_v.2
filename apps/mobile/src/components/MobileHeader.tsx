@@ -1,6 +1,6 @@
 import React from "react";
 import { View, Text, StyleSheet, TouchableOpacity, Image } from "react-native";
-import { MapPin, Bell, User, LogIn, ChevronDown, Sparkles, Menu } from "lucide-react-native";
+import { MapPin, Bell, User, LogIn, ChevronDown, Menu } from "lucide-react-native";
 import { EstudLogo } from "./EstudLogo";
 import { useApp } from "../context/AppContext";
 
@@ -27,72 +27,77 @@ export function MobileHeader({
   onAuthPress,
   onMenuPress,
 }: MobileHeaderProps) {
-  const { colors, t, checkForUpdates, isLiveConnected } = useApp();
+  const { colors, t, isLiveConnected } = useApp();
   const isDark = colors.mode === "dark";
 
   return (
     <View style={[styles.container, { backgroundColor: colors.headerBg, borderBottomColor: colors.border }]}>
-      {/* Left: Hamburger Sidebar Toggle + Official Estud Ribbon Logo */}
+      {/* Left: Clean Menu Button + Official Estud Brand Mark */}
       <View style={styles.leftSection}>
         <TouchableOpacity
           onPress={onMenuPress}
           activeOpacity={0.7}
-          style={styles.menuBtn}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          style={[styles.menuBtn, { backgroundColor: colors.inputBg }]}
+          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
         >
-          <Menu size={22} color={colors.textPrimary} />
+          <Menu size={19} color={colors.textPrimary} />
         </TouchableOpacity>
-        <EstudLogo size={26} showText={true} variant={isDark ? "dark" : "light"} />
+        <EstudLogo size={25} showText={true} variant={isDark ? "dark" : "light"} />
       </View>
 
-      {/* Center: Campus Hub Pill Button */}
-      <TouchableOpacity
-        onPress={onCampusPress}
-        activeOpacity={0.75}
-        style={[styles.campusPill, { backgroundColor: colors.inputBg, borderColor: colors.border }]}
-      >
-        <MapPin size={12} color={colors.primary} />
-        <Text numberOfLines={1} style={[styles.campusText, { color: colors.textPrimary }]}>
-          {campusName}
-        </Text>
-        <ChevronDown size={12} color={colors.textMuted} />
-      </TouchableOpacity>
-
-      {/* Right: Sync, Notifications & Avatar */}
+      {/* Right: Integrated Campus + Live Indicator Pill, Bell & Profile */}
       <View style={styles.rightSection}>
-        {/* Live Sync Status Indicator */}
-        <View style={styles.syncStatusPill}>
-          <View style={[styles.syncStatusDot, { backgroundColor: isLiveConnected ? "#10B981" : "#F59E0B" }]} />
-          <Text style={[styles.syncStatusText, { color: isLiveConnected ? "#10B981" : "#D97706" }]}>
-            {isLiveConnected ? "LIVE" : "SYNC"}
+        <TouchableOpacity
+          onPress={onCampusPress}
+          activeOpacity={0.75}
+          style={[
+            styles.campusPill,
+            {
+              backgroundColor: colors.cobaltLight,
+              borderColor: isDark ? colors.border : "#DBEAFE",
+            },
+          ]}
+        >
+          <View
+            style={[
+              styles.liveDot,
+              { backgroundColor: isLiveConnected ? "#10B981" : "#F59E0B" },
+            ]}
+          />
+          <MapPin size={11} color={colors.cobalt} />
+          <Text numberOfLines={1} style={[styles.campusText, { color: colors.textPrimary }]}>
+            {campusName}
           </Text>
-        </View>
+          <ChevronDown size={11} color={colors.textMuted} />
+        </TouchableOpacity>
 
-        {/* Notifications Bell */}
         <TouchableOpacity
           onPress={onNotificationsPress}
-          style={styles.iconButton}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          activeOpacity={0.75}
+          style={[styles.iconButton, { backgroundColor: colors.inputBg }]}
+          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
         >
-          <Bell size={19} color={colors.textSecondary} />
+          <Bell size={18} color={colors.textPrimary} />
           {unreadCount > 0 && (
             <View style={styles.badge}>
-              <Text style={styles.badgeText}>{unreadCount}</Text>
+              <Text style={styles.badgeText}>{unreadCount > 9 ? "9+" : unreadCount}</Text>
             </View>
           )}
         </TouchableOpacity>
 
-        {/* Profile Avatar / Sign In */}
         {isAuthenticated ? (
           <TouchableOpacity
             onPress={onProfilePress}
             activeOpacity={0.8}
-            style={[styles.avatarWrapper, { borderColor: colors.primary, backgroundColor: colors.primaryLight }]}
+            style={[
+              styles.avatarWrapper,
+              { borderColor: colors.primary, backgroundColor: colors.primaryLight },
+            ]}
           >
             {avatarUrl ? (
               <Image source={{ uri: avatarUrl }} style={styles.avatar} />
             ) : (
-              <User size={15} color={colors.primary} />
+              <User size={16} color={colors.primary} />
             )}
           </TouchableOpacity>
         ) : (
@@ -112,63 +117,75 @@ export function MobileHeader({
 
 const styles = StyleSheet.create({
   container: {
+    height: 56,
+    width: "100%",
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingHorizontal: 14,
     borderBottomWidth: 1,
   },
   leftSection: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: 8,
+    flexShrink: 0,
   },
   menuBtn: {
-    padding: 3,
-    marginRight: 2,
+    width: 36,
+    height: 36,
+    borderRadius: 10,
     justifyContent: "center",
     alignItems: "center",
   },
+  rightSection: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    gap: 8,
+    marginLeft: 8,
+  },
   campusPill: {
+    height: 34,
+    maxWidth: 132,
+    flexShrink: 1,
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
     borderWidth: 1,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 20,
-    maxWidth: 135,
+    paddingHorizontal: 9,
+    borderRadius: 17,
+  },
+  liveDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    flexShrink: 0,
   },
   campusText: {
     fontSize: 11,
     fontWeight: "700",
     flexShrink: 1,
   },
-  rightSection: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-  },
-  updatePill: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+  iconButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: "center",
     justifyContent: "center",
-  },
-  iconButton: {
-    padding: 3,
     position: "relative",
+    flexShrink: 0,
   },
   badge: {
     position: "absolute",
-    top: 1,
-    right: 1,
+    top: 2,
+    right: 2,
     backgroundColor: "#EF4444",
     borderRadius: 8,
-    width: 14,
-    height: 14,
+    minWidth: 15,
+    height: 15,
+    paddingHorizontal: 3,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1.5,
@@ -180,50 +197,31 @@ const styles = StyleSheet.create({
     fontWeight: "800",
   },
   avatarWrapper: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     borderWidth: 2,
     alignItems: "center",
     justifyContent: "center",
+    flexShrink: 0,
+    overflow: "hidden",
   },
   avatar: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
+    width: "100%",
+    height: "100%",
   },
   signInButton: {
+    height: 34,
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 16,
+    paddingHorizontal: 11,
+    borderRadius: 17,
+    flexShrink: 0,
   },
   signInText: {
     color: "#FFFFFF",
     fontSize: 11,
-    fontWeight: "700",
-  },
-  syncStatusPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: "rgba(16, 185, 129, 0.08)",
-    paddingHorizontal: 6,
-    paddingVertical: 3,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "rgba(16, 185, 129, 0.2)",
-  },
-  syncStatusDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  syncStatusText: {
-    fontSize: 9,
-    fontWeight: "900",
-    letterSpacing: 0.3,
+    fontWeight: "800",
   },
 });

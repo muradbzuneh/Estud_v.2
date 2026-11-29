@@ -24,6 +24,8 @@ export interface MobileProductItem {
   description?: string;
   sellerName?: string;
   sellerTrust?: number;
+  isExchangeEligible?: boolean;
+  status?: string;
 }
 
 interface MobileProductCardProps {
@@ -46,15 +48,15 @@ export function MobileProductCard({
   const getBadgeStyle = (badge?: string) => {
     switch (badge) {
       case "Best Seller":
-        return { bg: "#1D6BF3", text: "#FFFFFF" };
+        return { bg: "#F97316", text: "#FFFFFF" };
       case "Popular":
-        return { bg: "#F59E0B", text: "#FFFFFF" };
+        return { bg: "#0A2458", text: "#FFFFFF" };
       case "New":
         return { bg: "#10B981", text: "#FFFFFF" };
       case "20% OFF":
         return { bg: "#EF4444", text: "#FFFFFF" };
       default:
-        return { bg: "#0F172A", text: "#FFFFFF" };
+        return { bg: "#0A2458", text: "#FFFFFF" };
     }
   };
 
@@ -115,7 +117,7 @@ export function MobileProductCard({
 
         {/* Price Row */}
         <View style={styles.priceRow}>
-          <Text style={[styles.price, { color: colors.primary }]}>
+          <Text style={[styles.price, { color: colors.textPrimary }]}>
             ETB {product.price.toLocaleString()}
           </Text>
           {product.originalPrice && (
@@ -128,14 +130,16 @@ export function MobileProductCard({
         {/* Campus & Condition Meta */}
         <View style={styles.bottomMetaRow}>
           <View style={styles.campusTag}>
-            <MapPin size={10} color={colors.textSecondary} />
+            <MapPin size={10} color={colors.cobalt} />
             <Text numberOfLines={1} style={[styles.campusText, { color: colors.textSecondary }]}>
               {product.location.split("(")[0].trim()}
             </Text>
           </View>
-          <Text style={[styles.conditionShort, { color: colors.accent }]}>
-            {product.condition.replace(/Used • |Brand New • /g, "")}
-          </Text>
+          <View style={[styles.conditionBadge, { backgroundColor: colors.primaryLight }]}>
+            <Text numberOfLines={1} style={[styles.conditionShort, { color: colors.primary }]}>
+              {product.condition.replace(/Used • |Brand New • /g, "")}
+            </Text>
+          </View>
         </View>
       </View>
     </TouchableOpacity>
@@ -144,20 +148,19 @@ export function MobileProductCard({
 
 const styles = StyleSheet.create({
   card: {
-    flex: 1,
-    borderRadius: 20,
+    width: "100%",
+    borderRadius: 18,
     borderWidth: 1,
     overflow: "hidden",
     shadowColor: "#0F172A",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.05,
     shadowRadius: 8,
-    elevation: 3,
-    marginBottom: 14,
+    elevation: 2,
   },
   imageContainer: {
     width: "100%",
-    height: 135,
+    aspectRatio: 1.08,
     position: "relative",
   },
   image: {
@@ -168,7 +171,7 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: 8,
     left: 8,
-    paddingHorizontal: 8,
+    paddingHorizontal: 7,
     paddingVertical: 3,
     borderRadius: 8,
   },
@@ -188,7 +191,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     shadowColor: "#000000",
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
+    shadowOpacity: 0.14,
     shadowRadius: 4,
     elevation: 2,
   },
@@ -220,30 +223,31 @@ const styles = StyleSheet.create({
     color: "#10B981",
   },
   title: {
-    fontSize: 12,
-    fontWeight: "800",
-    lineHeight: 16,
-    minHeight: 32,
+    fontSize: 13,
+    fontWeight: "700",
+    lineHeight: 17,
+    height: 34,
   },
   priceRow: {
     flexDirection: "row",
     alignItems: "baseline",
-    gap: 4,
-    marginTop: 4,
+    gap: 5,
+    marginTop: 5,
   },
   price: {
     fontSize: 14,
     fontWeight: "900",
   },
   originalPrice: {
-    fontSize: 9,
+    fontSize: 10,
     textDecorationLine: "line-through",
   },
   bottomMetaRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginTop: 6,
+    marginTop: 7,
+    height: 20,
     gap: 4,
   },
   campusTag: {
@@ -251,10 +255,18 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 3,
     flex: 1,
+    minWidth: 0,
   },
   campusText: {
     fontSize: 10,
     fontWeight: "500",
+    flexShrink: 1,
+  },
+  conditionBadge: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+    flexShrink: 0,
   },
   conditionShort: {
     fontSize: 9,

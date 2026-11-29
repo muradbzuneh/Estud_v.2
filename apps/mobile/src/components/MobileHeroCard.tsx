@@ -40,14 +40,14 @@ export function MobileHeroCard({ onExplorePress, onSellPress }: MobileHeroCardPr
         ]}
         resizeMode="cover"
       >
-        {/* Cinematic Translucent Vignette - ensures hero.jpg is vividly visible while text is crisp */}
+        {/* Cinematic Translucent Navy Vignette with Subtle Warm Orange Accent Glow */}
         <View
           style={[
             styles.overlayNavy,
             {
               backgroundColor: isDark
-                ? "rgba(6, 16, 34, 0.48)"
-                : "rgba(8, 24, 52, 0.40)",
+                ? "rgba(6, 18, 43, 0.62)"
+                : "rgba(10, 36, 88, 0.56)",
             },
           ]}
         />
@@ -56,7 +56,7 @@ export function MobileHeroCard({ onExplorePress, onSellPress }: MobileHeroCardPr
           {/* Top Row: Student Marketplace Badge */}
           <View style={styles.badgeRow}>
             <View style={styles.badgePill}>
-              <GraduationCap size={14} color="#FBBF24" />
+              <GraduationCap size={14} color="#FB923C" />
               <Text style={styles.badgeText}>{t.heroBadge}</Text>
             </View>
             <View style={styles.liveIndicator}>
@@ -98,7 +98,7 @@ export function MobileHeroCard({ onExplorePress, onSellPress }: MobileHeroCardPr
             {/* Right Side Trust Badge Card - fills the hero space cleanly */}
             <View style={styles.trustBadgeCard}>
               <View style={styles.trustIconCircle}>
-                <ShieldCheck size={26} color="#FE9901" />
+                <ShieldCheck size={26} color="#F97316" />
               </View>
               <Text style={styles.trustBadgeTitle}>SafeTrade</Text>
               <Text style={styles.trustBadgeDesc}>100% Buyer Protection</Text>
@@ -212,7 +212,7 @@ const styles = StyleSheet.create({
     letterSpacing: -0.5,
   },
   headingAccent: {
-    color: "#FBBF24", // Golden Yellow Accent
+    color: "#FB923C", // Signature Vibrant Orange Accent
   },
   subtitle: {
     color: "#CBD5E1",
@@ -231,9 +231,9 @@ const styles = StyleSheet.create({
   },
   trustBadgeCard: {
     flex: 1,
-    backgroundColor: "rgba(10, 25, 58, 0.72)",
+    backgroundColor: "rgba(8, 28, 68, 0.78)",
     borderWidth: 1,
-    borderColor: "rgba(254, 153, 1, 0.40)",
+    borderColor: "rgba(249, 115, 22, 0.45)",
     borderRadius: 18,
     paddingVertical: 12,
     paddingHorizontal: 10,
@@ -249,7 +249,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: "rgba(254, 153, 1, 0.16)",
+    backgroundColor: "rgba(249, 115, 22, 0.18)",
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 6,
@@ -332,7 +332,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   primaryButton: {
-    backgroundColor: "#1D6BF3", // Electric Cobalt Blue
+    backgroundColor: "#F97316", // Signature Vibrant Orange
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -340,7 +340,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     borderRadius: 24,
     gap: 6,
-    shadowColor: "#1D6BF3",
+    shadowColor: "#F97316",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.35,
     shadowRadius: 8,

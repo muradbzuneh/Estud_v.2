@@ -11,13 +11,12 @@ import {
 } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import * as Animatable from "react-native-animatable";
-import { ShieldCheck, Building2, Bell, Radio, Megaphone, Sparkles, Download } from "lucide-react-native";
+import { ShieldCheck, PlusCircle, Download, ArrowUpRight } from "lucide-react-native";
 import Toast from "react-native-toast-message";
 import { toastConfig } from "../components/ToastConfig";
 
 import { useApp } from "../context/AppContext";
 import { MobileHeader } from "../components/MobileHeader";
-import { MobileHeroCard } from "../components/MobileHeroCard";
 import { MobileSearchBar } from "../components/MobileSearchBar";
 import { MobileCategoryList } from "../components/MobileCategoryList";
 import { MobileProductGrid } from "../components/MobileProductGrid";
@@ -222,29 +221,75 @@ export function HomeScreen() {
               </Animatable.View>
             )}
 
-            {/* Responsive Full-Width Hero Card */}
-            <MobileHeroCard
-              onExplorePress={() => {
-                setSelectedCategory("all");
-                setActiveTab("explore");
-              }}
-              onSellPress={() => setActiveTab("sell")}
-            />
+            {/* Top Live Search Bar (Direct-to-Marketplace Home Layout — Zero Hero Bloat) */}
+            <View style={{ paddingTop: 12 }}>
+              <MobileSearchBar
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                onFilterPress={() => setCampusModalVisible(true)}
+              />
+            </View>
 
-            {/* Live Search Bar */}
-            <MobileSearchBar
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-              onFilterPress={() => setCampusModalVisible(true)}
-            />
-
-            {/* Interactive Category Carousel */}
+            {/* Compact Category Filter Strip */}
             <MobileCategoryList
               selectedId={selectedCategory}
               onSelectCategory={setSelectedCategory}
             />
 
-            {/* 2-Column Responsive Product Grid */}
+            {/* Sleek 50px Campus Quick Actions Strip (replaces tall hero card) */}
+            <View style={styles.quickActionRow}>
+              <TouchableOpacity
+                onPress={() => setActiveTab("sell")}
+                activeOpacity={0.86}
+                style={[
+                  styles.quickActionCard,
+                  {
+                    backgroundColor: isDark ? "rgba(249, 115, 22, 0.14)" : "#FFF7ED",
+                    borderColor: isDark ? "rgba(249, 115, 22, 0.35)" : "#FED7AA",
+                  },
+                ]}
+              >
+                <View style={[styles.quickActionIcon, { backgroundColor: "#F97316" }]}>
+                  <PlusCircle size={15} color="#FFFFFF" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text numberOfLines={1} style={[styles.quickActionTitle, { color: colors.textPrimary }]}>
+                    {language === "am" ? "ዕቃ ሽጥ" : "Sell Item"}
+                  </Text>
+                  <Text numberOfLines={1} style={[styles.quickActionSub, { color: "#EA580C" }]}>
+                    {language === "am" ? "0% ኮሚሽን" : "0% Seller Fee"}
+                  </Text>
+                </View>
+                <ArrowUpRight size={14} color="#F97316" />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={() => setLostFoundModalVisible(true)}
+                activeOpacity={0.86}
+                style={[
+                  styles.quickActionCard,
+                  {
+                    backgroundColor: isDark ? "#0F2958" : "#0A2458",
+                    borderColor: isDark ? "rgba(96, 165, 250, 0.25)" : "#153D8A",
+                  },
+                ]}
+              >
+                <View style={[styles.quickActionIcon, { backgroundColor: "rgba(249, 115, 22, 0.2)" }]}>
+                  <ShieldCheck size={15} color="#FB923C" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text numberOfLines={1} style={[styles.quickActionTitle, { color: "#FFFFFF" }]}>
+                    {language === "am" ? "የጠፉ ዕቃዎች" : "Lost & Found"}
+                  </Text>
+                  <Text numberOfLines={1} style={[styles.quickActionSub, { color: "#93C5FD" }]}>
+                    {language === "am" ? "ካምፓስ ማዕከል" : "SafeTrade Hubs"}
+                  </Text>
+                </View>
+                <ArrowUpRight size={14} color="#FB923C" />
+              </TouchableOpacity>
+            </View>
+
+            {/* 2-Column Responsive Product Grid Immediately Above the Fold */}
             <MobileProductGrid
               products={filteredProducts}
               favorites={favorites}
@@ -256,6 +301,31 @@ export function HomeScreen() {
               onViewAllPress={() => setActiveTab("explore")}
               title={t.featuredTitle}
             />
+
+            {/* Compact SafeTrade Trust Footer Pill */}
+            <View
+              style={[
+                styles.trustStrip,
+                {
+                  backgroundColor: colors.card,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              <View style={styles.trustItem}>
+                <ShieldCheck size={16} color="#10B981" />
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.trustTitle, { color: colors.textPrimary }]}>
+                    {language === "am" ? "100% የኤስክሮው ጥበቃ" : "100% SafeTrade Escrow"}
+                  </Text>
+                  <Text style={[styles.trustSub, { color: colors.textSecondary }]}>
+                    {language === "am"
+                      ? "ገንዘብ የሚለቀቀው እቃውን አይተው ሲረከቡ ብቻ ነው"
+                      : "Funds held securely until in-person campus handover PIN verification"}
+                  </Text>
+                </View>
+              </View>
+            </View>
           </ScrollView>
         )}
 
@@ -308,20 +378,48 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingBottom: 24,
   },
+  quickActionRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginHorizontal: 14,
+    marginBottom: 16,
+    gap: 10,
+  },
+  quickActionCard: {
+    flex: 1,
+    height: 52,
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  quickActionIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 9,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  quickActionTitle: {
+    fontSize: 12,
+    fontWeight: "800",
+  },
+  quickActionSub: {
+    fontSize: 10,
+    fontWeight: "600",
+  },
   trustStrip: {
     flexDirection: "row",
     alignItems: "center",
-    marginHorizontal: 16,
-    borderRadius: 16,
+    marginHorizontal: 14,
+    borderRadius: 14,
     borderWidth: 1,
-    paddingVertical: 10,
+    paddingVertical: 11,
     paddingHorizontal: 12,
-    marginBottom: 16,
-    shadowColor: "#0F172A",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.03,
-    shadowRadius: 4,
-    elevation: 1,
+    marginBottom: 8,
   },
   trustItem: {
     flex: 1,
@@ -437,5 +535,60 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '800',
     color: '#FFFFFF',
+  },
+  lostFoundBanner: {
+    marginHorizontal: 16,
+    marginTop: 4,
+    marginBottom: 16,
+    borderRadius: 20,
+    borderWidth: 1,
+    padding: 15,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    shadowColor: "#0A2458",
+    shadowOffset: { width: 0, height: 5 },
+    shadowOpacity: 0.18,
+    shadowRadius: 10,
+    elevation: 4,
+  },
+  lostFoundLeft: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  lostFoundIconBox: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    backgroundColor: "rgba(249, 115, 22, 0.16)",
+    borderWidth: 1,
+    borderColor: "rgba(249, 115, 22, 0.35)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  lostFoundTitle: {
+    fontSize: 15,
+    fontWeight: "900",
+    color: "#FFFFFF",
+    letterSpacing: -0.2,
+  },
+  lostFoundSub: {
+    fontSize: 11,
+    color: "#CBD5E1",
+    marginTop: 2,
+  },
+  lostFoundBtn: {
+    backgroundColor: "#F97316",
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 12,
+  },
+  lostFoundBtnText: {
+    color: "#FFFFFF",
+    fontSize: 11,
+    fontWeight: "800",
   },
 });

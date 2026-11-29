@@ -184,15 +184,15 @@ export function SellScreen() {
     try {
       await addProduct(newProd);
       setSubmittedProduct(newProd);
-      // Cleanly reset form inputs immediately
+      // Cleanly reset form inputs immediately only after server confirms receipt
       setTitle("");
       setPrice("");
       setPhotos([]);
       setCoverIndex(0);
       setBarterPreference("");
       setIsBarterOpen(false);
-    } catch {
-      // Handled in addProduct
+    } catch (err: any) {
+      console.warn("[SellScreen] Submit stayed on form due to error:", err?.message || err);
     } finally {
       setIsSubmitting(false);
     }
@@ -244,8 +244,8 @@ export function SellScreen() {
   if (submittedProduct) {
     return (
       <ScrollView contentContainerStyle={[styles.successContainer, { backgroundColor: colors.background }]}>
-        <Animatable.View animation="zoomIn" duration={450} style={[styles.successIconCircle, { backgroundColor: "#FE9901" + "20" }]}>
-          <Clock size={48} color="#FE9901" />
+        <Animatable.View animation="zoomIn" duration={450} style={[styles.successIconCircle, { backgroundColor: "rgba(249, 115, 22, 0.14)" }]}>
+          <Clock size={48} color="#F97316" />
         </Animatable.View>
         <Text style={[styles.successTitle, { color: colors.textPrimary }]}>
           {language === "am" ? "ለአድሚን ግምገማ ቀርቧል!" : "Submitted for Admin Review!"}
@@ -264,8 +264,8 @@ export function SellScreen() {
           <Image source={{ uri: submittedProduct.imageUrl }} style={styles.liveSummaryImage} />
           <View style={styles.liveSummaryInfo}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 4 }}>
-              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: "#FE9901" }} />
-              <Text style={{ fontSize: 11, fontWeight: "700", color: "#FE9901", textTransform: "uppercase" }}>
+              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: "#F97316" }} />
+              <Text style={{ fontSize: 11, fontWeight: "700", color: "#F97316", textTransform: "uppercase" }}>
                 Pending Admin Approval
               </Text>
             </View>
@@ -727,7 +727,7 @@ const styles = StyleSheet.create({
     position: "absolute",
     bottom: 4,
     left: 4,
-    backgroundColor: "#1D6BF3",
+    backgroundColor: "#F97316",
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 6,

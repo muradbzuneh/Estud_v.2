@@ -63,7 +63,7 @@ export function HeroSection({
   };
 
   return (
-    <section className="relative isolate min-h-[590px] overflow-hidden bg-[#072448] text-white sm:min-h-[640px] lg:min-h-[660px]">
+    <section className="relative isolate min-h-[520px] overflow-hidden bg-[#081C44] text-white sm:min-h-[560px] lg:min-h-[580px]">
       {/* 60% Visible School Supplies Imagery across all devices with transparent text depth */}
       <div className="absolute inset-0 -z-20 overflow-hidden">
         {/* Desktop stationery background */}
@@ -87,16 +87,15 @@ export function HeroSection({
         />
       </div>
 
-      {/* 30% Structural Depth overlay: stationery at top is clearly visible, while text overlay is transparent and high-contrast */}
-      <div className="absolute inset-0 -z-10" />
-      <div className="absolute inset-0 -z-10 bg-gradient-to-b from-[#071E3D]/30 via-[#072448]/60 to-[#07152B]/90 pointer-events-none" />
+      {/* 30% Structural Depth overlay: Deep Royal Navy gradient */}
+      <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#07193D]/88 via-[#0A2458]/72 to-[#051330]/55 pointer-events-none" />
 
-      {/* 10% Subtle Brand Accent matching logo ribbon fold */}
-      <div className="pointer-events-none absolute left-0 top-0 h-1 w-full bg-gradient-to-r from-[#FE9901] via-[#FF8738] to-transparent opacity-90" />
+      {/* 10% Subtle Signature Orange Accent Ribbon */}
+      <div className="pointer-events-none absolute left-0 top-0 h-1 w-full bg-gradient-to-r from-[#F97316] via-[#FB923C] to-transparent opacity-95" />
 
       {/* Main content */}
-      <div className="mx-auto flex min-h-[590px] max-w-7xl items-center px-5 py-16 sm:min-h-[640px] sm:px-8 lg:min-h-[660px] lg:px-10">
-        <div className="grid w-full grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-8">
+      <div className="mx-auto flex min-h-[520px] max-w-7xl items-center px-5 py-12 sm:min-h-[560px] sm:px-8 lg:min-h-[580px] lg:px-10 lg:py-16">
+        <div className="grid w-full grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-10">
 
           {/* Left Column: Clean Typography & Actions */}
           <motion.div
@@ -108,16 +107,16 @@ export function HeroSection({
             {/* Minimalist verification pill */}
             <motion.div
               variants={itemVariants}
-              className="mb-7 inline-flex items-center gap-2.5 rounded-full border border-white/15 bg-white/10 px-4 py-2 text-sm font-medium text-white/90 backdrop-blur-sm shadow-xs"
+              className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 text-xs sm:text-sm font-medium text-white/95 backdrop-blur-sm shadow-xs"
             >
-              <GraduationCap className="h-4 w-4 text-[#FF8738]" />
+              <GraduationCap className="h-4 w-4 text-[#FB923C]" />
               <span>{t("hero.badge")}</span>
             </motion.div>
 
             {/* Heading */}
             <motion.h1
               variants={itemVariants}
-              className="text-[2.65rem] font-bold leading-[1.12] tracking-[-0.045em] sm:text-5xl lg:text-[3.65rem] xl:text-[4rem]"
+              className="text-3xl font-extrabold leading-[1.12] tracking-[-0.035em] sm:text-5xl lg:text-[3.25rem] xl:text-[3.6rem]"
             >
               <span className="block">
                 {t("hero.title1")}
@@ -127,29 +126,29 @@ export function HeroSection({
                 {t("hero.title2")}
               </span>
 
-              {/* 10% Golden Amber Focal Accent */}
-              <span className="block text-[#FF8738]">
+              {/* 10% Signature Orange Focal Accent */}
+              <span className="block text-[#FB923C]">
                 {t("hero.title3")}
               </span>
             </motion.h1>
 
-            {/* Description (60% Crisp Neutral Typography) */}
+            {/* Description */}
             <motion.p
               variants={itemVariants}
-              className="mx-auto mt-6 max-w-xl text-base leading-7 text-slate-200 sm:text-lg sm:leading-8 lg:mx-0 font-normal"
+              className="mx-auto mt-5 max-w-lg text-sm leading-6 text-slate-200 sm:text-base sm:leading-7 lg:mx-0 font-normal"
             >
               {t("hero.subtitle")}
             </motion.p>
 
-            {/* Actions: 10% Primary Action + 30% Secondary Action */}
+            {/* Actions */}
             <motion.div
               variants={itemVariants}
-              className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row lg:justify-start"
+              className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row lg:justify-start"
             >
               <a
                 href="#products"
                 onClick={scrollToProducts}
-                className="group inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-lg bg-gradient-to-r from-[#FF8738] to-[#F59E0B] hover:from-[#F59E0B] hover:to-[#FF8738] px-7 py-3.5 text-sm font-bold text-slate-950 shadow-lg shadow-amber-500/25 transition-all hover:scale-[1.02] active:scale-[0.98] sm:w-auto cursor-pointer"
+                className="group inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-full bg-[#F97316] hover:bg-[#EA580C] px-7 text-sm font-bold text-white shadow-lg shadow-orange-500/30 transition-all hover:scale-[1.02] active:scale-[0.98] sm:w-auto cursor-pointer"
               >
                 {t("hero.btnExplore")}
                 <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
@@ -157,27 +156,30 @@ export function HeroSection({
 
               <Link
                 href="/sell"
-                className="inline-flex min-h-12 w-full items-center justify-center gap-2.5 rounded-lg border border-white/20 bg-white/10 hover:bg-white/15 px-7 py-3.5 text-sm font-semibold text-white backdrop-blur-md transition-all hover:scale-[1.02] active:scale-[0.98] sm:w-auto"
+                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border border-white/25 bg-white/10 hover:bg-white/15 px-7 text-sm font-semibold text-white backdrop-blur-md transition-all hover:scale-[1.02] active:scale-[0.98] sm:w-auto"
               >
-                <ShoppingBag className="h-4 w-4 text-[#FF8738]" />
+                <ShoppingBag className="h-4 w-4 text-[#FB923C]" />
                 {t("hero.btnSell")}
               </Link>
             </motion.div>
-
-            {/* Trust indicators */}
-
           </motion.div>
 
-          {/* Right Column / Mobile Bottom: Hero Showcase Carousel */}
-
-
+          {/* Right Column: Interactive Campus Hero Showcase Carousel */}
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.15 }}
+            className="relative z-10 w-full lg:col-span-6"
+          >
+            <HeroShowcase />
+          </motion.div>
         </div>
       </div>
 
       {/* Bottom seamless transition into Category Dock */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#F8FAFC] dark:from-twilight-900 to-transparent"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#F5F7FB] dark:from-twilight-900 to-transparent"
       />
     </section>
   );

@@ -124,8 +124,8 @@ export default function AdminListingsPage() {
   // Fetch real aggregated stats from the tRPC API
   const statsQuery = trpc.products.adminGetStats.useQuery();
 
-  // Fetch categories from DB
-  const categoriesQuery = trpc.products.adminListCategories.useQuery();
+  // Fetch lightweight categories from DB for the Add Item dropdown
+  const categoriesQuery = trpc.products.listCategories.useQuery();
 
   // Fetch real list of products from the tRPC API with pagination & filters
   const productsQuery = trpc.products.adminList.useQuery({
@@ -295,7 +295,9 @@ export default function AdminListingsPage() {
                     <Icon className="h-5 w-5" />
                   </div>
                   <div>
-                    <h3 className="text-xl font-extrabold tracking-tight">{card.count.toLocaleString()}</h3>
+                    <h3 className="text-xl font-extrabold tracking-tight">
+                      {statsQuery.isLoading ? "..." : card.count.toLocaleString()}
+                    </h3>
                     <p className="text-xs text-muted-foreground font-medium">{card.title}</p>
                   </div>
                 </div>
@@ -451,7 +453,33 @@ export default function AdminListingsPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {displayItems.length === 0 ? (
+            {productsQuery.isLoading ? (
+              <TableRow>
+                <TableCell colSpan={8} className="text-center py-12 text-muted-foreground text-xs">
+                  Loading marketplace listings from database...
+                </TableCell>
+              </TableRow>
+            ) : productsQuery.isError ? (
+              <TableRow>
+                <TableCell colSpan={8} className="text-center py-12 text-xs">
+                  <p className="text-destructive font-semibold mb-2">
+                    Failed to load listings: {productsQuery.error?.message || "Connection interrupted"}
+                  </p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      statsQuery.refetch();
+                      categoriesQuery.refetch();
+                      productsQuery.refetch();
+                    }}
+                  >
+                    Retry
+                  </Button>
+                </TableCell>
+              </TableRow>
+            ) : displayItems.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={8} className="text-center py-12 text-muted-foreground text-xs">
                   No listings found for the selected filter.
@@ -628,18 +656,38 @@ export default function AdminListingsPage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-muted-foreground">Category</label>
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-semibold text-muted-foreground">Category</label>
+                    {categoriesQuery.isError && (
+                      <button
+                        type="button"
+                        onClick={() => categoriesQuery.refetch()}
+                        className="text-[10px] font-semibold text-primary hover:underline"
+                      >
+                        Retry loading
+                      </button>
+                    )}
+                  </div>
                   <select
                     value={addCategoryId}
                     onChange={(e) => setAddCategoryId(e.target.value)}
                     className="h-10 w-full px-3 rounded-md border border-input bg-background text-xs font-medium"
                     required
+                    disabled={categoriesQuery.isLoading}
                   >
-                    {categoriesList.map((cat) => (
-                      <option key={cat.id} value={cat.id}>
-                        {cat.name}
+                    {categoriesQuery.isLoading ? (
+                      <option value="">Loading categories...</option>
+                    ) : categoriesList.length === 0 ? (
+                      <option value="">
+                        {categoriesQuery.isError ? "Failed to load categories" : "No categories available"}
                       </option>
-                    ))}
+                    ) : (
+                      categoriesList.map((cat) => (
+                        <option key={cat.id} value={cat.id}>
+                          {cat.name}
+                        </option>
+                      ))
+                    )}
                   </select>
                 </div>
 
@@ -803,6 +851,12 @@ export default function AdminListingsPage() {
                 </label>
               </div>
 
+              {createProductMutation.isError && (
+                <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/30 text-xs text-destructive font-medium">
+                  Failed to create item: {createProductMutation.error?.message || "Unexpected server error."}
+                </div>
+              )}
+
               <div className="mt-6 flex justify-end gap-3 pt-3 border-t border-border">
                 <Button
                   type="button"
@@ -884,6 +938,12 @@ export default function AdminListingsPage() {
                   </select>
                 </div>
               </div>
+
+              {updateProductMutation.isError && (
+                <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/30 text-xs text-destructive font-medium">
+                  Failed to update item: {updateProductMutation.error?.message || "Unexpected server error."}
+                </div>
+              )}
 
               <div className="mt-6 flex justify-end gap-3 pt-3 border-t border-border">
                 <Button

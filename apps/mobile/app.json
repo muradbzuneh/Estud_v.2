@@ -2,14 +2,14 @@
   "expo": {
     "name": "Estud",
     "slug": "estud-monorepo",
-    "version": "2.4.0",
+    "version": "2.5.0",
     "orientation": "portrait",
-    "icon": "./assets/logos/estud-app-icon-dark.jpg",
+    "icon": "./assets/logos/estud-app-icon.png",
     "userInterfaceStyle": "automatic",
     "splash": {
-      "image": "./assets/logos/estud-app-icon-dark.jpg",
+      "image": "./assets/logos/estud-adaptive-foreground.png",
       "resizeMode": "contain",
-      "backgroundColor": "#0F172A"
+      "backgroundColor": "#081C44"
     },
     "ios": {
       "supportsTablet": true,
@@ -17,11 +17,11 @@
     },
     "android": {
       "package": "com.muradbzuneh.estudmonorepo",
-      "versionCode": 9,
+      "versionCode": 10,
       "usesCleartextTraffic": true,
       "adaptiveIcon": {
-        "foregroundImage": "./assets/logos/estud-app-icon-dark.jpg",
-        "backgroundColor": "#0F172A"
+        "foregroundImage": "./assets/logos/estud-adaptive-foreground.png",
+        "backgroundColor": "#081C44"
       },
       "permissions": [
         "CAMERA",

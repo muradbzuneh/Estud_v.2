@@ -27,6 +27,34 @@ export interface MobileProductSubmissionPayload {
   sellerId?: string;
 }
 
+export interface MobileExchangePayload {
+  requestedProductId: string;
+  offeredProductId?: string;
+  offeredItemTitle?: string;
+  offeredItemCondition?: "NEW" | "LIKE_NEW" | "GOOD" | "FAIR";
+  offeredItemEstimatedValue?: number;
+  offeredItemImageUrl?: string;
+  campus?: string;
+  notes?: string;
+  requesterId?: string;
+  requesterName?: string;
+}
+
+export interface MobileExchangeRecord {
+  id: string;
+  exchangeNumber: string;
+  status: string;
+  offeredTitle: string;
+  offeredValue: number;
+  offeredImageUrl: string;
+  requestedTitle: string;
+  requestedValue: number;
+  requestedImageUrl: string;
+  cashDifference: number;
+  campus: string;
+  createdAt: string;
+}
+
 export interface CampusBroadcastItem {
   id: string;
   title: string;
@@ -43,10 +71,11 @@ export interface AppReleaseInfo {
   releaseDate: string;
   title: string;
   releaseNotes: string[];
-  downloadUrl: string;
+  downloadUrl?: string;
   forceUpdate: boolean;
 }
 
+export const PRODUCTION_API_URL = "https://estud-5857bef5aaa0.herokuapp.com";
 let customApiBaseUrl: string | null = null;
 
 /**
@@ -105,25 +134,27 @@ export function getApiBaseUrl(): string {
     return "http://localhost:3000";
   }
 
-  // 1. Auto-detect host from Expo development server / Metro bundler
-  const hostUri =
-    Constants.expoConfig?.hostUri ||
-    (Constants as any).manifest2?.extra?.expoClient?.hostUri ||
-    (Constants as any).manifest?.debuggerHost;
-  if (hostUri) {
-    const host = hostUri.split(":")[0];
-    if (host && host !== "localhost" && host !== "127.0.0.1") {
-      return `http://${host}:3000`;
+  // 1. In local Expo Go / Metro dev mode, auto-detect LAN bundler host on port 3000
+  if (typeof __DEV__ !== "undefined" && __DEV__) {
+    const hostUri =
+      Constants.expoConfig?.hostUri ||
+      (Constants as any).manifest2?.extra?.expoClient?.hostUri ||
+      (Constants as any).manifest?.debuggerHost;
+    if (hostUri) {
+      const host = hostUri.split(":")[0];
+      if (host && host !== "localhost" && host !== "127.0.0.1") {
+        return `http://${host}:3000`;
+      }
     }
   }
 
-  // 2. If env var is explicitly configured
+  // 2. Use configured public API URL (from eas.json / .env)
   if (process.env.EXPO_PUBLIC_API_URL && !process.env.EXPO_PUBLIC_API_URL.includes("localhost")) {
     return normalizeApiUrl(process.env.EXPO_PUBLIC_API_URL);
   }
 
-  // 3. Fallback to current host IP
-  return "http://192.168.137.26:3000";
+  // 3. Always default standalone APKs to the live Heroku API (never a dead local LAN IP)
+  return PRODUCTION_API_URL;
 }
 
 /**
@@ -216,21 +247,46 @@ export async function checkoutWithEscrowMobile(payload: MobileCheckoutPayload) {
     },
   };
 
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    body: JSON.stringify(body),
-  });
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 25000);
+
+  let response: Response;
+  try {
+    response = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+  } catch (err: any) {
+    if (err?.name === "AbortError") {
+      throw new Error("Upload timed out (25s). Check your internet connection and try a smaller image.");
+    }
+    throw new Error(err?.message || "Network error contacting Estud server.");
+  } finally {
+    clearTimeout(timeoutId);
+  }
 
   if (!response.ok) {
     const errorText = await response.text();
-    throw new Error(`Server returned ${response.status}: ${errorText}`);
+    let parsedMessage = `Server returned ${response.status}`;
+    try {
+      const parsed = JSON.parse(errorText);
+      const trpcMsg = parsed?.[0]?.error?.json?.message || parsed?.error?.json?.message;
+      if (trpcMsg) parsedMessage = trpcMsg;
+    } catch {
+      if (errorText) parsedMessage = `Server returned ${response.status}: ${errorText.slice(0, 140)}`;
+    }
+    throw new Error(parsedMessage);
   }
 
   const result = await response.json();
+  if (result?.[0]?.error) {
+    throw new Error(result[0]?.error?.json?.message || "Server rejected listing submission.");
+  }
   const data = result?.[0]?.result?.data?.json;
   return data;
 }
@@ -262,21 +318,46 @@ export async function submitProductMobile(payload: MobileProductSubmissionPayloa
     },
   };
 
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    body: JSON.stringify(body),
-  });
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 25000);
+
+  let response: Response;
+  try {
+    response = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+  } catch (err: any) {
+    if (err?.name === "AbortError") {
+      throw new Error("Upload timed out (25s). Check your internet connection and try a smaller image.");
+    }
+    throw new Error(err?.message || "Network error contacting Estud server.");
+  } finally {
+    clearTimeout(timeoutId);
+  }
 
   if (!response.ok) {
     const errorText = await response.text();
-    throw new Error(`Server returned ${response.status}: ${errorText}`);
+    let parsedMessage = `Server returned ${response.status}`;
+    try {
+      const parsed = JSON.parse(errorText);
+      const trpcMsg = parsed?.[0]?.error?.json?.message || parsed?.error?.json?.message;
+      if (trpcMsg) parsedMessage = trpcMsg;
+    } catch {
+      if (errorText) parsedMessage = `Server returned ${response.status}: ${errorText.slice(0, 140)}`;
+    }
+    throw new Error(parsedMessage);
   }
 
   const result = await response.json();
+  if (result?.[0]?.error) {
+    throw new Error(result[0]?.error?.json?.message || "Server rejected listing submission.");
+  }
   const data = result?.[0]?.result?.data?.json;
   return data;
 }
@@ -295,7 +376,8 @@ export async function fetchLiveProductsMobile(): Promise<MobileProductItem[] | n
 
     const response = await fetch(endpoint, {
       signal: controller.signal,
-      headers: { Accept: "application/json" },
+      cache: "no-store",
+      headers: { Accept: "application/json", "Cache-Control": "no-cache" },
     });
     clearTimeout(timeoutId);
 
@@ -332,6 +414,8 @@ export async function fetchLiveProductsMobile(): Promise<MobileProductItem[] | n
           location: p.campus?.name || p.institution?.name || "Campus Safe Trade Hub",
           imageUrl: img,
           sellerName: "Campus Verified Seller",
+          isExchangeEligible: Boolean(p.isExchangeEligible),
+          status: p.status || "APPROVED",
         };
       });
     }
@@ -354,7 +438,8 @@ export async function fetchLiveBroadcastsMobile(): Promise<CampusBroadcastItem[]
 
     const response = await fetch(endpoint, {
       signal: controller.signal,
-      headers: { Accept: "application/json" },
+      cache: "no-store",
+      headers: { Accept: "application/json", "Cache-Control": "no-cache" },
     });
     clearTimeout(timeoutId);
 
@@ -384,7 +469,8 @@ export async function fetchLatestReleaseMobile(): Promise<AppReleaseInfo | null>
 
     const response = await fetch(endpoint, {
       signal: controller.signal,
-      headers: { Accept: "application/json" },
+      cache: "no-store",
+      headers: { Accept: "application/json", "Cache-Control": "no-cache" },
     });
     clearTimeout(timeoutId);
 
@@ -394,6 +480,177 @@ export async function fetchLatestReleaseMobile(): Promise<AppReleaseInfo | null>
     return data?.[0]?.result?.data?.json || null;
   } catch (err) {
     console.warn("[Mobile API] fetchLatestRelease note:", err);
+  }
+  return null;
+}
+
+/**
+ * Fetches listings submitted by the mobile student (including PENDING_VALUATION awaiting Admin activation)
+ */
+export async function fetchMyListingsMobile(sellerId?: string): Promise<MobileProductItem[] | null> {
+  try {
+    const baseUrl = getApiBaseUrl();
+    const inputParam = encodeURIComponent(JSON.stringify({ "0": { json: sellerId ? { sellerId } : {} } }));
+    const endpoint = `${baseUrl}/api/trpc/products.listMyMobileListings?batch=1&input=${inputParam}`;
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10000);
+    const response = await fetch(endpoint, {
+      signal: controller.signal,
+      cache: "no-store",
+      headers: { Accept: "application/json", "Cache-Control": "no-cache" },
+    });
+    clearTimeout(timeoutId);
+
+    if (!response.ok) return null;
+    const data = await response.json();
+    const items = data?.[0]?.result?.data?.json;
+    if (Array.isArray(items)) {
+      return items.map((p: any) => ({
+        id: p.id,
+        title: p.title,
+        category: p.category?.slug || "general",
+        condition: p.condition ? p.condition.replace(/_/g, " ") : "Used • Good",
+        price: Number(p.approvedItemValue || p.proposedPrice || 0),
+        originalPrice: Math.round(Number(p.approvedItemValue || p.proposedPrice || 0) * 1.2),
+        rating: 4.9,
+        reviewCount: 1,
+        badge: p.status === "APPROVED" ? "New" : "Popular",
+        location: p.campus?.name || "Campus Hub",
+        imageUrl:
+          p.images?.[0]?.imageUrl ||
+          "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205480/estud/products/i1rk4m8ywq8mccyfzuv1.jpg",
+        isExchangeEligible: Boolean(p.isExchangeEligible),
+        status: p.status || "PENDING_VALUATION",
+      }));
+    }
+  } catch (err) {
+    console.warn("[Mobile API] fetchMyListingsMobile note:", err);
+  }
+  return null;
+}
+
+/**
+ * Fetches live escrow orders for the mobile student from PostgreSQL (including real Admin-verified PINs)
+ */
+export async function fetchLiveOrdersMobile(buyerId?: string): Promise<any[] | null> {
+  try {
+    const baseUrl = getApiBaseUrl();
+    const inputParam = encodeURIComponent(JSON.stringify({ "0": { json: buyerId ? { buyerId } : {} } }));
+    const endpoint = `${baseUrl}/api/trpc/orders.listMobileOrders?batch=1&input=${inputParam}`;
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10000);
+    const response = await fetch(endpoint, {
+      signal: controller.signal,
+      cache: "no-store",
+      headers: { Accept: "application/json", "Cache-Control": "no-cache" },
+    });
+    clearTimeout(timeoutId);
+
+    if (!response.ok) return null;
+    const data = await response.json();
+    const items = data?.[0]?.result?.data?.json;
+    return Array.isArray(items) ? items : null;
+  } catch (err) {
+    console.warn("[Mobile API] fetchLiveOrdersMobile note:", err);
+  }
+  return null;
+}
+
+/**
+ * Marks an order as completed in PostgreSQL when buyer confirms inspection on mobile
+ */
+export async function completeOrderMobile(orderId: string) {
+  const baseUrl = getApiBaseUrl();
+  const endpoint = `${baseUrl}/api/trpc/orders.completeMobileOrder?batch=1`;
+
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ "0": { json: { orderId } } }),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Server returned ${response.status}`);
+  }
+  const result = await response.json();
+  return result?.[0]?.result?.data?.json;
+}
+
+/**
+ * Submits a barter/exchange proposal from mobile directly to PostgreSQL & Admin Exchanges Queue
+ */
+export async function proposeExchangeMobile(payload: MobileExchangePayload) {
+  const baseUrl = getApiBaseUrl();
+  const endpoint = `${baseUrl}/api/trpc/exchanges.proposeMobile?batch=1`;
+
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ "0": { json: payload } }),
+  });
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new Error(`Server returned ${response.status}: ${errorText}`);
+  }
+  const result = await response.json();
+  return result?.[0]?.result?.data?.json;
+}
+
+/**
+ * Fetches live exchange proposals & Admin-activated swaps from PostgreSQL
+ */
+export async function fetchLiveExchangesMobile(requesterId?: string): Promise<MobileExchangeRecord[] | null> {
+  try {
+    const baseUrl = getApiBaseUrl();
+    const inputParam = encodeURIComponent(
+      JSON.stringify({ "0": { json: requesterId ? { requesterId } : {} } })
+    );
+    const endpoint = `${baseUrl}/api/trpc/exchanges.listMobileExchanges?batch=1&input=${inputParam}`;
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10000);
+    const response = await fetch(endpoint, {
+      signal: controller.signal,
+      cache: "no-store",
+      headers: { Accept: "application/json", "Cache-Control": "no-cache" },
+    });
+    clearTimeout(timeoutId);
+
+    if (!response.ok) return null;
+    const data = await response.json();
+    const items = data?.[0]?.result?.data?.json;
+    if (Array.isArray(items)) {
+      return items.map((ex: any) => ({
+        id: ex.id,
+        exchangeNumber: ex.exchangeNumber,
+        status: ex.status,
+        offeredTitle: ex.offeredProduct?.title || "Offered Item",
+        offeredValue: Number(ex.offeredItemApprovedValue || ex.offeredProduct?.proposedPrice || 0),
+        offeredImageUrl:
+          ex.offeredProduct?.images?.[0]?.imageUrl ||
+          "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205485/estud/products/epqmnjm8x3mmsx90yx6f.jpg",
+        requestedTitle: ex.requestedProduct?.title || "Requested Item",
+        requestedValue: Number(ex.requestedItemApprovedValue || ex.requestedProduct?.proposedPrice || 0),
+        requestedImageUrl:
+          ex.requestedProduct?.images?.[0]?.imageUrl ||
+          "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205480/estud/products/i1rk4m8ywq8mccyfzuv1.jpg",
+        cashDifference: Number(ex.cashDifference || 0),
+        campus: ex.requestedProduct?.campus?.name || "Campus SafeTrade Hub",
+        createdAt: ex.createdAt
+          ? new Date(ex.createdAt).toLocaleDateString("en-US", {
+              month: "short",
+              day: "numeric",
+              hour: "2-digit",
+              minute: "2-digit",
+            })
+          : "Just now",
+      }));
+    }
+  } catch (err) {
+    console.warn("[Mobile API] fetchLiveExchangesMobile note:", err);
   }
   return null;
 }

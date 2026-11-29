@@ -61,18 +61,15 @@ export function MobileProductGrid({
           </Text>
         </View>
       ) : (
-        /* 2-Column Responsive Grid with Motion */
+        /* 2-Column Symmetric Responsive Grid */
         <View style={styles.grid}>
           {products.map((item, index) => (
             <Animatable.View
               key={item.id}
               animation="fadeInUp"
-              duration={400}
-              delay={Math.min(index * 70, 350)}
-              style={[
-                styles.gridItem,
-                index % 2 === 0 ? { paddingRight: 6 } : { paddingLeft: 6 },
-              ]}
+              duration={380}
+              delay={Math.min(index * 60, 300)}
+              style={styles.gridItem}
             >
               <MobileProductCard
                 product={item}
@@ -91,8 +88,8 @@ export function MobileProductGrid({
 
 const styles = StyleSheet.create({
   container: {
-    paddingHorizontal: 16,
-    marginBottom: 20,
+    paddingHorizontal: 14,
+    marginBottom: 16,
   },
   headerRow: {
     flexDirection: "row",
@@ -112,7 +109,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 16,
-    fontWeight: "900",
+    fontWeight: "800",
     letterSpacing: -0.3,
   },
   viewAllButton: {
@@ -121,15 +118,17 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   viewAllText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "700",
   },
   grid: {
     flexDirection: "row",
     flexWrap: "wrap",
+    justifyContent: "space-between",
   },
   gridItem: {
-    width: "50%",
+    width: "48.4%",
+    marginBottom: 12,
   },
   emptyContainer: {
     padding: 24,

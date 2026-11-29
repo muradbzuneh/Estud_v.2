@@ -31,6 +31,7 @@ export function MobileNotificationsModal() {
     colors,
     language,
     setActiveTab,
+    setUpdateModalVisible,
   } = useApp();
 
   if (!isNotificationsModalVisible) return null;
@@ -49,6 +50,8 @@ export function MobileNotificationsModal() {
         return <ShieldAlert size={18} color="#3B82F6" />;
       case "broadcast":
         return <Radio size={18} color="#10B981" />;
+      case "update":
+        return <Sparkles size={18} color="#F97316" />;
       default:
         return <Bell size={18} color={colors.primary} />;
     }
@@ -62,6 +65,8 @@ export function MobileNotificationsModal() {
         return isDark ? "rgba(59, 130, 246, 0.15)" : "#DBEAFE";
       case "broadcast":
         return isDark ? "rgba(16, 185, 129, 0.15)" : "#D1FAE5";
+      case "update":
+        return isDark ? "rgba(249, 115, 22, 0.18)" : "#FFEDD5";
       default:
         return isDark ? "rgba(30, 41, 59, 0.5)" : "#F1F5F9";
     }
@@ -157,7 +162,10 @@ export function MobileNotificationsModal() {
                   key={item.id}
                   activeOpacity={0.8}
                   onPress={() => {
-                    if (item.orderNumber) {
+                    if (item.type === "update" || item.actionUrl) {
+                      handleClose();
+                      setUpdateModalVisible(true);
+                    } else if (item.orderNumber) {
                       handleClose();
                       setActiveTab("activity");
                     }

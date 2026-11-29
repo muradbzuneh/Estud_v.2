@@ -7,36 +7,44 @@ import * as schema from "./schema/index";
 // Handles Neon compute idle cold-starts and transient connection timeouts
 if (!neonConfig.fetchFunction) {
   neonConfig.fetchFunction = async (input: any, init?: any) => {
-    const maxRetries = 3;
+    const maxRetries = 4;
     let lastError: any;
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       try {
-        return await fetch(input, init);
+        return await fetch(input, {
+          ...init,
+          cache: "no-store",
+        });
       } catch (err: any) {
         lastError = err;
-        const errMsg = err?.message || String(err);
-        const causeCode = err?.cause?.code || err?.code;
-        const causeName = err?.cause?.name || err?.name;
+        const errMsg = String(err?.message || err || "").toLowerCase();
+        const causeMsg = String(err?.cause?.message || "").toLowerCase();
+        const causeCode = err?.cause?.code || err?.code || "";
+        const causeName = err?.cause?.name || err?.name || "";
 
-        const isTimeout =
+        const isTransient =
           causeName === "ConnectTimeoutError" ||
           causeCode === "UND_ERR_CONNECT_TIMEOUT" ||
           causeCode === "UND_ERR_SOCKET" ||
+          causeCode === "UND_ERR_CLOSED" ||
           errMsg.includes("fetch failed") ||
           errMsg.includes("timeout") ||
           errMsg.includes("terminated") ||
+          causeMsg.includes("terminated") ||
           errMsg.includes("aborted") ||
-          errMsg.includes("ECONNRESET") ||
+          errMsg.includes("econnreset") ||
+          errMsg.includes("econnrefused") ||
+          errMsg.includes("unable to connect") ||
           causeCode === "ETIMEDOUT" ||
-          causeCode === "ECONNRESET";
+          causeCode === "ECONNRESET" ||
+          causeCode === "ECONNREFUSED";
 
-        if (attempt < maxRetries && isTimeout) {
+        if (attempt < maxRetries && isTransient) {
           console.warn(
-            `[Neon DB] Connection timed out on attempt ${attempt + 1}/${maxRetries} (Neon compute cold-start). Retrying...`
+            `[Neon DB] Transient connection issue (${errMsg || causeCode}) on attempt ${attempt + 1}/${maxRetries}. Retrying...`
           );
-          // Wait 1.5s for Neon compute instance to finish waking up
-          await new Promise((resolve) => setTimeout(resolve, 1500));
+          await new Promise((resolve) => setTimeout(resolve, 600 * (attempt + 1)));
           continue;
         }
         throw err;

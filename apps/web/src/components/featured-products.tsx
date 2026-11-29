@@ -175,15 +175,15 @@ export function FeaturedProducts({
   const getBadgeStyle = (badge?: string) => {
     switch (badge) {
       case "Best Seller":
-        return "bg-gradient-to-r from-[#FF8738] to-[#FE9901] text-[#07152B] font-black shadow-xs";
+        return "bg-[#F97316] text-white font-black shadow-xs";
       case "Popular":
-        return "bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-black shadow-xs";
+        return "bg-[#0A2458] text-white font-black shadow-xs";
       case "New":
-        return "bg-brand-500 text-white shadow-xs";
+        return "bg-emerald-500 text-white font-black shadow-xs";
       case "20% OFF":
-        return "bg-gradient-to-r from-amber-500 to-orange-500 text-white font-black shadow-xs";
+        return "bg-rose-500 text-white font-black shadow-xs";
       default:
-        return "bg-slate-800 text-white";
+        return "bg-[#0A2458] text-white";
     }
   };
 
@@ -246,7 +246,7 @@ export function FeaturedProducts({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
         <div>
           <div className="flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full bg-amber-400 shadow-xs shadow-amber-400/50" />
+            <span className="h-2 w-2 rounded-full bg-[#F97316] shadow-xs shadow-orange-500/50" />
             <span className="text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
               {t("products.sectionTag")}
             </span>
@@ -313,10 +313,10 @@ export function FeaturedProducts({
               viewport={{ once: true, margin: "-20px" }}
               transition={{ duration: 0.35 }}
               whileHover={{ y: -4, transition: { duration: 0.2 } }}
-              className="group relative flex flex-col overflow-hidden rounded-2xl border border-slate-200/80 dark:border-twilight-700 bg-white dark:bg-twilight-800 transition-shadow duration-200 hover:border-brand-500/50 dark:hover:border-brand-500/50 hover:shadow-md shadow-xs"
+              className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200/80 dark:border-twilight-700 bg-white dark:bg-twilight-800 transition-shadow duration-200 hover:border-brand-500/50 dark:hover:border-brand-500/50 hover:shadow-md shadow-xs"
             >
               {/* Image & Badges */}
-              <Link href={`/products/${item.id}`} className="relative aspect-square w-full overflow-hidden bg-slate-100 dark:bg-twilight-750 block">
+              <Link href={`/products/${item.id}`} className="relative aspect-[4/3] w-full overflow-hidden bg-slate-100 dark:bg-twilight-750 block shrink-0">
                 <img
                   src={item.imageUrl}
                   alt={item.title}
@@ -362,10 +362,10 @@ export function FeaturedProducts({
                   {item.condition}
                 </div>
 
-                {/* Title */}
+                {/* Title (uniform 2-line height so every card row aligns evenly) */}
                 <Link
                   href={`/products/${item.id}`}
-                  className="mt-1 line-clamp-2 text-xs sm:text-sm font-bold text-slate-900 dark:text-white group-hover:text-brand-600 dark:group-hover:text-brand-400 transition"
+                  className="mt-1 line-clamp-2 min-h-[2.5rem] text-xs sm:text-sm font-bold leading-5 text-slate-900 dark:text-white group-hover:text-brand-600 dark:group-hover:text-brand-400 transition"
                 >
                   {item.title}
                 </Link>
@@ -389,7 +389,8 @@ export function FeaturedProducts({
                 </button>
 
                 {/* Price & Action */}
-                <div className="mt-4 flex items-center justify-between border-t border-slate-100 dark:border-slate-800 pt-3">
+                <div className="mt-auto pt-4">
+                  <div className="flex items-center justify-between border-t border-slate-100 dark:border-twilight-700 pt-3">
                   <div className="flex flex-col">
                     <span className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
                       {t("products.currency")} {item.price.toLocaleString()}
@@ -406,26 +407,27 @@ export function FeaturedProducts({
                     whileTap={{ scale: 0.92 }}
                     onClick={() => setCheckoutProduct(item)}
                     aria-label="Order with SafeTrade Escrow"
-                    className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/10 dark:bg-amber-500/20 text-[#FF8738] dark:text-[#FFA05F] transition hover:bg-[#FF8738] hover:text-[#07152B] cursor-pointer"
+                    className="flex h-9 w-9 items-center justify-center rounded-xl bg-orange-500/10 dark:bg-orange-500/20 text-[#F97316] dark:text-orange-400 transition hover:bg-[#F97316] hover:text-white cursor-pointer"
                   >
                     <ShoppingBag className="h-4 w-4" />
                   </motion.button>
+                  </div>
                 </div>
               </div>
             </motion.div>
           ))}
 
-          {/* Promotional Sell Card (Strict 60-30-10 Design System) */}
+          {/* Promotional Sell Card (Campus Navy + Signature Orange) */}
           <motion.div
             initial={{ opacity: 0, scale: 0.96 }}
             whileInView={{ opacity: 1, scale: 1 }}
             viewport={{ once: true }}
             transition={{ duration: 0.4 }}
             whileHover={{ y: -3 }}
-            className="relative flex flex-col justify-between overflow-hidden rounded-3xl bg-gradient-to-br from-[#072448] via-[#0A1C3E] to-[#07152B] border border-white/15 p-6 text-white shadow-xl"
+            className="relative flex h-full min-h-[320px] flex-col justify-between overflow-hidden rounded-2xl bg-gradient-to-br from-[#081C44] via-[#0C2E6B] to-[#051330] border border-white/15 p-6 text-white shadow-lg"
           >
             <div className="space-y-4">
-              <div className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-white/10 backdrop-blur border border-white/15 text-[#FF8738]">
+              <div className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-white/10 backdrop-blur border border-white/15 text-[#FB923C]">
                 <Sparkles className="h-5 w-5" />
               </div>
               <div>
@@ -441,7 +443,7 @@ export function FeaturedProducts({
             <div className="mt-6 pt-4 border-t border-white/15">
               <Link
                 href="/sell"
-                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#FF8738] to-[#F59E0B] hover:from-[#F59E0B] hover:to-[#FF8738] py-3 text-xs font-bold text-slate-950 transition-all shadow-md shadow-amber-500/20 hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#F97316] hover:bg-[#EA580C] py-3 text-xs font-bold text-white transition-all shadow-md shadow-orange-500/25 hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
               >
                 {t("products.promoBtn")} <ArrowRight className="h-3.5 w-3.5" />
               </Link>

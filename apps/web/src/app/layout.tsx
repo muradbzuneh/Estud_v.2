@@ -16,7 +16,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className="min-h-screen bg-[#F8FAFC] dark:bg-[#0B0F19] text-slate-900 dark:text-slate-100 antialiased transition-colors duration-200">
+      <body className="min-h-screen bg-[#F5F7FB] dark:bg-[#071633] text-[#0A1B3D] dark:text-slate-100 antialiased transition-colors duration-200">
         <ThemeProvider
           attribute="class"
           defaultTheme="system"

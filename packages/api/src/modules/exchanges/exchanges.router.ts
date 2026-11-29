@@ -1,4 +1,5 @@
-import { router, protectedProcedure, adminProcedure } from "../../core/trpc";
+import { z } from "zod";
+import { router, publicProcedure, protectedProcedure, adminProcedure } from "../../core/trpc";
 import { ExchangesService } from "./exchanges.service";
 import {
   proposeExchangeSchema,
@@ -13,6 +14,36 @@ export const exchangesRouter = router({
     .mutation(async ({ ctx, input }) => {
       const service = new ExchangesService(ctx.db);
       return service.propose(ctx.user.id, input);
+    }),
+
+  proposeMobile: publicProcedure
+    .input(
+      z.object({
+        requestedProductId: z.string().min(1),
+        offeredProductId: z.string().optional(),
+        offeredItemTitle: z.string().optional(),
+        offeredItemCondition: z.enum(["NEW", "LIKE_NEW", "GOOD", "FAIR"]).optional(),
+        offeredItemEstimatedValue: z.number().positive().optional(),
+        offeredItemImageUrl: z.string().optional(),
+        campus: z.string().optional(),
+        notes: z.string().optional(),
+        requesterId: z.string().optional(),
+        requesterName: z.string().optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const service = new ExchangesService(ctx.db);
+      return service.proposeMobile({
+        ...input,
+        requesterId: ctx.user?.id || input.requesterId,
+      });
+    }),
+
+  listMobileExchanges: publicProcedure
+    .input(z.object({ requesterId: z.string().optional() }).optional())
+    .query(async ({ ctx, input }) => {
+      const service = new ExchangesService(ctx.db);
+      return service.listMobileExchanges(ctx.user?.id || input?.requesterId);
     }),
 
   respond: protectedProcedure

@@ -9,6 +9,7 @@ import {
   ScrollView,
   TextInput,
   Linking,
+  ActivityIndicator,
 } from "react-native";
 import * as Animatable from "react-native-animatable";
 import {
@@ -31,6 +32,7 @@ import {
   Heart,
   ChevronRight,
   Info,
+  Repeat,
 } from "lucide-react-native";
 import { useApp } from "../context/AppContext";
 import { showErrorToast, showSuccessToast, showInfoToast } from "../utils/toast";
@@ -42,6 +44,9 @@ export function MobileProductDetailModal() {
     selectedProduct,
     setSelectedProduct,
     createOrder,
+    proposeExchange,
+    myListings,
+    currentCampus,
     setActiveTab,
     colors,
     language,
@@ -51,7 +56,7 @@ export function MobileProductDetailModal() {
     toggleFavorite,
   } = useApp();
 
-  const [viewMode, setViewMode] = useState<"detail" | "checkout">("detail");
+  const [viewMode, setViewMode] = useState<"detail" | "checkout" | "exchange">("detail");
   const [collectionMethod, setCollectionMethod] = useState<"hub" | "runner">("hub");
   const [paymentMethod, setPaymentMethod] = useState<"telebirr" | "cbe" | "cash">("telebirr");
   const [transactionRef, setTransactionRef] = useState("");
@@ -60,6 +65,16 @@ export function MobileProductDetailModal() {
   const [confirmedScreenshot, setConfirmedScreenshot] = useState<string | null>(null);
   const [createdOrderPin, setCreatedOrderPin] = useState<string | null>(null);
   const [copiedAccount, setCopiedAccount] = useState(false);
+
+  // Barter Exchange Proposal state
+  const [selectedOfferedListingId, setSelectedOfferedListingId] = useState<string | null>(null);
+  const [offerTitle, setOfferTitle] = useState("");
+  const [offerValue, setOfferValue] = useState("");
+  const [offerCondition, setOfferCondition] = useState<"NEW" | "LIKE_NEW" | "GOOD" | "FAIR">("GOOD");
+  const [offerImage, setOfferImage] = useState<string | null>(null);
+  const [offerNotes, setOfferNotes] = useState("");
+  const [isSubmittingExchange, setIsSubmittingExchange] = useState(false);
+  const [exchangeSubmittedDone, setExchangeSubmittedDone] = useState(false);
 
   if (!selectedProduct) return null;
 
@@ -76,8 +91,58 @@ export function MobileProductDetailModal() {
     setConfirmedScreenshot(null);
     setScreenshotProof(null);
     setTransactionRef("");
+    setSelectedOfferedListingId(null);
+    setOfferTitle("");
+    setOfferValue("");
+    setOfferImage(null);
+    setOfferNotes("");
+    setExchangeSubmittedDone(false);
     setViewMode("detail");
     setSelectedProduct(null);
+  };
+
+  const handleOpenExchange = () => {
+    if (!isAuthenticated) {
+      showErrorToast(
+        language === "am" ? "መግባት ያስፈልጋል" : "Sign In Required",
+        "Please sign in to propose a student barter exchange."
+      );
+      setAuthModalVisible(true);
+      return;
+    }
+    setExchangeSubmittedDone(false);
+    setViewMode("exchange");
+  };
+
+  const handleSubmitExchange = async () => {
+    if (!selectedOfferedListingId && (!offerTitle.trim() || Number(offerValue) <= 0)) {
+      showErrorToast(
+        language === "am" ? "የልውውጥ መረጃ ይጎድላል" : "Exchange Item Required",
+        "Select one of your listings or enter your trade item title and estimated ETB value."
+      );
+      return;
+    }
+
+    setIsSubmittingExchange(true);
+    try {
+      await proposeExchange({
+        requestedProductId: selectedProduct.id,
+        offeredProductId: selectedOfferedListingId || undefined,
+        offeredItemTitle: selectedOfferedListingId ? undefined : offerTitle.trim(),
+        offeredItemCondition: offerCondition,
+        offeredItemEstimatedValue: selectedOfferedListingId
+          ? undefined
+          : Number(offerValue) || 1000,
+        offeredItemImageUrl: offerImage || undefined,
+        campus: currentCampus,
+        notes: offerNotes.trim() || undefined,
+      });
+      setExchangeSubmittedDone(true);
+    } catch (err: any) {
+      showErrorToast("Exchange Error", err?.message || "Could not submit exchange proposal.");
+    } finally {
+      setIsSubmittingExchange(false);
+    }
   };
 
   const handleProceedToCheckout = () => {
@@ -212,7 +277,7 @@ export function MobileProductDetailModal() {
         >
           {/* Header Row */}
           <View style={styles.headerBar}>
-            {viewMode === "checkout" && !createdOrderPin ? (
+            {(viewMode === "checkout" || viewMode === "exchange") && !createdOrderPin && !exchangeSubmittedDone ? (
               <TouchableOpacity
                 onPress={() => setViewMode("detail")}
                 style={[styles.backBtn, { backgroundColor: colors.cardElevated, borderColor: colors.border }]}
@@ -432,7 +497,7 @@ export function MobileProductDetailModal() {
                 </View>
               </View>
 
-              {/* Primary Action Button */}
+              {/* Primary Action Buttons: Buy with SafeTrade + Propose Exchange */}
               <View style={styles.bottomBar}>
                 <TouchableOpacity
                   onPress={() => toggleFavorite(selectedProduct.id)}
@@ -446,18 +511,239 @@ export function MobileProductDetailModal() {
                 </TouchableOpacity>
 
                 <TouchableOpacity
+                  onPress={handleOpenExchange}
+                  activeOpacity={0.85}
+                  style={[
+                    styles.exchangeBtn,
+                    { backgroundColor: colors.cobaltLight, borderColor: colors.cobalt },
+                  ]}
+                >
+                  <Repeat size={16} color={colors.cobalt} />
+                  <Text style={[styles.exchangeBtnText, { color: colors.cobalt }]}>
+                    {language === "am" ? "ልውውጥ" : "Exchange"}
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
                   onPress={handleProceedToCheckout}
                   activeOpacity={0.88}
                   style={[styles.buyBtn, { backgroundColor: colors.primary }]}
                 >
-                  <ShieldCheck size={18} color="#FFFFFF" />
-                  <Text style={styles.buyBtnText}>
-                    {language === "am" ? "በሴፍ ትሬድ ጥበቃ ግዛ" : "Buy with SafeTrade Protection"}
+                  <ShieldCheck size={17} color="#FFFFFF" />
+                  <Text style={styles.buyBtnText} numberOfLines={1}>
+                    {language === "am" ? "በሴፍ ትሬድ ግዛ" : "Buy SafeTrade"}
                   </Text>
-                  <ArrowRight size={16} color="#FFFFFF" />
+                  <ArrowRight size={15} color="#FFFFFF" />
                 </TouchableOpacity>
               </View>
             </ScrollView>
+          ) : viewMode === "exchange" ? (
+            /* VIEW 3: Propose Barter / Exchange (Queued for Admin Activation) */
+            exchangeSubmittedDone ? (
+              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.successScroll}>
+                <Animatable.View animation="zoomIn" duration={450} style={styles.successIconCircle}>
+                  <Repeat size={42} color="#10B981" />
+                </Animatable.View>
+                <Text style={[styles.successTitle, { color: colors.textPrimary }]}>
+                  {language === "am" ? "የልውውጥ ጥያቄ ቀርቧል!" : "Exchange Queued for Admin Activation!"}
+                </Text>
+                <Text style={[styles.successSubtitle, { color: colors.textSecondary }]}>
+                  {language === "am"
+                    ? "የልውውጥ ጥያቄዎ ወደ አድሚን ተልኳል። አድሚኑ ሲያጸድቀው በእንቅስቃሴ ገጽ ውስጥ ወዲያውኑ ይከፈታል።"
+                    : `Your trade proposal for "${selectedProduct.title}" is now visible in Admin Exchanges and requires Admin activation before campus swap handover.`}
+                </Text>
+                <TouchableOpacity
+                  onPress={handleGoToActivity}
+                  activeOpacity={0.88}
+                  style={[styles.activityButton, { backgroundColor: colors.primary, marginTop: 18 }]}
+                >
+                  <Text style={styles.activityButtonText}>
+                    {language === "am" ? "በእንቅስቃሴ ገጽ ይከታተሉ" : "Track Exchange in Activity Tab"}
+                  </Text>
+                  <ArrowRight size={15} color="#FFFFFF" />
+                </TouchableOpacity>
+              </ScrollView>
+            ) : (
+              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+                <View style={styles.checkoutHeader}>
+                  <Text style={[styles.checkoutTitle, { color: colors.textPrimary }]}>
+                    {language === "am" ? "የልውውጥ ጥያቄ ያቅርቡ" : "Propose Campus Barter Exchange"}
+                  </Text>
+                  <Text style={[styles.checkoutSub, { color: colors.textSecondary }]}>
+                    Trading for: {selectedProduct.title} (ETB {itemPrice.toLocaleString()})
+                  </Text>
+                </View>
+
+                {myListings.length > 0 && (
+                  <View style={{ marginBottom: 14 }}>
+                    <Text style={[styles.sectionHeading, { color: colors.textPrimary }]}>
+                      Pick from Your Listings (Optional)
+                    </Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 4 }}>
+                      {myListings.slice(0, 8).map((item) => {
+                        const isPicked = selectedOfferedListingId === item.id;
+                        return (
+                          <TouchableOpacity
+                            key={item.id}
+                            onPress={() =>
+                              setSelectedOfferedListingId(isPicked ? null : item.id)
+                            }
+                            style={{
+                              width: 120,
+                              marginRight: 10,
+                              padding: 8,
+                              borderRadius: 14,
+                              borderWidth: 1.5,
+                              borderColor: isPicked ? colors.primary : colors.border,
+                              backgroundColor: isPicked ? colors.primaryLight : colors.cardElevated,
+                            }}
+                          >
+                            <Image
+                              source={{ uri: item.imageUrl }}
+                              style={{ width: "100%", height: 64, borderRadius: 10, marginBottom: 6 }}
+                            />
+                            <Text numberOfLines={1} style={{ fontSize: 11, fontWeight: "700", color: colors.textPrimary }}>
+                              {item.title}
+                            </Text>
+                            <Text style={{ fontSize: 11, fontWeight: "800", color: colors.primary }}>
+                              ETB {item.price.toLocaleString()}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </ScrollView>
+                  </View>
+                )}
+
+                {!selectedOfferedListingId && (
+                  <View style={{ gap: 10, marginBottom: 14 }}>
+                    <Text style={[styles.sectionHeading, { color: colors.textPrimary }]}>
+                      Or Describe Item You Are Offering
+                    </Text>
+                    <TextInput
+                      value={offerTitle}
+                      onChangeText={setOfferTitle}
+                      placeholder="e.g. HP EliteBook 840 G6 or TI-84 Calculator"
+                      placeholderTextColor={colors.textMuted}
+                      style={[
+                        styles.refTextInput,
+                        {
+                          backgroundColor: colors.inputBg,
+                          borderColor: colors.border,
+                          color: colors.textPrimary,
+                          fontFamily: undefined,
+                        },
+                      ]}
+                    />
+
+                    <TextInput
+                      value={offerValue}
+                      onChangeText={setOfferValue}
+                      keyboardType="numeric"
+                      placeholder="Estimated Item Value (ETB) e.g. 15000"
+                      placeholderTextColor={colors.textMuted}
+                      style={[
+                        styles.refTextInput,
+                        {
+                          backgroundColor: colors.inputBg,
+                          borderColor: colors.border,
+                          color: colors.textPrimary,
+                          fontFamily: undefined,
+                        },
+                      ]}
+                    />
+
+                    <View style={{ flexDirection: "row", gap: 6 }}>
+                      {(["NEW", "LIKE_NEW", "GOOD", "FAIR"] as const).map((cond) => (
+                        <TouchableOpacity
+                          key={cond}
+                          onPress={() => setOfferCondition(cond)}
+                          style={{
+                            flex: 1,
+                            paddingVertical: 7,
+                            borderRadius: 10,
+                            borderWidth: 1,
+                            alignItems: "center",
+                            backgroundColor: offerCondition === cond ? colors.primaryLight : colors.cardElevated,
+                            borderColor: offerCondition === cond ? colors.primary : colors.border,
+                          }}
+                        >
+                          <Text
+                            style={{
+                              fontSize: 9,
+                              fontWeight: "800",
+                              color: offerCondition === cond ? colors.primary : colors.textSecondary,
+                            }}
+                          >
+                            {cond.replace("_", " ")}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+
+                    <View style={{ flexDirection: "row", gap: 8 }}>
+                      <TouchableOpacity
+                        onPress={async () => {
+                          const uri = await pickImageFromDevice();
+                          if (uri) setOfferImage(uri);
+                        }}
+                        style={[
+                          styles.proofBtnPrimary,
+                          { backgroundColor: colors.cobaltLight, borderColor: colors.cobalt },
+                        ]}
+                      >
+                        <Upload size={13} color={colors.cobalt} />
+                        <Text style={[styles.proofBtnPrimaryText, { color: colors.cobalt }]}>
+                          {offerImage ? "Photo Attached ✓" : "Attach Photo"}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                )}
+
+                <TextInput
+                  value={offerNotes}
+                  onChangeText={setOfferNotes}
+                  placeholder="Optional swap note (e.g. willing to add ETB difference at campus hub)"
+                  placeholderTextColor={colors.textMuted}
+                  style={[
+                    styles.refTextInput,
+                    {
+                      backgroundColor: colors.inputBg,
+                      borderColor: colors.border,
+                      color: colors.textPrimary,
+                      fontFamily: undefined,
+                      marginBottom: 12,
+                    },
+                  ]}
+                />
+
+                <View style={[styles.guaranteeBox, { backgroundColor: colors.cobaltLight, borderColor: colors.cobalt }]}>
+                  <ShieldCheck size={18} color={colors.cobalt} />
+                  <Text style={[styles.guaranteeSub, { color: colors.textPrimary, flex: 1 }]}>
+                    Admin reviews &amp; activates every exchange proposal first so both items are safely valued before campus handover.
+                  </Text>
+                </View>
+
+                <TouchableOpacity
+                  onPress={handleSubmitExchange}
+                  disabled={isSubmittingExchange}
+                  activeOpacity={0.88}
+                  style={[styles.checkoutBtn, { backgroundColor: colors.primary }]}
+                >
+                  {isSubmittingExchange ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <>
+                      <Repeat size={17} color="#FFFFFF" />
+                      <Text style={styles.checkoutBtnText}>
+                        Submit Exchange for Admin Activation
+                      </Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+              </ScrollView>
+            )
           ) : (
             /* VIEW 2: SafeTrade Checkout */
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
@@ -959,17 +1245,33 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   buyBtn: {
-    flex: 1,
+    flex: 1.4,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
+    gap: 6,
     height: 48,
     borderRadius: 16,
+    paddingHorizontal: 10,
+  },
+  exchangeBtn: {
+    flex: 0.9,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 5,
+    height: 48,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    paddingHorizontal: 8,
+  },
+  exchangeBtnText: {
+    fontSize: 12,
+    fontWeight: "800",
   },
   buyBtnText: {
     color: "#FFFFFF",
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: "800",
   },
   checkoutHeader: {

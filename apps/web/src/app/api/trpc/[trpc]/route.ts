@@ -10,8 +10,9 @@ function addCorsHeaders(response: Response): Response {
   );
   response.headers.set(
     "Access-Control-Allow-Headers",
-    "Content-Type, Authorization, Accept, x-trpc-source"
+    "Content-Type, Authorization, Accept, x-trpc-source, Cache-Control"
   );
+  response.headers.set("Cache-Control", "no-store, no-cache, must-revalidate");
   response.headers.set("Access-Control-Max-Age", "86400");
   return response;
 }
@@ -21,6 +22,8 @@ export async function OPTIONS() {
   return addCorsHeaders(res);
 }
 
+export const maxDuration = 60;
+
 const handler = async (req: Request) => {
   const response = await fetchRequestHandler({
     endpoint: "/api/trpc",
@@ -29,6 +32,9 @@ const handler = async (req: Request) => {
     createContext: async () => {
       const db = createHttpClient();
       return createTRPCContext({ db, req });
+    },
+    onError({ path, error }) {
+      console.error(`[tRPC Error] ${path ?? "<no-path>"}:`, error.message);
     },
   });
   return addCorsHeaders(response);

@@ -91,7 +91,7 @@ export async function pickImageFromDevice(): Promise<string | null> {
       mediaTypes: ['images'],
       allowsEditing: true,
       aspect: [4, 3],
-      quality: 0.8,
+      quality: 0.45,
       base64: true,
     });
 
@@ -134,7 +134,7 @@ export async function takePhotoWithCamera(): Promise<string | null> {
     const result = await ImagePicker.launchCameraAsync({
       allowsEditing: true,
       aspect: [4, 3],
-      quality: 0.8,
+      quality: 0.45,
       base64: true,
     });
 

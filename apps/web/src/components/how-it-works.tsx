@@ -44,8 +44,8 @@ export function HowItWorks() {
           transition={{ duration: 0.4 }}
           className="mx-auto max-w-2xl text-center"
         >
-          <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/10 border border-amber-400/30 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400">
-            <Sparkles className="h-3.5 w-3.5 text-amber-500" /> {t("hiw.tag")}
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-orange-500/10 border border-orange-500/30 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-[#F97316] dark:text-orange-400">
+            <Sparkles className="h-3.5 w-3.5 text-[#F97316]" /> {t("hiw.tag")}
           </div>
           <h2 className="mt-3 text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
             {t("hiw.title")}
@@ -71,7 +71,7 @@ export function HowItWorks() {
                 <div className="flex items-center justify-between">
                   <div className={`flex h-12 w-12 items-center justify-center rounded-2xl ${
                     item.step === "02" || item.step === "04"
-                      ? "bg-amber-400/15 text-amber-500 dark:text-amber-400 border border-amber-400/25"
+                      ? "bg-orange-500/15 text-[#F97316] dark:text-orange-400 border border-orange-500/25"
                       : "bg-brand-500/10 text-brand-600 dark:text-brand-400 border border-brand-500/20"
                   }`}>
                     <Icon className="h-6 w-6" />

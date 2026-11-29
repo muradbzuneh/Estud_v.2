@@ -29,13 +29,13 @@ export function TopAnnouncementBanner({
 
   return (
     <div
-      className={`relative z-50 w-full bg-slate-900 dark:bg-twilight-950 text-white transition-all duration-400 ease-in-out ${
+      className={`relative z-50 w-full bg-[#081C44] dark:bg-twilight-950 text-white transition-all duration-400 ease-in-out ${
         isVisible ? "max-h-12 opacity-100 translate-y-0" : "max-h-0 opacity-0 -translate-y-full overflow-hidden"
       }`}
     >
       <div className="mx-auto flex h-10 max-w-7xl items-center justify-between px-4 sm:px-6 text-xs">
         <div className="flex items-center gap-2 mx-auto">
-          <span className="flex items-center gap-1 font-semibold text-emerald-400">
+          <span className="flex items-center gap-1 font-semibold text-[#FB923C]">
             <ShieldCheck className="h-3.5 w-3.5" /> SafeTrade Escrow
           </span>
           <span className="hidden sm:inline text-slate-500">•</span>

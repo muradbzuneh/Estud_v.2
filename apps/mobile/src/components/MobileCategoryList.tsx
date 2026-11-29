@@ -68,16 +68,16 @@ export function MobileCategoryList({
                 style={[
                   styles.iconBox,
                   {
-                    backgroundColor: isSelected ? colors.primaryLight : colors.inputBg,
+                    backgroundColor: isSelected ? colors.primary : colors.cobaltLight,
                     borderColor: isSelected ? colors.primary : colors.border,
                   },
-                  isSelected && styles.iconBoxSelected,
+                  isSelected && [styles.iconBoxSelected, { shadowColor: colors.primary }],
                 ]}
               >
                 <Icon
                   size={20}
-                  color={isSelected ? colors.primary : colors.textSecondary}
-                  strokeWidth={isSelected ? 2.4 : 1.8}
+                  color={isSelected ? "#FFFFFF" : colors.cobalt}
+                  strokeWidth={isSelected ? 2.4 : 1.9}
                 />
               </View>
               <Text
@@ -100,39 +100,41 @@ export function MobileCategoryList({
 
 const styles = StyleSheet.create({
   container: {
-    marginBottom: 16,
+    marginBottom: 14,
   },
   scrollContent: {
-    paddingHorizontal: 16,
-    gap: 12,
+    paddingHorizontal: 14,
+    gap: 10,
   },
   categoryItem: {
     alignItems: "center",
-    width: 64,
+    width: 68,
   },
   iconBox: {
-    width: 52,
-    height: 52,
+    width: 50,
+    height: 50,
     borderRadius: 16,
-    borderWidth: 1.5,
+    borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 6,
-    shadowColor: "#0F172A",
+    shadowColor: "#0A2458",
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.03,
+    shadowOpacity: 0.04,
     shadowRadius: 3,
     elevation: 1,
   },
   iconBoxSelected: {
-    borderWidth: 2,
-    shadowColor: "#1D6BF3",
-    shadowOpacity: 0.15,
+    borderWidth: 1.5,
+    shadowColor: "#F97316",
+    shadowOpacity: 0.24,
+    elevation: 3,
   },
   categoryText: {
     fontSize: 11,
     fontWeight: "600",
     textAlign: "center",
+    width: "100%",
   },
   categoryTextSelected: {
     fontWeight: "800",

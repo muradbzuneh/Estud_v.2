@@ -14,8 +14,9 @@ function addCorsHeaders(response: Response): Response {
   );
   response.headers.set(
     "Access-Control-Allow-Headers",
-    "Content-Type, Authorization, Accept, x-trpc-source, Cookie"
+    "Content-Type, Authorization, Accept, x-trpc-source, Cookie, Cache-Control"
   );
+  response.headers.set("Cache-Control", "no-store, no-cache, must-revalidate");
   response.headers.set("Access-Control-Max-Age", "86400");
   return response;
 }
@@ -24,6 +25,7 @@ console.log(`[Estud API] Server starting on port ${port}...`);
 
 export default {
   port,
+  idleTimeout: 60,
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
 
