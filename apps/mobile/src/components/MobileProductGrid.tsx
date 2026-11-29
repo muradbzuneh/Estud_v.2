@@ -4,6 +4,7 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
+  ActivityIndicator,
 } from "react-native";
 import * as Animatable from "react-native-animatable";
 import { ChevronRight } from "lucide-react-native";
@@ -13,6 +14,7 @@ import { useApp } from "../context/AppContext";
 interface MobileProductGridProps {
   products: MobileProductItem[];
   favorites?: Record<string, boolean>;
+  isLoading?: boolean;
   onProductPress?: (id: string) => void;
   onFavoritePress?: (id: string) => void;
   onViewAllPress?: () => void;
@@ -22,6 +24,7 @@ interface MobileProductGridProps {
 export function MobileProductGrid({
   products,
   favorites = {},
+  isLoading = false,
   onProductPress,
   onFavoritePress,
   onViewAllPress,
@@ -52,8 +55,16 @@ export function MobileProductGrid({
         )}
       </View>
 
-      {/* Empty State */}
-      {products.length === 0 ? (
+      {/* Loading or Empty State */}
+      {isLoading ? (
+        <View style={[styles.emptyContainer, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <ActivityIndicator size="small" color={colors.primary} style={{ marginBottom: 8 }} />
+          <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>Syncing live campus marketplace...</Text>
+          <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
+            Fetching latest verified student listings from PostgreSQL.
+          </Text>
+        </View>
+      ) : products.length === 0 ? (
         <View style={[styles.emptyContainer, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>No matching student listings found</Text>
           <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>

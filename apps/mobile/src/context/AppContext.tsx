@@ -17,6 +17,7 @@ import {
   completeOrderMobile,
   proposeExchangeMobile,
   fetchLiveExchangesMobile,
+  getApiBaseUrl,
   MobileExchangePayload,
   MobileExchangeRecord,
 } from "../utils/api";
@@ -243,6 +244,8 @@ interface AppContextType {
   toggleFavorite: (id: string) => void;
   broadcasts: CampusBroadcastItem[];
   isLiveConnected: boolean;
+  isLoadingLive: boolean;
+  syncError: string | null;
   lastSyncedAt: Date | null;
   refreshLiveProducts: () => Promise<void>;
   refreshMyListings: () => Promise<void>;
@@ -298,49 +301,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [isUpdateModalVisible, setUpdateModalVisible] = useState(false);
   const [isLostFoundModalVisible, setLostFoundModalVisible] = useState(false);
 
-  // Products, My Listings, Exchanges and real-time connectivity
-  const [products, setProducts] = useState<MobileProductItem[]>(INITIAL_PRODUCTS);
+  // Products, My Listings, Exchanges and real-time connectivity (live PostgreSQL only — no fake offline state)
+  const [products, setProducts] = useState<MobileProductItem[]>([]);
   const [myListings, setMyListings] = useState<MobileProductItem[]>([]);
   const [exchanges, setExchanges] = useState<MobileExchangeRecord[]>([]);
   const [broadcasts, setBroadcasts] = useState<CampusBroadcastItem[]>([]);
   const [isLiveConnected, setIsLiveConnected] = useState<boolean>(false);
+  const [isLoadingLive, setIsLoadingLive] = useState<boolean>(true);
+  const [syncError, setSyncError] = useState<string | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
 
-  const [favorites, setFavorites] = useState<Record<string, boolean>>({ "prod-1": true, "prod-2": true });
+  const [favorites, setFavorites] = useState<Record<string, boolean>>({});
   const [selectedProduct, setSelectedProduct] = useState<MobileProductItem | null>(null);
-  const [orders, setOrders] = useState<EscrowOrder[]>(INITIAL_ORDERS);
+  const [orders, setOrders] = useState<EscrowOrder[]>([]);
 
   const seenNotifKeysRef = useRef<Set<string>>(new Set());
 
-  // Real-time notifications system
+  // Real-time notifications system (populated dynamically from PostgreSQL sync events)
   const [isNotificationsModalVisible, setNotificationsModalVisible] = useState(false);
-  const [notifications, setNotifications] = useState<AppNotification[]>([
-    {
-      id: "notif-1",
-      title: "Protected Payment Under Review",
-      message: "Admin desk is verifying transfer proof for order EST-84920.",
-      time: "10 mins ago",
-      type: "escrow",
-      read: false,
-      orderNumber: "EST-84920",
-    },
-    {
-      id: "notif-2",
-      title: "Campus SafeTrade Desk Active",
-      message: "AAU 4 Kilo Intermediary Hub is open for physical inspections today until 6:00 PM.",
-      time: "1 hour ago",
-      type: "broadcast",
-      read: false,
-    },
-    {
-      id: "notif-3",
-      title: "Listing Valuation Approved",
-      message: "Your Dell Laptop listing was approved by Admin and is now live across AAU campuses.",
-      time: "Yesterday",
-      type: "admin",
-      read: true,
-    },
-  ]);
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
 
   const markAllNotificationsAsRead = () => {
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
@@ -452,14 +431,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
     try {
       const live = await fetchLiveProductsMobile();
       if (live) {
-        if (live.length > 0) {
-          setProducts(live);
-        }
+        setProducts(live);
         setIsLiveConnected(true);
+        setSyncError(null);
         setLastSyncedAt(new Date());
+      } else {
+        setIsLiveConnected(false);
+        setSyncError(`Server unreachable at ${getApiBaseUrl()}`);
       }
-    } catch {
-      // Offline fallback
+    } catch (err: any) {
+      setIsLiveConnected(false);
+      setSyncError(err?.message || `Server unreachable at ${getApiBaseUrl()}`);
+    } finally {
+      setIsLoadingLive(false);
     }
   }, []);
 
@@ -569,42 +553,40 @@ export function AppProvider({ children }: { children: ReactNode }) {
         };
       });
 
-      if (mapped.length > 0) {
-        setOrders((prev) => {
-          mapped.forEach((liveOrd) => {
-            const existing = prev.find(
-              (p) => p.id === liveOrd.id || p.orderNumber === liveOrd.orderNumber
-            );
-            if (
-              existing &&
-              existing.status === "payment_pending" &&
-              liveOrd.status === "ready_inspection"
-            ) {
-              const key = `order-verified-${liveOrd.orderNumber}`;
-              if (!seenNotifKeysRef.current.has(key)) {
-                seenNotifKeysRef.current.add(key);
-                setNotifications((n) => [
-                  {
-                    id: "notif-" + Date.now(),
-                    title: "Payment Approved • PIN Unlocked!",
-                    message: `Admin verified order ${liveOrd.orderNumber}. Your inspection PIN is ${liveOrd.secretPin}.`,
-                    time: "Just now",
-                    type: "escrow",
-                    read: false,
-                    orderNumber: liveOrd.orderNumber,
-                  },
-                  ...n,
-                ]);
-                showSuccessToast(
-                  "Admin Verified Payment!",
-                  `Inspection PIN unlocked for ${liveOrd.orderNumber}: ${liveOrd.secretPin}`
-                );
-              }
+      setOrders((prev) => {
+        mapped.forEach((liveOrd) => {
+          const existing = prev.find(
+            (p) => p.id === liveOrd.id || p.orderNumber === liveOrd.orderNumber
+          );
+          if (
+            existing &&
+            existing.status === "payment_pending" &&
+            liveOrd.status === "ready_inspection"
+          ) {
+            const key = `order-verified-${liveOrd.orderNumber}`;
+            if (!seenNotifKeysRef.current.has(key)) {
+              seenNotifKeysRef.current.add(key);
+              setNotifications((n) => [
+                {
+                  id: "notif-" + Date.now(),
+                  title: "Payment Approved • PIN Unlocked!",
+                  message: `Admin verified order ${liveOrd.orderNumber}. Your inspection PIN is ${liveOrd.secretPin}.`,
+                  time: "Just now",
+                  type: "escrow",
+                  read: false,
+                  orderNumber: liveOrd.orderNumber,
+                },
+                ...n,
+              ]);
+              showSuccessToast(
+                "Admin Verified Payment!",
+                `Inspection PIN unlocked for ${liveOrd.orderNumber}: ${liveOrd.secretPin}`
+              );
             }
-          });
-          return mapped;
+          }
         });
-      }
+        return mapped;
+      });
     } catch {
       // Offline fallback
     }
@@ -954,7 +936,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         );
       })
       .catch((err) => {
-        console.warn("[Mobile API] Escrow sync note:", err?.message || err);
+        const msg = err?.message || "Could not deliver escrow order to server.";
+        console.error("[Mobile API] Escrow sync failed:", msg);
+        showErrorToast("Escrow Sync Failed", msg);
       });
 
     return newOrder;
@@ -1060,6 +1044,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         toggleFavorite,
         broadcasts,
         isLiveConnected,
+        isLoadingLive,
+        syncError,
         lastSyncedAt,
         refreshLiveProducts,
         refreshMyListings,

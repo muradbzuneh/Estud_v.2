@@ -372,7 +372,7 @@ export async function fetchLiveProductsMobile(): Promise<MobileProductItem[] | n
     const endpoint = `${baseUrl}/api/trpc/products.list?batch=1&input=%7B%220%22%3A%7B%22json%22%3A%7B%22limit%22%3A50%7D%7D%7D`;
 
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 15000);
+    const timeoutId = setTimeout(() => controller.abort(), 20000);
 
     const response = await fetch(endpoint, {
       signal: controller.signal,

@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import * as Animatable from "react-native-animatable";
-import { ShieldCheck, PlusCircle, Download, ArrowUpRight } from "lucide-react-native";
+import { ShieldCheck, PlusCircle, Download, ArrowUpRight, WifiOff, RefreshCw } from "lucide-react-native";
 import Toast from "react-native-toast-message";
 import { toastConfig } from "../components/ToastConfig";
 
@@ -58,6 +58,8 @@ export function HomeScreen() {
     refreshLiveProducts,
     refreshLiveBroadcasts,
     isLiveConnected,
+    isLoadingLive,
+    syncError,
     language,
     isUpdateAvailable,
     serverRelease,
@@ -221,6 +223,44 @@ export function HomeScreen() {
               </Animatable.View>
             )}
 
+            {/* Offline / Server Unreachable Banner */}
+            {!isLiveConnected && !isLoadingLive && (
+              <View
+                style={[
+                  styles.updateAlertBanner,
+                  {
+                    backgroundColor: isDark ? "rgba(239, 68, 68, 0.14)" : "#FEF2F2",
+                    borderColor: isDark ? "rgba(239, 68, 68, 0.35)" : "#FECACA",
+                    marginTop: 10,
+                    marginBottom: 0,
+                  },
+                ]}
+              >
+                <View style={styles.updateAlertLeft}>
+                  <View style={[styles.updateAlertIcon, { backgroundColor: "#EF4444" }]}>
+                    <WifiOff size={14} color="#FFFFFF" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.updateAlertTitle, { color: colors.textPrimary }]}>
+                      {language === "am" ? "ሰርቨር አልተገኘም" : "Live Server Offline"}
+                    </Text>
+                    <Text style={[styles.updateAlertSub, { color: colors.textSecondary }]} numberOfLines={1}>
+                      {syncError || "Could not connect to Estud API"}
+                    </Text>
+                  </View>
+                </View>
+                <TouchableOpacity
+                  onPress={onRefresh}
+                  style={[styles.updateAlertBtn, { backgroundColor: "#EF4444", flexDirection: "row", alignItems: "center", gap: 4 }]}
+                >
+                  <RefreshCw size={11} color="#FFFFFF" />
+                  <Text style={styles.updateAlertBtnText}>
+                    {language === "am" ? "ሞክር" : "Retry"}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
             {/* Top Live Search Bar (Direct-to-Marketplace Home Layout — Zero Hero Bloat) */}
             <View style={{ paddingTop: 12 }}>
               <MobileSearchBar
@@ -293,6 +333,7 @@ export function HomeScreen() {
             <MobileProductGrid
               products={filteredProducts}
               favorites={favorites}
+              isLoading={isLoadingLive && products.length === 0}
               onProductPress={(id) => {
                 const found = products.find((p) => p.id === id);
                 if (found) setSelectedProduct(found);
