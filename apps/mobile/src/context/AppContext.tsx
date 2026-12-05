@@ -372,7 +372,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const colors = getThemeColors(theme);
   const t = translations[language];
-  const configuredVersion = (Constants.expoConfig?.version || "2.5.2").replace(/^v/i, "");
+  const configuredVersion = (Constants.expoConfig?.version || "2.5.3").replace(/^v/i, "");
   const [appVersion, setAppVersion] = useState<string>(`v${configuredVersion}`);
   const [serverRelease, setServerRelease] = useState<AppReleaseInfo | null>(null);
   const [isUpdateAvailable, setIsUpdateAvailable] = useState<boolean>(false);

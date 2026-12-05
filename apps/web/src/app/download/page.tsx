@@ -25,7 +25,7 @@ export default function DownloadPage() {
   const releaseQuery = trpc.broadcasts.getLatestRelease.useQuery();
   const activeVersion = releaseQuery.data?.version
     ? releaseQuery.data.version.replace(/^v/i, "")
-    : "2.5.2";
+    : "2.5.3";
   const apkHref = releaseQuery.data?.downloadUrl?.trim() || FALLBACK_APK_URL;
 
   const handleDownload = () => {

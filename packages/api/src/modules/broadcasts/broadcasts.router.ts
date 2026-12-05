@@ -37,10 +37,10 @@ const DEFAULT_BROADCASTS: CampusBroadcast[] = [
 ];
 
 let activeRelease: AppReleaseInfo = {
-  version: "2.5.2",
-  versionCode: 12,
+  version: "2.5.3",
+  versionCode: 15,
   releaseDate: new Date().toISOString(),
-  title: "Bekise v2.5.2 Clean Rebrand, 2026 UI & Multi-Network Sync",
+  title: "Bekise v2.5.3 Clean Rebrand, 2026 UI & Multi-Network Sync",
   releaseNotes: [
     "Full Bekise rebrand with new app icon, adaptive icon, splash screen, and light-only clean UI",
     "Redesigned 2026 listing cards, simplified Activity cards, and distinct Sell / Buy / Exchange colors",
