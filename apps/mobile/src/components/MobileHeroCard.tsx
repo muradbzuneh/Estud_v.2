@@ -21,7 +21,6 @@ export function MobileHeroCard({ onExplorePress, onSellPress }: MobileHeroCardPr
   const { width } = useWindowDimensions();
   const { colors, t, language } = useApp();
   const isCompact = width < 380;
-  const isDark = colors.mode === "dark";
 
   return (
     <Animatable.View
@@ -45,9 +44,7 @@ export function MobileHeroCard({ onExplorePress, onSellPress }: MobileHeroCardPr
           style={[
             styles.overlayNavy,
             {
-              backgroundColor: isDark
-                ? "rgba(6, 18, 43, 0.62)"
-                : "rgba(10, 36, 88, 0.56)",
+              backgroundColor: "rgba(10, 36, 88, 0.56)",
             },
           ]}
         />
@@ -104,7 +101,7 @@ export function MobileHeroCard({ onExplorePress, onSellPress }: MobileHeroCardPr
               <Text style={styles.trustBadgeDesc}>100% Buyer Protection</Text>
               <View style={styles.trustMiniPill}>
                 <CheckCircle2 size={10} color="#10B981" />
-                <Text style={styles.trustMiniPillText}>0% Seller Fee</Text>
+                <Text style={styles.trustMiniPillText}>0% Buyer Fee</Text>
               </View>
             </View>
           </View>

@@ -20,7 +20,7 @@ export default function AdminNotificationsPage() {
   const latestReleaseQuery = trpc.broadcasts.getLatestRelease.useQuery();
 
   const [releaseVersion, setReleaseVersion] = React.useState("2.5.0");
-  const [releaseTitle, setReleaseTitle] = React.useState("Estud v2.5.0 Premium UI & Real-Time Sync");
+  const [releaseTitle, setReleaseTitle] = React.useState("Bekise v2.5.1 Premium UI & Real-Time Sync");
   const [releaseDownloadUrl, setReleaseDownloadUrl] = React.useState("");
   const [releaseNotesText, setReleaseNotesText] = React.useState(
     "New Campus Navy & Signature Orange UI\nReal-time Buy, Sell & Exchange Admin Activation\nInstant Over-The-Air (OTA) App Updates"
@@ -251,7 +251,7 @@ export default function AdminNotificationsPage() {
               <div className="space-y-1.5 sm:col-span-2">
                 <label className="text-xs font-semibold text-muted-foreground">Release Title</label>
                 <Input
-                  placeholder="e.g. Estud v2.5.1 Performance & UI Update"
+                  placeholder="e.g. Bekise v2.5.1 Performance & UI Update"
                   value={releaseTitle}
                   onChange={(e) => setReleaseTitle(e.target.value)}
                   required

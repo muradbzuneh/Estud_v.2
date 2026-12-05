@@ -42,9 +42,10 @@ import { trpc } from "@/trpc/client";
 
 export default function AdminLostFoundPage() {
   const [activeTab, setActiveTab] = React.useState<string>("ALL");
+  const [statusFilter, setStatusFilter] = React.useState<string>("ALL");
   const [search, setSearch] = React.useState("");
   const [page, setPage] = React.useState(1);
-  const pageSize = 10;
+  const pageSize = 20;
 
   // Selected report for claim review
   const [selectedReport, setSelectedReport] = React.useState<any | null>(null);
@@ -78,6 +79,7 @@ export default function AdminLostFoundPage() {
 
   const lostFoundQuery = trpc.lostFound.adminList.useQuery({
     type: activeTab as any,
+    status: statusFilter as any,
     page,
     pageSize,
   });
@@ -99,18 +101,15 @@ export default function AdminLostFoundPage() {
     },
   });
 
-  const createReportMutation = trpc.lostFound.createReport.useMutation({
+  const createReportMutation = trpc.lostFound.adminCreateReport.useMutation({
     onSuccess: (res) => {
       setIsCreateModalOpen(false);
       resetCreateForm();
-      showToast(`Notice ${res.reportNumber} posted successfully to Campus Lost & Found!`);
+      showToast(`Notice ${res.reportNumber} published live to Campus Lost & Found!`);
       lostFoundQuery.refetch();
     },
-    onError: () => {
-      // Local fallback
-      setIsCreateModalOpen(false);
-      resetCreateForm();
-      showToast("Notice posted to campus desk records!");
+    onError: (err) => {
+      showToast(`Failed to post notice: ${err.message}`);
     },
   });
 
@@ -188,34 +187,31 @@ export default function AdminLostFoundPage() {
     },
   ];
 
-  const displayReports =
-    lostFoundQuery.data && lostFoundQuery.data.items.length > 0
-      ? lostFoundQuery.data.items.map((r) => ({
-          id: r.id,
-          reportNumber: r.reportNumber,
-          title: r.title,
-          type: r.type,
-          typeVariant: (r.type === "FOUND" ? "success" : "warning") as "success" | "warning",
-          category: r.category,
-          campus: r.campus?.name || "Campus Ground",
-          reporter: r.reporter?.profile?.fullName || r.reporter?.name || "Student",
-          status: r.status,
-          claimantName: r.claims?.[0]?.claimant?.profile?.fullName || r.claims?.[0]?.claimant?.name || null,
-          privateProof: r.claims?.[0]?.privateProofDescription || null,
-          claimId: r.claims?.[0]?.id || null,
-          createdAt: new Date(r.createdAt).toLocaleDateString("en-US", {
-            month: "short",
-            day: "numeric",
-            year: "numeric",
-          }),
-        }))
-      : fallbackReports;
+  const displayReports = (lostFoundQuery.data?.items ?? []).map((r) => ({
+    id: r.id,
+    reportNumber: r.reportNumber,
+    title: r.title,
+    type: r.type,
+    typeVariant: (r.type === "FOUND" ? "success" : "warning") as "success" | "warning",
+    category: r.category,
+    campus: r.campus?.name || "Campus Ground",
+    reporter: r.reporter?.profile?.fullName || r.reporter?.name || "Student",
+    status: r.status,
+    claimantName: r.claims?.[0]?.claimant?.profile?.fullName || r.claims?.[0]?.claimant?.name || null,
+    privateProof: r.claims?.[0]?.privateProofDescription || null,
+    claimId: r.claims?.[0]?.id || null,
+    createdAt: new Date(r.createdAt).toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    }),
+  }));
 
   const handleOpenAnnounceModal = (report: any) => {
     setAnnounceReport(report);
     setHandoverStation(`${report.campus} Desk`);
     setAnnouncementMsg(
-      `📢 FOUND ITEM ALERT: "${report.title}" was turned in at ${report.campus}. If this belongs to you, submit your ownership proof at the Campus Hub or online at estud.et/lost-found.`
+      `📢 FOUND ITEM ALERT: "${report.title}" was turned in at ${report.campus}. If this belongs to you, submit your ownership proof at the Campus Hub or online at bekise.et/lost-found.`
     );
   };
 
@@ -324,13 +320,13 @@ export default function AdminLostFoundPage() {
                   <Clock className="h-4 w-4" />
                 </div>
                 <span className="text-2xl font-bold tracking-tight">
-                  {displayReports.filter((r) => r.status === "CLAIM_SUBMITTED").length || 1}
+                  {displayReports.filter((r) => r.status === "PENDING_APPROVAL" || r.status === "CLAIM_SUBMITTED").length}
                 </span>
               </div>
-              <p className="text-xs text-muted-foreground font-medium pl-10">Claims Pending Verification</p>
+              <p className="text-xs text-muted-foreground font-medium pl-10">Awaiting Admin Approval / Claims</p>
             </div>
             <span className="text-xs font-semibold text-amber-600 bg-amber-500/10 px-2 py-0.5 rounded-full">
-              Proof Review
+              Moderation
             </span>
           </CardContent>
         </Card>
@@ -343,7 +339,7 @@ export default function AdminLostFoundPage() {
                   <CheckCircle2 className="h-4 w-4" />
                 </div>
                 <span className="text-2xl font-bold tracking-tight">
-                  {displayReports.filter((r) => r.status === "VERIFIED_RECOVERED").length || 4}
+                  {displayReports.filter((r) => r.status === "VERIFIED_RECOVERED").length}
                 </span>
               </div>
               <p className="text-xs text-muted-foreground font-medium pl-10">Reunited with Owners</p>
@@ -357,20 +353,44 @@ export default function AdminLostFoundPage() {
 
       {/* Tabs & Search */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-1 bg-muted/60 p-1 rounded-xl border border-border/60 w-fit overflow-x-auto">
-          {["ALL", "FOUND", "LOST"].map((tab) => (
-            <button
-              key={tab}
-              onClick={() => setActiveTab(tab)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap cursor-pointer ${
-                activeTab === tab
-                  ? "bg-card text-foreground shadow-sm font-semibold"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {tab === "ALL" ? "All Notices" : `${tab} Items`}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1 bg-muted/60 p-1 rounded-xl border border-border/60 w-fit overflow-x-auto">
+            {["ALL", "FOUND", "LOST"].map((tab) => (
+              <button
+                key={tab}
+                onClick={() => setActiveTab(tab)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap cursor-pointer ${
+                  activeTab === tab
+                    ? "bg-card text-foreground shadow-sm font-semibold"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {tab === "ALL" ? "All Types" : `${tab} Items`}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-1 bg-muted/60 p-1 rounded-xl border border-border/60 w-fit overflow-x-auto">
+            {[
+              { id: "ALL", label: "All Status" },
+              { id: "PENDING_APPROVAL", label: "Pending Approval" },
+              { id: "OPEN", label: "Live / Open" },
+              { id: "CLAIM_SUBMITTED", label: "Claims" },
+              { id: "REJECTED", label: "Rejected" },
+            ].map((st) => (
+              <button
+                key={st.id}
+                onClick={() => setStatusFilter(st.id)}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap cursor-pointer ${
+                  statusFilter === st.id
+                    ? "bg-card text-foreground shadow-sm font-semibold"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {st.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="relative max-w-xs w-full">
@@ -435,13 +455,50 @@ export default function AdminLostFoundPage() {
                   <TableCell className="text-xs text-muted-foreground">{report.createdAt}</TableCell>
                   <TableCell className="text-right pr-6">
                     <div className="flex items-center justify-end gap-1.5">
+                      {report.status === "PENDING_APPROVAL" && (
+                        <>
+                          <Button
+                            variant="default"
+                            size="sm"
+                            disabled={updateStatusMutation.isPending}
+                            onClick={() =>
+                              updateStatusMutation.mutate({
+                                reportId: report.id,
+                                status: "OPEN",
+                                adminNotes: "Approved by Campus Admin Desk",
+                              })
+                            }
+                            className="h-7 text-[11px] gap-1 font-semibold bg-emerald-600 hover:bg-emerald-700 text-white"
+                          >
+                            <CheckCircle2 className="w-3 h-3" />
+                            <span>Approve</span>
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={updateStatusMutation.isPending}
+                            onClick={() =>
+                              updateStatusMutation.mutate({
+                                reportId: report.id,
+                                status: "REJECTED",
+                                adminNotes: "Declined by Campus Admin Desk",
+                              })
+                            }
+                            className="h-7 text-[11px] gap-1 font-semibold text-destructive border-destructive/40 hover:bg-destructive/10"
+                          >
+                            <XCircle className="w-3 h-3" />
+                            <span>Reject</span>
+                          </Button>
+                        </>
+                      )}
+
                       {/* Broadcast Announcement Button */}
-                      {report.type === "FOUND" && report.status !== "VERIFIED_RECOVERED" && (
+                      {report.type === "FOUND" && report.status === "OPEN" && (
                         <Button
                           variant="outline"
                           size="sm"
                           onClick={() => handleOpenAnnounceModal(report)}
-                          className="h-7 text-[11px] gap-1 font-semibold text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 border-emerald-200"
+                          className="h-7 text-[11px] gap-1 font-semibold text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 border-emerald-200"
                         >
                           <Megaphone className="w-3 h-3" />
                           <span>Announce</span>
@@ -514,7 +571,7 @@ export default function AdminLostFoundPage() {
                     onClick={() => setBroadcastTarget("ALL_CAMPUS")}
                     className={`p-2.5 rounded-xl border text-left cursor-pointer transition-all ${
                       broadcastTarget === "ALL_CAMPUS"
-                        ? "border-emerald-500 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-bold"
+                        ? "border-emerald-500 bg-emerald-500/10 text-emerald-700 font-bold"
                         : "border-border text-muted-foreground"
                     }`}
                   >
@@ -532,7 +589,7 @@ export default function AdminLostFoundPage() {
                     onClick={() => setBroadcastTarget("SPECIFIC_USER")}
                     className={`p-2.5 rounded-xl border text-left cursor-pointer transition-all ${
                       broadcastTarget === "SPECIFIC_USER"
-                        ? "border-emerald-500 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-bold"
+                        ? "border-emerald-500 bg-emerald-500/10 text-emerald-700 font-bold"
                         : "border-border text-muted-foreground"
                     }`}
                   >
@@ -720,7 +777,7 @@ export default function AdminLostFoundPage() {
 
               {newType === "FOUND" && (
                 <div className="space-y-1 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20">
-                  <label className="font-bold text-amber-800 dark:text-amber-300 block">
+                  <label className="font-bold text-amber-800 block">
                     Secret Verification Mark (Hidden from Public)
                   </label>
                   <Input

@@ -49,6 +49,7 @@ export function ExploreScreen() {
     const matchesSearch =
       !searchQuery.trim() ||
       item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (item.description || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
       item.location.toLowerCase().includes(searchQuery.toLowerCase());
 
     return matchesCategory && matchesSearch;
@@ -60,8 +61,6 @@ export function ExploreScreen() {
     if (sortBy === "rating") return b.rating - a.rating;
     return 0;
   });
-
-  const isDark = colors.mode === "dark";
 
   return (
     <ScrollView
@@ -90,7 +89,7 @@ export function ExploreScreen() {
             styles.campusBar,
             {
               backgroundColor: colors.cobaltLight,
-              borderColor: isDark ? "rgba(96, 165, 250, 0.35)" : "#BFDBFE",
+              borderColor: "#BFDBFE",
             },
           ]}
         >
@@ -114,9 +113,9 @@ export function ExploreScreen() {
             marginTop: 10,
             padding: 13,
             borderRadius: 18,
-            backgroundColor: isDark ? "#0F2958" : "#0A2458",
+            backgroundColor: "#0A2458",
             borderWidth: 1,
-            borderColor: isDark ? "rgba(96, 165, 250, 0.25)" : "#153D8A",
+            borderColor: "#153D8A",
             shadowColor: "#0A2458",
             shadowOffset: { width: 0, height: 4 },
             shadowOpacity: 0.16,

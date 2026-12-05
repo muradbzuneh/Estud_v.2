@@ -12,6 +12,7 @@ import {
   productConditionEnum,
   productStatusEnum,
   listingApprovalStatusEnum,
+  feeTypeEnum,
 } from "./enums";
 import { users, locations, institutions, campuses } from "./users";
 
@@ -60,7 +61,7 @@ export const products = pgTable(
       .notNull(),
     status: productStatusEnum("status").default("DRAFT").notNull(),
 
-    // Financial calculations (ETB)
+    // Financial calculations (ETB) — Seller pays customizable posting fee; Buyer pays 0% markup
     proposedPrice: numeric("proposed_price", { precision: 12, scale: 2 }).notNull(),
     approvedItemValue: numeric("approved_item_value", {
       precision: 12,
@@ -68,12 +69,28 @@ export const products = pgTable(
     }),
     commissionRate: numeric("commission_rate", { precision: 5, scale: 4 })
       .default("0.0500")
-      .notNull(), // standard 5%
+      .notNull(), // default 5% when PERCENTAGE
+    postingFeeType: feeTypeEnum("posting_fee_type")
+      .default("PERCENTAGE")
+      .notNull(),
+    postingFeeValue: numeric("posting_fee_value", { precision: 12, scale: 2 })
+      .default("5.00")
+      .notNull(), // % or fixed ETB (with cents)
     commissionAmount: numeric("commission_amount", {
       precision: 12,
       scale: 2,
-    }), // approvedItemValue * 0.05
-    publishedPrice: numeric("published_price", { precision: 12, scale: 2 }), // approvedItemValue + commissionAmount
+    }), // Seller posting fee amount in ETB
+    publishedPrice: numeric("published_price", { precision: 12, scale: 2 }), // Listed price shown to buyer (0% buyer fee)
+    postingFeePaidAt: timestamp("posting_fee_paid_at", { withTimezone: true }),
+    autoPublished: boolean("auto_published").default(false).notNull(),
+
+    // Optional Seller Contact & Trade Modes
+    sellerContactPhone: text("seller_contact_phone"),
+    sellerContactHandle: text("seller_contact_handle"),
+    sellerContactAddress: text("seller_contact_address"),
+    showSellerContact: boolean("show_seller_contact").default(false).notNull(),
+    allowInAppP2P: boolean("allow_in_app_p2p").default(true).notNull(),
+    termsAcceptedAt: timestamp("terms_accepted_at", { withTimezone: true }),
 
     locationId: uuid("location_id").references(() => locations.id, {
       onDelete: "set null",
@@ -176,6 +193,8 @@ export const valuations = pgTable(
       .notNull(),
     proposedPrice: numeric("proposed_price", { precision: 12, scale: 2 }).notNull(),
     approvedValue: numeric("approved_value", { precision: 12, scale: 2 }).notNull(),
+    feeType: feeTypeEnum("fee_type").default("PERCENTAGE").notNull(),
+    feeValue: numeric("fee_value", { precision: 12, scale: 2 }).default("5.00").notNull(),
     commissionRate: numeric("commission_rate", { precision: 5, scale: 4 })
       .default("0.0500")
       .notNull(),
@@ -183,7 +202,7 @@ export const valuations = pgTable(
       precision: 12,
       scale: 2,
     }).notNull(),
-    finalPrice: numeric("final_price", { precision: 12, scale: 2 }).notNull(), // approvedValue + commissionAmount
+    finalPrice: numeric("final_price", { precision: 12, scale: 2 }).notNull(), // Buyer published price (approvedValue; 0% buyer fee)
     adminNotes: text("admin_notes"),
     sellerConfirmed: boolean("seller_confirmed").default(false).notNull(),
     sellerConfirmedAt: timestamp("seller_confirmed_at", { withTimezone: true }),

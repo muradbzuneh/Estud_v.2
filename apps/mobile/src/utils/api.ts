@@ -4,13 +4,12 @@ import { MobileProductItem } from "../components/MobileProductCard";
 
 export interface MobileCheckoutPayload {
   productId: string;
-  deliveryMethod: "hub" | "runner";
-  deliveryFee?: number;
-  channel: "TELEBIRR" | "CBE_BIRR" | "CBE_TRANSFER" | "OTHER_BANK";
+  channel: "TELEBIRR" | "CBE_BIRR" | "CBE_TRANSFER" | "CHAPA" | "OTHER_BANK";
   bankTransactionReference: string;
   screenshotUrl?: string;
   senderAccountOrPhone?: string;
   notes?: string;
+  termsAccepted?: boolean;
 }
 
 export interface MobileProductSubmissionPayload {
@@ -25,6 +24,24 @@ export interface MobileProductSubmissionPayload {
   isExchangeEligible?: boolean;
   sellerName?: string;
   sellerId?: string;
+  sellerContactPhone?: string;
+  sellerContactHandle?: string;
+  sellerContactAddress?: string;
+  showSellerContact?: boolean;
+  allowInAppP2P?: boolean;
+  termsAccepted?: boolean;
+}
+
+export interface MobilePlatformSettings {
+  postingFeeType: "PERCENTAGE" | "FIXED";
+  postingFeeValue: string | number;
+  escrowFeeType: "PERCENTAGE" | "FIXED";
+  escrowFeeValue: string | number;
+  exchangeFeeType: "PERCENTAGE" | "FIXED";
+  exchangeFeeValue: string | number;
+  telebirrAccount: string;
+  cbeAccount: string;
+  escrowTimeoutHours?: number;
 }
 
 export interface MobileExchangePayload {
@@ -53,6 +70,7 @@ export interface MobileExchangeRecord {
   cashDifference: number;
   campus: string;
   createdAt: string;
+  decidedAt?: number;
 }
 
 export interface CampusBroadcastItem {
@@ -63,6 +81,33 @@ export interface CampusBroadcastItem {
   priority: "URGENT" | "NORMAL" | "UPDATE";
   createdAt: string;
   authorName: string;
+}
+
+export interface MobileLostFoundRecord {
+  id: string;
+  reportNumber: string;
+  type: "LOST" | "FOUND";
+  title: string;
+  category: string;
+  campus: string;
+  locationDetail?: string;
+  description: string;
+  status: "PENDING_APPROVAL" | "OPEN" | "CLAIM_SUBMITTED" | "VERIFIED_RECOVERED" | "REJECTED" | "CLOSED";
+  date: string;
+  imageUrl?: string;
+}
+
+export interface MobileLostFoundPayload {
+  type: "LOST" | "FOUND";
+  title: string;
+  description: string;
+  category: string;
+  campusName?: string;
+  locationDetail?: string;
+  contactPhone?: string;
+  privateOwnershipMark?: string;
+  reporterId?: string;
+  imageUrls?: string[];
 }
 
 export interface AppReleaseInfo {
@@ -157,22 +202,118 @@ export function getApiBaseUrl(): string {
   return PRODUCTION_API_URL;
 }
 
+function isLocalOrigin(url: string): boolean {
+  return /^https?:\/\/(localhost|127\.0\.0\.1|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(url);
+}
+
+/**
+ * Network-resilient fetch wrapper for Ethiopian mobile cellular (Ethio Telecom / Safaricom) & varied Wi-Fi networks.
+ * - Uses generous timeout (default 22s) for cellular latency and backend cold starts.
+ * - Automatically falls back from unreachable local LAN IPs to PRODUCTION_API_URL when switching Wi-Fi/cellular.
+ * - Retries once on transient network/timeout errors.
+ */
+async function resilientFetch(
+  pathAndQuery: string,
+  init: RequestInit = {},
+  timeoutMs = 22000
+): Promise<Response> {
+  const primaryBase = getApiBaseUrl();
+  const candidates: string[] = [primaryBase];
+  if (
+    Platform.OS !== "web" &&
+    isLocalOrigin(primaryBase) &&
+    primaryBase !== PRODUCTION_API_URL
+  ) {
+    candidates.push(PRODUCTION_API_URL);
+  } else {
+    candidates.push(primaryBase); // single retry on transient cellular drop
+  }
+
+  let lastError: unknown;
+  for (let i = 0; i < candidates.length; i++) {
+    const base = candidates[i];
+    const url = `${base}${pathAndQuery}`;
+    const attemptTimeout = i === 0 && isLocalOrigin(base) && candidates.length > 1 ? 4500 : timeoutMs;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), attemptTimeout);
+
+    try {
+      const response = await fetch(url, {
+        ...init,
+        signal: controller.signal,
+        headers: {
+          Accept: "application/json",
+          "Cache-Control": "no-cache",
+          ...(init.headers || {}),
+        },
+      });
+      clearTimeout(timer);
+      return response;
+    } catch (err) {
+      clearTimeout(timer);
+      lastError = err;
+      if (i < candidates.length - 1) {
+        await new Promise((r) => setTimeout(r, 400));
+      }
+    }
+  }
+  throw lastError;
+}
+
+async function postTrpcMutation<T = any>(
+  procedure: string,
+  jsonInput: unknown,
+  fallbackError = "Request failed"
+): Promise<T> {
+  let response: Response;
+  try {
+    response = await resilientFetch(
+      `/api/trpc/${procedure}?batch=1`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ "0": { json: jsonInput } }),
+      },
+      25000
+    );
+  } catch (err: any) {
+    if (err?.name === "AbortError") {
+      throw new Error("Request timed out (25s). Check your mobile data or Wi-Fi connection.");
+    }
+    throw new Error(err?.message || "Network error contacting Bekise server.");
+  }
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    let parsedMessage = `Server returned ${response.status}`;
+    try {
+      const parsed = JSON.parse(errorText);
+      const trpcMsg = parsed?.[0]?.error?.json?.message || parsed?.error?.json?.message;
+      if (trpcMsg) parsedMessage = trpcMsg;
+    } catch {
+      if (errorText) parsedMessage = `Server returned ${response.status}: ${errorText.slice(0, 140)}`;
+    }
+    throw new Error(parsedMessage || fallbackError);
+  }
+
+  const result = await response.json();
+  if (result?.[0]?.error) {
+    throw new Error(result[0]?.error?.json?.message || fallbackError);
+  }
+  return result?.[0]?.result?.data?.json as T;
+}
+
 /**
  * Fast ping to test whether mobile device can reach the backend server
  */
 export async function pingBackendServer(): Promise<{ ok: boolean; statusText: string; url: string }> {
   const url = getApiBaseUrl();
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8000);
-    const res = await fetch(
-      `${url}/api/trpc/broadcasts.getLatestRelease?batch=1&input=%7B%220%22%3A%7B%22json%22%3Anull%7D%7D`,
-      {
-        signal: controller.signal,
-        headers: { Accept: "application/json" },
-      }
+    const res = await resilientFetch(
+      `/api/trpc/broadcasts.getLatestRelease?batch=1&input=%7B%220%22%3A%7B%22json%22%3Anull%7D%7D`,
+      {},
+      15000
     );
-    clearTimeout(timeout);
     if (res.ok) {
       return { ok: true, statusText: "Connected (Live)", url };
     }
@@ -180,32 +321,11 @@ export async function pingBackendServer(): Promise<{ ok: boolean; statusText: st
   } catch (err: any) {
     const rawMsg = String(err?.message || "");
 
-    // Cleartext policy block (Android 9+ default for HTTP on standalone APKs)
     if (rawMsg.includes("CLEARTEXT") || rawMsg.includes("network security policy")) {
       return {
         ok: false,
         statusText:
-          "Android blocked HTTP (Cleartext). Use an HTTPS URL (e.g. ngrok tunnel) or rebuild APK with cleartext enabled",
-        url,
-      };
-    }
-
-    // Common virtual switch IP mistake
-    if (url.includes("192.168.16.1")) {
-      return {
-        ok: false,
-        statusText:
-          "192.168.16.1 is a PC internal virtual switch (Hyper-V). Use your PC's Wi-Fi IP (e.g. 10.172.204.191:3000) or an HTTPS tunnel",
-        url,
-      };
-    }
-
-    // Localhost on physical phone
-    if (url.includes("localhost") || url.includes("127.0.0.1")) {
-      return {
-        ok: false,
-        statusText:
-          "localhost points to your phone itself. Use your PC's Wi-Fi IP or an HTTPS tunnel",
+          "Android blocked HTTP (Cleartext). Use an HTTPS URL or rebuild APK with cleartext enabled",
         url,
       };
     }
@@ -213,7 +333,7 @@ export async function pingBackendServer(): Promise<{ ok: boolean; statusText: st
     if (err?.name === "AbortError" || rawMsg.includes("aborted")) {
       return {
         ok: false,
-        statusText: "Connection timed out. Ensure PC & phone are on same Wi-Fi and port 3000 is running",
+        statusText: "Connection timed out. Check your mobile data or Wi-Fi internet connection",
         url,
       };
     }
@@ -227,68 +347,21 @@ export async function pingBackendServer(): Promise<{ ok: boolean; statusText: st
  * Automatically queues into the Admin Payments verification desk and orders registry.
  */
 export async function checkoutWithEscrowMobile(payload: MobileCheckoutPayload) {
-  const baseUrl = getApiBaseUrl();
-  const endpoint = `${baseUrl}/api/trpc/orders.checkoutWithEscrow?batch=1`;
-
-  const body = {
-    "0": {
-      json: {
-        productId: payload.productId,
-        deliveryMethod: payload.deliveryMethod,
-        deliveryFee: payload.deliveryFee || 0,
-        channel: payload.channel,
-        bankTransactionReference: payload.bankTransactionReference,
-        screenshotUrl:
-          payload.screenshotUrl ||
-          "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205488/estud/products/d0oj33bk0mas5z7m8kws.jpg",
-        senderAccountOrPhone: payload.senderAccountOrPhone || "Mobile Student User",
-        notes: payload.notes || "Escrow Order submitted from Estud Mobile App",
-      },
+  return postTrpcMutation(
+    "orders.checkoutWithEscrow",
+    {
+      productId: payload.productId,
+      channel: payload.channel,
+      bankTransactionReference: payload.bankTransactionReference,
+      screenshotUrl:
+        payload.screenshotUrl ||
+        "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205488/estud/products/d0oj33bk0mas5z7m8kws.jpg",
+      senderAccountOrPhone: payload.senderAccountOrPhone || "Mobile Student User",
+      notes: payload.notes || "In-App P2P SafeTrade Order submitted from Bekise Mobile App",
+      termsAccepted: payload.termsAccepted ?? true,
     },
-  };
-
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 25000);
-
-  let response: Response;
-  try {
-    response = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    });
-  } catch (err: any) {
-    if (err?.name === "AbortError") {
-      throw new Error("Upload timed out (25s). Check your internet connection and try a smaller image.");
-    }
-    throw new Error(err?.message || "Network error contacting Estud server.");
-  } finally {
-    clearTimeout(timeoutId);
-  }
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    let parsedMessage = `Server returned ${response.status}`;
-    try {
-      const parsed = JSON.parse(errorText);
-      const trpcMsg = parsed?.[0]?.error?.json?.message || parsed?.error?.json?.message;
-      if (trpcMsg) parsedMessage = trpcMsg;
-    } catch {
-      if (errorText) parsedMessage = `Server returned ${response.status}: ${errorText.slice(0, 140)}`;
-    }
-    throw new Error(parsedMessage);
-  }
-
-  const result = await response.json();
-  if (result?.[0]?.error) {
-    throw new Error(result[0]?.error?.json?.message || "Server rejected listing submission.");
-  }
-  const data = result?.[0]?.result?.data?.json;
-  return data;
+    "Server rejected checkout submission."
+  );
 }
 
 /**
@@ -296,70 +369,30 @@ export async function checkoutWithEscrowMobile(payload: MobileCheckoutPayload) {
  * Appears immediately in Admin Marketplace Listings and Mobile feeds!
  */
 export async function submitProductMobile(payload: MobileProductSubmissionPayload) {
-  const baseUrl = getApiBaseUrl();
-  const endpoint = `${baseUrl}/api/trpc/products.submitMobileListing?batch=1`;
-
-  const body = {
-    "0": {
-      json: {
-        title: payload.title,
-        description: payload.description,
-        category: payload.category,
-        condition: payload.condition,
-        price: payload.price,
-        campus: payload.campus,
-        imageUrl: payload.imageUrl,
-        images: payload.images || (payload.imageUrl ? [payload.imageUrl] : []),
-        isExchangeEligible: payload.isExchangeEligible ?? false,
-        sellerName: payload.sellerName,
-        sellerId: payload.sellerId,
-        status: "PENDING_VALUATION",
-      },
+  return postTrpcMutation(
+    "products.submitMobileListing",
+    {
+      title: payload.title,
+      description: payload.description,
+      category: payload.category,
+      condition: payload.condition,
+      price: payload.price,
+      campus: payload.campus,
+      imageUrl: payload.imageUrl,
+      images: payload.images || (payload.imageUrl ? [payload.imageUrl] : []),
+      isExchangeEligible: payload.isExchangeEligible ?? false,
+      sellerName: payload.sellerName,
+      sellerId: payload.sellerId,
+      sellerContactPhone: payload.sellerContactPhone,
+      sellerContactHandle: payload.sellerContactHandle,
+      sellerContactAddress: payload.sellerContactAddress,
+      showSellerContact: payload.showSellerContact ?? false,
+      allowInAppP2P: payload.allowInAppP2P ?? true,
+      termsAccepted: payload.termsAccepted ?? true,
+      status: "PENDING_VALUATION",
     },
-  };
-
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 25000);
-
-  let response: Response;
-  try {
-    response = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    });
-  } catch (err: any) {
-    if (err?.name === "AbortError") {
-      throw new Error("Upload timed out (25s). Check your internet connection and try a smaller image.");
-    }
-    throw new Error(err?.message || "Network error contacting Estud server.");
-  } finally {
-    clearTimeout(timeoutId);
-  }
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    let parsedMessage = `Server returned ${response.status}`;
-    try {
-      const parsed = JSON.parse(errorText);
-      const trpcMsg = parsed?.[0]?.error?.json?.message || parsed?.error?.json?.message;
-      if (trpcMsg) parsedMessage = trpcMsg;
-    } catch {
-      if (errorText) parsedMessage = `Server returned ${response.status}: ${errorText.slice(0, 140)}`;
-    }
-    throw new Error(parsedMessage);
-  }
-
-  const result = await response.json();
-  if (result?.[0]?.error) {
-    throw new Error(result[0]?.error?.json?.message || "Server rejected listing submission.");
-  }
-  const data = result?.[0]?.result?.data?.json;
-  return data;
+    "Server rejected listing submission."
+  );
 }
 
 /**
@@ -367,19 +400,11 @@ export async function submitProductMobile(payload: MobileProductSubmissionPayloa
  */
 export async function fetchLiveProductsMobile(): Promise<MobileProductItem[] | null> {
   try {
-    const baseUrl = getApiBaseUrl();
-    // Valid input object with limit 50 so all live catalog listings load
-    const endpoint = `${baseUrl}/api/trpc/products.list?batch=1&input=%7B%220%22%3A%7B%22json%22%3A%7B%22limit%22%3A50%7D%7D%7D`;
-
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 20000);
-
-    const response = await fetch(endpoint, {
-      signal: controller.signal,
-      cache: "no-store",
-      headers: { Accept: "application/json", "Cache-Control": "no-cache" },
-    });
-    clearTimeout(timeoutId);
+    const response = await resilientFetch(
+      `/api/trpc/products.list?batch=1&input=%7B%220%22%3A%7B%22json%22%3A%7B%22limit%22%3A50%7D%7D%7D`,
+      { cache: "no-store" },
+      22000
+    );
 
     if (!response.ok) {
       console.warn(`[Mobile API] fetchLiveProducts HTTP ${response.status}`);
@@ -391,7 +416,7 @@ export async function fetchLiveProductsMobile(): Promise<MobileProductItem[] | n
 
     if (Array.isArray(items)) {
       return items.map((p: any) => {
-        const rawPrice = Number(p.approvedItemValue || p.proposedPrice || 0);
+        const rawPrice = Number(p.publishedPrice || p.approvedItemValue || p.proposedPrice || 0);
         let img = p.images?.[0]?.imageUrl || p.images?.[0]?.url;
         // If image is a giant raw base64 string (>50KB), replace with high-res Cloudinary fallback
         if (!img || (typeof img === "string" && img.startsWith("data:") && img.length > 50000)) {
@@ -401,21 +426,28 @@ export async function fetchLiveProductsMobile(): Promise<MobileProductItem[] | n
         if (categorySlug === "electronics") {
           categorySlug = "laptops";
         }
+        const showContact = Boolean(p.showSellerContact);
         return {
           id: p.id,
           title: p.title,
+          description: p.description || "",
           category: categorySlug,
           condition: p.condition ? p.condition.replace(/_/g, " ") : "Used • Good",
           price: rawPrice,
-          originalPrice: Math.round(rawPrice * 1.25),
           rating: 4.9,
-          reviewCount: Math.floor(18 + Math.random() * 80),
-          badge: (p.isExchangeEligible ? "Popular" : "New") as "Popular" | "New",
+          reviewCount: 0,
+          badge: undefined,
           location: p.campus?.name || p.institution?.name || "Campus Safe Trade Hub",
           imageUrl: img,
-          sellerName: "Campus Verified Seller",
+          sellerName: p.seller?.profile?.fullName || p.seller?.name || "Campus Verified Seller",
           isExchangeEligible: Boolean(p.isExchangeEligible),
           status: p.status || "APPROVED",
+          showSellerContact: showContact,
+          sellerContactPhone: showContact ? p.sellerContactPhone || p.seller?.phoneNumber || null : null,
+          sellerContactHandle: showContact ? p.sellerContactHandle || p.seller?.credentials?.telegramHandle || null : null,
+          sellerContactAddress: showContact ? p.sellerContactAddress || p.campus?.name || null : null,
+          allowInAppP2P: p.allowInAppP2P !== false,
+          sellerVerified: p.seller?.credentials?.kycStatus === "VERIFIED",
         };
       });
     }
@@ -430,18 +462,11 @@ export async function fetchLiveProductsMobile(): Promise<MobileProductItem[] | n
  */
 export async function fetchLiveBroadcastsMobile(): Promise<CampusBroadcastItem[] | null> {
   try {
-    const baseUrl = getApiBaseUrl();
-    const endpoint = `${baseUrl}/api/trpc/broadcasts.listLive?batch=1&input=%7B%220%22%3A%7B%22json%22%3A%7B%7D%7D%7D`;
-
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 10000);
-
-    const response = await fetch(endpoint, {
-      signal: controller.signal,
-      cache: "no-store",
-      headers: { Accept: "application/json", "Cache-Control": "no-cache" },
-    });
-    clearTimeout(timeoutId);
+    const response = await resilientFetch(
+      `/api/trpc/broadcasts.listLive?batch=1&input=%7B%220%22%3A%7B%22json%22%3A%7B%7D%7D%7D`,
+      { cache: "no-store" },
+      18000
+    );
 
     if (!response.ok) return null;
 
@@ -461,18 +486,11 @@ export async function fetchLiveBroadcastsMobile(): Promise<CampusBroadcastItem[]
  */
 export async function fetchLatestReleaseMobile(): Promise<AppReleaseInfo | null> {
   try {
-    const baseUrl = getApiBaseUrl();
-    const endpoint = `${baseUrl}/api/trpc/broadcasts.getLatestRelease?batch=1&input=%7B%220%22%3A%7B%22json%22%3A%7B%7D%7D%7D`;
-
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 10000);
-
-    const response = await fetch(endpoint, {
-      signal: controller.signal,
-      cache: "no-store",
-      headers: { Accept: "application/json", "Cache-Control": "no-cache" },
-    });
-    clearTimeout(timeoutId);
+    const response = await resilientFetch(
+      `/api/trpc/broadcasts.getLatestRelease?batch=1&input=%7B%220%22%3A%7B%22json%22%3A%7B%7D%7D%7D`,
+      { cache: "no-store" },
+      18000
+    );
 
     if (!response.ok) return null;
 
@@ -489,18 +507,12 @@ export async function fetchLatestReleaseMobile(): Promise<AppReleaseInfo | null>
  */
 export async function fetchMyListingsMobile(sellerId?: string): Promise<MobileProductItem[] | null> {
   try {
-    const baseUrl = getApiBaseUrl();
     const inputParam = encodeURIComponent(JSON.stringify({ "0": { json: sellerId ? { sellerId } : {} } }));
-    const endpoint = `${baseUrl}/api/trpc/products.listMyMobileListings?batch=1&input=${inputParam}`;
-
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 10000);
-    const response = await fetch(endpoint, {
-      signal: controller.signal,
-      cache: "no-store",
-      headers: { Accept: "application/json", "Cache-Control": "no-cache" },
-    });
-    clearTimeout(timeoutId);
+    const response = await resilientFetch(
+      `/api/trpc/products.listMyMobileListings?batch=1&input=${inputParam}`,
+      { cache: "no-store" },
+      20000
+    );
 
     if (!response.ok) return null;
     const data = await response.json();
@@ -509,6 +521,7 @@ export async function fetchMyListingsMobile(sellerId?: string): Promise<MobilePr
       return items.map((p: any) => ({
         id: p.id,
         title: p.title,
+        description: p.description || "",
         category: p.category?.slug || "general",
         condition: p.condition ? p.condition.replace(/_/g, " ") : "Used • Good",
         price: Number(p.approvedItemValue || p.proposedPrice || 0),
@@ -522,6 +535,15 @@ export async function fetchMyListingsMobile(sellerId?: string): Promise<MobilePr
           "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205480/estud/products/i1rk4m8ywq8mccyfzuv1.jpg",
         isExchangeEligible: Boolean(p.isExchangeEligible),
         status: p.status || "PENDING_VALUATION",
+        postingFeeAmount: Number(p.commissionAmount || 0),
+        adminFeedback:
+          p.approvals?.[0]?.feedbackMessage ||
+          p.valuations?.[0]?.adminNotes ||
+          undefined,
+        decidedAt: (() => {
+          const raw = p.approvals?.[0]?.approvedAt || p.updatedAt || p.createdAt;
+          return raw ? new Date(raw).getTime() : undefined;
+        })(),
       }));
     }
   } catch (err) {
@@ -535,18 +557,12 @@ export async function fetchMyListingsMobile(sellerId?: string): Promise<MobilePr
  */
 export async function fetchLiveOrdersMobile(buyerId?: string): Promise<any[] | null> {
   try {
-    const baseUrl = getApiBaseUrl();
     const inputParam = encodeURIComponent(JSON.stringify({ "0": { json: buyerId ? { buyerId } : {} } }));
-    const endpoint = `${baseUrl}/api/trpc/orders.listMobileOrders?batch=1&input=${inputParam}`;
-
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 10000);
-    const response = await fetch(endpoint, {
-      signal: controller.signal,
-      cache: "no-store",
-      headers: { Accept: "application/json", "Cache-Control": "no-cache" },
-    });
-    clearTimeout(timeoutId);
+    const response = await resilientFetch(
+      `/api/trpc/orders.listMobileOrders?batch=1&input=${inputParam}`,
+      { cache: "no-store" },
+      20000
+    );
 
     if (!response.ok) return null;
     const data = await response.json();
@@ -562,41 +578,14 @@ export async function fetchLiveOrdersMobile(buyerId?: string): Promise<any[] | n
  * Marks an order as completed in PostgreSQL when buyer confirms inspection on mobile
  */
 export async function completeOrderMobile(orderId: string) {
-  const baseUrl = getApiBaseUrl();
-  const endpoint = `${baseUrl}/api/trpc/orders.completeMobileOrder?batch=1`;
-
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ "0": { json: { orderId } } }),
-  });
-
-  if (!response.ok) {
-    throw new Error(`Server returned ${response.status}`);
-  }
-  const result = await response.json();
-  return result?.[0]?.result?.data?.json;
+  return postTrpcMutation("orders.completeMobileOrder", { orderId }, "Failed to complete order.");
 }
 
 /**
  * Submits a barter/exchange proposal from mobile directly to PostgreSQL & Admin Exchanges Queue
  */
 export async function proposeExchangeMobile(payload: MobileExchangePayload) {
-  const baseUrl = getApiBaseUrl();
-  const endpoint = `${baseUrl}/api/trpc/exchanges.proposeMobile?batch=1`;
-
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ "0": { json: payload } }),
-  });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`Server returned ${response.status}: ${errorText}`);
-  }
-  const result = await response.json();
-  return result?.[0]?.result?.data?.json;
+  return postTrpcMutation("exchanges.proposeMobile", payload, "Failed to submit exchange proposal.");
 }
 
 /**
@@ -604,20 +593,14 @@ export async function proposeExchangeMobile(payload: MobileExchangePayload) {
  */
 export async function fetchLiveExchangesMobile(requesterId?: string): Promise<MobileExchangeRecord[] | null> {
   try {
-    const baseUrl = getApiBaseUrl();
     const inputParam = encodeURIComponent(
       JSON.stringify({ "0": { json: requesterId ? { requesterId } : {} } })
     );
-    const endpoint = `${baseUrl}/api/trpc/exchanges.listMobileExchanges?batch=1&input=${inputParam}`;
-
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 10000);
-    const response = await fetch(endpoint, {
-      signal: controller.signal,
-      cache: "no-store",
-      headers: { Accept: "application/json", "Cache-Control": "no-cache" },
-    });
-    clearTimeout(timeoutId);
+    const response = await resilientFetch(
+      `/api/trpc/exchanges.listMobileExchanges?batch=1&input=${inputParam}`,
+      { cache: "no-store" },
+      20000
+    );
 
     if (!response.ok) return null;
     const data = await response.json();
@@ -647,10 +630,263 @@ export async function fetchLiveExchangesMobile(requesterId?: string): Promise<Mo
               minute: "2-digit",
             })
           : "Just now",
+        decidedAt: (() => {
+          const raw = ex.updatedAt || ex.createdAt;
+          return raw ? new Date(raw).getTime() : undefined;
+        })(),
       }));
     }
   } catch (err) {
     console.warn("[Mobile API] fetchLiveExchangesMobile note:", err);
   }
   return null;
+}
+
+function mapLostFoundRecord(r: any): MobileLostFoundRecord {
+  return {
+    id: r.id,
+    reportNumber: r.reportNumber || "EST-LF",
+    type: r.type === "LOST" ? "LOST" : "FOUND",
+    title: r.title,
+    category: r.category || "General",
+    campus: r.campus?.name || "Campus Hub",
+    locationDetail: r.locationDetail || "Campus Desk",
+    description: r.description || "",
+    status: r.status || "PENDING_APPROVAL",
+    date: r.createdAt
+      ? new Date(r.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })
+      : "Recent",
+    imageUrl: r.images?.[0]?.imageUrl,
+  };
+}
+
+/**
+ * Fetches Admin-approved public Lost & Found notices from PostgreSQL
+ */
+export async function fetchLiveLostFoundMobile(): Promise<MobileLostFoundRecord[] | null> {
+  try {
+    const response = await resilientFetch(
+      `/api/trpc/lostFound.list?batch=1&input=%7B%220%22%3A%7B%22json%22%3A%7B%22limit%22%3A30%7D%7D%7D`,
+      { cache: "no-store" },
+      20000
+    );
+    if (!response.ok) return null;
+    const data = await response.json();
+    const items = data?.[0]?.result?.data?.json;
+    return Array.isArray(items) ? items.map(mapLostFoundRecord) : null;
+  } catch (err) {
+    console.warn("[Mobile API] fetchLiveLostFoundMobile note:", err);
+  }
+  return null;
+}
+
+/**
+ * Fetches student's own submitted Lost & Found notices (tracks Pending Approval -> Open / Rejected)
+ */
+export async function fetchMyLostFoundMobile(reporterId?: string): Promise<MobileLostFoundRecord[] | null> {
+  try {
+    const inputParam = encodeURIComponent(
+      JSON.stringify({ "0": { json: reporterId ? { reporterId } : {} } })
+    );
+    const response = await resilientFetch(
+      `/api/trpc/lostFound.listMyReports?batch=1&input=${inputParam}`,
+      { cache: "no-store" },
+      20000
+    );
+    if (!response.ok) return null;
+    const data = await response.json();
+    const items = data?.[0]?.result?.data?.json;
+    return Array.isArray(items) ? items.map(mapLostFoundRecord) : null;
+  } catch (err) {
+    console.warn("[Mobile API] fetchMyLostFoundMobile note:", err);
+  }
+  return null;
+}
+
+/**
+ * Submits a Lost/Found report to PostgreSQL in PENDING_APPROVAL state (requires Admin approval before public display)
+ */
+export async function submitLostFoundMobile(payload: MobileLostFoundPayload): Promise<MobileLostFoundRecord> {
+  const data = await postTrpcMutation(
+    "lostFound.createReport",
+    {
+      ...payload,
+      approximateDate: new Date().toISOString().slice(0, 10),
+    },
+    "Server rejected Lost & Found report."
+  );
+  return mapLostFoundRecord(data || {});
+}
+
+/**
+ * Fetches real institutions (universities) with their campuses from PostgreSQL.
+ * Used to populate campus pickers in SellScreen and CampusModal.
+ * Returns a flat list of "Institution – Campus" strings, e.g. "AAU – 4 Kilo (Science)"
+ */
+export interface InstitutionWithCampuses {
+  id: string;
+  name: string;
+  shortCode: string;
+  city: string;
+  campuses: Array<{ id: string; name: string; details?: string | null }>;
+}
+
+export async function fetchInstitutionsMobile(): Promise<InstitutionWithCampuses[] | null> {
+  try {
+    const response = await resilientFetch(
+      `/api/trpc/auth.listInstitutions?batch=1&input=%7B%220%22%3A%7B%22json%22%3Anull%2C%22meta%22%3A%7B%22values%22%3A%5B%22undefined%22%5D%7D%7D%7D`,
+      { cache: "no-store" },
+      18000
+    );
+
+    if (!response.ok) return null;
+
+    const data = await response.json();
+    const result = data?.[0]?.result?.data?.json;
+    if (!Array.isArray(result)) return null;
+    return result as InstitutionWithCampuses[];
+  } catch (err) {
+    console.warn("[Mobile API] fetchInstitutions note:", err);
+  }
+  return null;
+}
+
+/**
+ * Builds a flat list of campus display strings from institutions.
+ * Format: "ShortCode – Campus Name" e.g. "AAU – 4 Kilo (Science)"
+ */
+export function buildCampusList(institutions: InstitutionWithCampuses[]): string[] {
+  const list: string[] = [];
+  for (const inst of institutions) {
+    if (!inst.campuses || inst.campuses.length === 0) {
+      list.push(`${inst.shortCode} – Main Campus`);
+    } else {
+      for (const c of inst.campuses) {
+        list.push(`${inst.shortCode} – ${c.name}`);
+      }
+    }
+  }
+  return list;
+}
+
+/**
+ * Submits an ownership claim proof to PostgreSQL for Admin verification
+ */
+export async function submitLostFoundClaimMobile(payload: {
+  reportId: string;
+  privateProofDescription: string;
+  claimantContact?: string;
+  claimantId?: string;
+}) {
+  return postTrpcMutation("lostFound.submitClaim", payload, "Server rejected claim.");
+}
+
+/**
+ * Fetches active fee & receiving account settings from PostgreSQL
+ */
+export async function fetchPlatformSettingsMobile(): Promise<MobilePlatformSettings | null> {
+  try {
+    const response = await resilientFetch(
+      `/api/trpc/finance.getPlatformSettings?batch=1&input=%7B%220%22%3A%7B%22json%22%3Anull%7D%7D`,
+      { cache: "no-store" },
+      18000
+    );
+    if (!response.ok) return null;
+    const data = await response.json();
+    return data?.[0]?.result?.data?.json || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Seller submits posting fee payment proof (Telebirr / CBE) for an ACCEPTED_AWAITING_FEE listing
+ */
+export async function submitPostingFeeMobile(payload: {
+  productId: string;
+  channel: "TELEBIRR" | "CBE_BIRR" | "CBE_TRANSFER" | "CHAPA" | "OTHER_BANK";
+  bankTransactionReference: string;
+  screenshotUrl?: string;
+  senderAccountOrPhone?: string;
+}) {
+  return postTrpcMutation("products.submitPostingFeePayment", payload, "Server rejected posting fee proof.");
+}
+
+/**
+ * Fetches incoming P2P SafeTrade orders where the student is the seller
+ */
+export async function fetchSellerOrdersMobile(sellerId?: string): Promise<any[] | null> {
+  try {
+    const inputParam = encodeURIComponent(JSON.stringify({ "0": { json: sellerId ? { sellerId } : {} } }));
+    const response = await resilientFetch(
+      `/api/trpc/orders.listSellerMobileOrders?batch=1&input=${inputParam}`,
+      { cache: "no-store" },
+      18000
+    );
+    if (!response.ok) return null;
+    const data = await response.json();
+    const items = data?.[0]?.result?.data?.json;
+    return Array.isArray(items) ? items : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Confirms P2P handover (BUYER with PIN or SELLER confirmation)
+ */
+export async function confirmP2PHandoverMobile(payload: {
+  orderId: string;
+  role: "BUYER" | "SELLER";
+  handoverPin?: string;
+}) {
+  return postTrpcMutation("orders.confirmP2PHandover", payload, "Failed to confirm handover.");
+}
+
+/**
+ * Submits exchange fee proof when exchange status is PAYMENT_PENDING
+ */
+export async function submitExchangeFeeMobile(payload: {
+  exchangeId: string;
+  channel: "TELEBIRR" | "CBE_BIRR" | "CBE_TRANSFER" | "CHAPA" | "OTHER_BANK";
+  bankTransactionReference: string;
+  screenshotUrl?: string;
+}) {
+  return postTrpcMutation("exchanges.submitExchangeFeeProof", payload, "Failed to submit exchange fee.");
+}
+
+/**
+ * Fetches optional user credentials / KYC status
+ */
+export async function fetchMyCredentialsMobile(userId?: string): Promise<any | null> {
+  try {
+    const inputParam = encodeURIComponent(JSON.stringify({ "0": { json: userId ? { userId } : {} } }));
+    const response = await resilientFetch(
+      `/api/trpc/auth.getMyCredentials?batch=1&input=${inputParam}`,
+      { cache: "no-store" },
+      18000
+    );
+    if (!response.ok) return null;
+    const data = await response.json();
+    return data?.[0]?.result?.data?.json || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Submits optional user credentials / KYC (non-blocking in Beta)
+ */
+export async function submitCredentialsMobile(payload: {
+  userId?: string;
+  studentIdNumber?: string;
+  nationalIdNumber?: string;
+  telegramHandle?: string;
+  whatsappNumber?: string;
+  payoutChannel?: "TELEBIRR" | "CBE_TRANSFER" | "CBE_BIRR";
+  payoutAccountNumber?: string;
+  payoutAccountName?: string;
+  termsAccepted?: boolean;
+}) {
+  return postTrpcMutation("auth.submitCredentials", payload, "Failed to save credentials.");
 }

@@ -40,7 +40,7 @@ export const lostFoundReports = pgTable(
       onDelete: "set null",
     }),
 
-    status: lostFoundStatusEnum("status").default("OPEN").notNull(),
+    status: lostFoundStatusEnum("status").default("PENDING_APPROVAL").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },

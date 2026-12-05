@@ -2,25 +2,31 @@ import { z } from "zod";
 
 export const createPurchaseRequestSchema = z.object({
   productId: z.string().uuid(),
-  deliveryFee: z.number().default(0),
+  termsAccepted: z.boolean().default(true),
 });
 
 export const checkoutWithEscrowSchema = z.object({
   productId: z.string(),
-  deliveryMethod: z.enum(["hub", "runner"]).default("hub"),
-  deliveryFee: z.number().default(0),
   channel: z.enum([
     "TELEBIRR",
     "CBE_BIRR",
     "CBE_TRANSFER",
     "AWASH_BIRR",
     "BOA_TRANSFER",
+    "CHAPA",
     "OTHER_BANK",
   ]).default("TELEBIRR"),
   bankTransactionReference: z.string().min(1, "Please enter your bank or mobile transaction reference code"),
   screenshotUrl: z.string().optional(),
   senderAccountOrPhone: z.string().optional(),
   notes: z.string().optional(),
+  termsAccepted: z.boolean().default(true),
+});
+
+export const confirmP2PHandoverSchema = z.object({
+  orderId: z.string().min(1),
+  role: z.enum(["BUYER", "SELLER"]),
+  handoverPin: z.string().optional(),
 });
 
 export const sellerRespondOrderSchema = z.object({

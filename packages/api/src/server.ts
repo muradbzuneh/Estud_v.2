@@ -21,7 +21,7 @@ function addCorsHeaders(response: Response): Response {
   return response;
 }
 
-console.log(`[Estud API] Server starting on port ${port}...`);
+console.log(`[Bekise API] Server starting on port ${port}...`);
 
 export default {
   port,
@@ -40,7 +40,7 @@ export default {
       const res = new Response(
         JSON.stringify({
           status: "healthy",
-          service: "Estud Backend API Server",
+          service: "Bekise Backend API Server",
           timestamp: new Date().toISOString(),
           uptime: process.uptime(),
         }),

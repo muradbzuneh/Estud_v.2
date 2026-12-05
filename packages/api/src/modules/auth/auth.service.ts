@@ -1,6 +1,6 @@
-import { users, profiles, eq, type EstudDatabase } from "@estud/db";
+import { users, profiles, userCredentials, eq, type EstudDatabase } from "@estud/db";
 import type { z } from "zod";
-import type { updateProfileSchema } from "./auth.schema";
+import type { updateProfileSchema, submitCredentialsSchema } from "./auth.schema";
 
 export class AuthService {
   constructor(private db: EstudDatabase) {}
@@ -16,8 +16,66 @@ export class AuthService {
             defaultLocation: true,
           },
         },
+        credentials: true,
       },
     });
+  }
+
+  async getCredentials(userId: string) {
+    return this.db.query.userCredentials.findFirst({
+      where: eq(userCredentials.userId, userId),
+    });
+  }
+
+  async submitCredentials(
+    userId: string,
+    input: z.infer<typeof submitCredentialsSchema>
+  ) {
+    const hasIdEvidence = Boolean(
+      input.studentIdNumber?.trim() ||
+        input.nationalIdNumber?.trim() ||
+        input.idDocumentUrl?.trim()
+    );
+    const nextStatus = hasIdEvidence ? "PENDING" : "UNVERIFIED";
+
+    const [saved] = await this.db
+      .insert(userCredentials)
+      .values({
+        userId,
+        studentIdNumber: input.studentIdNumber?.trim() || null,
+        nationalIdNumber: input.nationalIdNumber?.trim() || null,
+        idDocumentUrl: input.idDocumentUrl?.trim() || null,
+        idBackUrl: input.idBackUrl?.trim() || null,
+        selfieUrl: input.selfieUrl?.trim() || null,
+        telegramHandle: input.telegramHandle?.trim() || null,
+        whatsappNumber: input.whatsappNumber?.trim() || null,
+        payoutChannel: input.payoutChannel || null,
+        payoutAccountNumber: input.payoutAccountNumber?.trim() || null,
+        payoutAccountName: input.payoutAccountName?.trim() || null,
+        kycStatus: nextStatus,
+        termsAcceptedAt: input.termsAccepted ? new Date() : null,
+      })
+      .onConflictDoUpdate({
+        target: userCredentials.userId,
+        set: {
+          studentIdNumber: input.studentIdNumber?.trim() || null,
+          nationalIdNumber: input.nationalIdNumber?.trim() || null,
+          idDocumentUrl: input.idDocumentUrl?.trim() || null,
+          idBackUrl: input.idBackUrl?.trim() || null,
+          selfieUrl: input.selfieUrl?.trim() || null,
+          telegramHandle: input.telegramHandle?.trim() || null,
+          whatsappNumber: input.whatsappNumber?.trim() || null,
+          payoutChannel: input.payoutChannel || null,
+          payoutAccountNumber: input.payoutAccountNumber?.trim() || null,
+          payoutAccountName: input.payoutAccountName?.trim() || null,
+          kycStatus: nextStatus,
+          termsAcceptedAt: input.termsAccepted ? new Date() : null,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+
+    return saved;
   }
 
   async updateProfile(userId: string, input: z.infer<typeof updateProfileSchema>) {

@@ -8,7 +8,7 @@ import {
   integer,
   index,
 } from "drizzle-orm/pg-core";
-import { orderStatusEnum, exchangeStatusEnum } from "./enums";
+import { orderStatusEnum, exchangeStatusEnum, feeTypeEnum } from "./enums";
 import { users } from "./users";
 import { products } from "./products";
 
@@ -31,19 +31,31 @@ export const orders = pgTable(
       .notNull(),
     status: orderStatusEnum("status").default("REQUESTED").notNull(),
 
-    // Financial Breakdown in ETB
-    itemValue: numeric("item_value", { precision: 12, scale: 2 }).notNull(), // Seller payout baseline
+    // Financial Breakdown in ETB (deliveryFee stays 0.00; optional in-app P2P fee is Admin-customizable)
+    itemValue: numeric("item_value", { precision: 12, scale: 2 }).notNull(),
+    feeType: feeTypeEnum("fee_type").default("PERCENTAGE").notNull(),
+    feeValue: numeric("fee_value", { precision: 12, scale: 2 })
+      .default("0.00")
+      .notNull(),
     commissionRate: numeric("commission_rate", { precision: 5, scale: 4 })
-      .default("0.0500")
+      .default("0.0000")
       .notNull(),
     commissionAmount: numeric("commission_amount", {
       precision: 12,
       scale: 2,
-    }).notNull(), // Estud 5% fee
+    }).notNull(), // Customizable in-app escrow fee
     deliveryFee: numeric("delivery_fee", { precision: 12, scale: 2 })
       .default("0.00")
       .notNull(),
-    totalAmount: numeric("total_amount", { precision: 12, scale: 2 }).notNull(), // itemValue + commissionAmount + deliveryFee
+    totalAmount: numeric("total_amount", { precision: 12, scale: 2 }).notNull(), // itemValue + customized in-app fee
+
+    sellerHandoverConfirmed: boolean("seller_handover_confirmed")
+      .default(false)
+      .notNull(),
+    buyerReceiptConfirmed: boolean("buyer_receipt_confirmed")
+      .default(false)
+      .notNull(),
+    termsAcceptedAt: timestamp("terms_accepted_at", { withTimezone: true }),
 
     sellerAcceptedAt: timestamp("seller_accepted_at", { withTimezone: true }),
     sellerRejectedAt: timestamp("seller_rejected_at", { withTimezone: true }),
@@ -152,9 +164,14 @@ export const exchanges = pgTable(
     cashPayerId: text("cash_payer_id").references(() => users.id, {
       onDelete: "set null",
     }),
+    feeType: feeTypeEnum("fee_type").default("PERCENTAGE").notNull(),
+    feeValue: numeric("fee_value", { precision: 12, scale: 2 })
+      .default("0.00")
+      .notNull(),
     estudFee: numeric("estud_fee", { precision: 12, scale: 2 })
       .default("0.00")
       .notNull(),
+    adminNotes: text("admin_notes"),
 
     requesterHandoverConfirmed: boolean("requester_handover_confirmed")
       .default(false)

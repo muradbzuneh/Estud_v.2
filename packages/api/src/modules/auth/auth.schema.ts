@@ -61,4 +61,34 @@ export const adminToggleUserActiveSchema = z.object({
   reason: z.string().optional(),
 });
 
+export const submitCredentialsSchema = z.object({
+  studentIdNumber: z.string().max(64).optional().or(z.literal("")),
+  nationalIdNumber: z.string().max(64).optional().or(z.literal("")),
+  idDocumentUrl: z.string().optional().or(z.literal("")),
+  idBackUrl: z.string().optional().or(z.literal("")),
+  selfieUrl: z.string().optional().or(z.literal("")),
+  telegramHandle: z.string().max(64).optional().or(z.literal("")),
+  whatsappNumber: z.string().max(32).optional().or(z.literal("")),
+  payoutChannel: z
+    .enum([
+      "TELEBIRR",
+      "CBE_BIRR",
+      "CBE_TRANSFER",
+      "AWASH_BIRR",
+      "BOA_TRANSFER",
+      "CHAPA",
+      "OTHER_BANK",
+    ])
+    .optional(),
+  payoutAccountNumber: z.string().max(64).optional().or(z.literal("")),
+  payoutAccountName: z.string().max(100).optional().or(z.literal("")),
+  termsAccepted: z.boolean().default(true),
+});
+
+export const adminReviewCredentialsSchema = z.object({
+  userId: z.string(),
+  decision: z.enum(["VERIFIED", "REJECTED"]),
+  rejectionReason: z.string().optional(),
+});
+
 

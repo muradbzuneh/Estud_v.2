@@ -1,14 +1,18 @@
 import { z } from "zod";
 import { router, publicProcedure, protectedProcedure, adminProcedure } from "../../core/trpc";
-import { users, profiles, institutions, campuses, eq, and, or, ilike, desc, sql } from "@estud/db";
+import { users, profiles, userCredentials, institutions, campuses, eq, and, or, ilike, desc, sql } from "@estud/db";
 import { TRPCError } from "@trpc/server";
 import { recordAuditLog } from "../../core/audit";
+import { resolveRealAdminId, resolveRealStudentId } from "../../core/admin-resolver";
+import { AuthService } from "./auth.service";
 import {
   adminCreateInstitutionSchema,
   adminCreateCampusSchema,
   adminListUsersFilterSchema,
   adminUpdateUserRoleSchema,
   adminToggleUserActiveSchema,
+  submitCredentialsSchema,
+  adminReviewCredentialsSchema,
 } from "./auth.schema";
 
 export const authRouter = router({
@@ -26,6 +30,7 @@ export const authRouter = router({
             defaultLocation: true,
           },
         },
+        credentials: true,
       },
     });
 
@@ -35,6 +40,45 @@ export const authRouter = router({
 
     return user;
   }),
+
+  /**
+   * Optional User Credentials / KYC (Binance P2P / Jiji style, non-blocking in Beta)
+   */
+  getMyCredentials: publicProcedure
+    .input(z.object({ userId: z.string().optional() }).optional())
+    .query(async ({ ctx, input }) => {
+      const resolvedId = await resolveRealStudentId(
+        ctx.db,
+        ctx.user?.id || input?.userId
+      );
+      const service = new AuthService(ctx.db);
+      return (
+        (await service.getCredentials(resolvedId)) || {
+          userId: resolvedId,
+          kycStatus: "UNVERIFIED",
+        }
+      );
+    }),
+
+  submitCredentials: publicProcedure
+    .input(submitCredentialsSchema.extend({ userId: z.string().optional() }))
+    .mutation(async ({ ctx, input }) => {
+      const resolvedId = await resolveRealStudentId(
+        ctx.db,
+        ctx.user?.id || input.userId
+      );
+      const service = new AuthService(ctx.db);
+      const saved = await service.submitCredentials(resolvedId, input);
+      await recordAuditLog({
+        db: ctx.db,
+        actorId: resolvedId,
+        action: "USER_CREDENTIALS_SUBMITTED",
+        targetType: "user",
+        targetId: resolvedId,
+        metadata: { kycStatus: saved.kycStatus },
+      });
+      return saved;
+    }),
 
   /**
    * Update student profile
@@ -199,6 +243,7 @@ export const authRouter = router({
                 campus: true,
               },
             },
+            credentials: true,
           },
         }),
         ctx.db
@@ -261,6 +306,49 @@ export const authRouter = router({
         targetType: "user",
         targetId: input.userId,
         metadata: { reason: input.reason },
+      });
+
+      return updated;
+    }),
+
+  adminReviewCredentials: adminProcedure
+    .input(adminReviewCredentialsSchema)
+    .mutation(async ({ ctx, input }) => {
+      const resolvedAdminId = await resolveRealAdminId(ctx.db, ctx.user.id);
+      const [updated] = await ctx.db
+        .insert(userCredentials)
+        .values({
+          userId: input.userId,
+          kycStatus: input.decision,
+          rejectionReason:
+            input.decision === "REJECTED"
+              ? input.rejectionReason || "Credentials did not pass verification."
+              : null,
+          reviewedByAdminId: resolvedAdminId,
+          reviewedAt: new Date(),
+        })
+        .onConflictDoUpdate({
+          target: userCredentials.userId,
+          set: {
+            kycStatus: input.decision,
+            rejectionReason:
+              input.decision === "REJECTED"
+                ? input.rejectionReason || "Credentials did not pass verification."
+                : null,
+            reviewedByAdminId: resolvedAdminId,
+            reviewedAt: new Date(),
+            updatedAt: new Date(),
+          },
+        })
+        .returning();
+
+      await recordAuditLog({
+        db: ctx.db,
+        actorId: resolvedAdminId,
+        action: `USER_CREDENTIALS_${input.decision}`,
+        targetType: "user",
+        targetId: input.userId,
+        metadata: { rejectionReason: input.rejectionReason },
       });
 
       return updated;

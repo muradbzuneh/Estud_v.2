@@ -26,18 +26,18 @@ import {
   Building2,
   IdCard,
 } from "lucide-react-native";
-import { useApp, ETHIOPIAN_CAMPUSES } from "../context/AppContext";
+import { useApp } from "../context/AppContext";
 import { showErrorToast, showSuccessToast, showInfoToast } from "../utils/toast";
 
 export function MobileAuthModal() {
-  const { isAuthModalVisible, setAuthModalVisible, login, loginWithGoogle, colors, language, t } = useApp();
+  const { isAuthModalVisible, setAuthModalVisible, login, loginWithGoogle, campuses, colors, language, t } = useApp();
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [studentId, setStudentId] = useState("");
   const [password, setPassword] = useState("");
-  const [campus, setCampus] = useState(ETHIOPIAN_CAMPUSES[0]);
+  const [campus, setCampus] = useState(campuses[0] || "AAU – 4 Kilo");
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
@@ -103,8 +103,6 @@ export function MobileAuthModal() {
     }, 700);
   };
 
-  const isDark = colors.mode === "dark";
-
   return (
     <Modal
       visible={isAuthModalVisible}
@@ -124,7 +122,7 @@ export function MobileAuthModal() {
           {/* Close Button */}
           <TouchableOpacity
             onPress={handleClose}
-            style={[styles.closeBtn, { backgroundColor: isDark ? "rgba(255,255,255,0.1)" : "#F1F5F9" }]}
+            style={[styles.closeBtn, { backgroundColor: "#F1F5F9" }]}
           >
             <X size={18} color={colors.textSecondary} />
           </TouchableOpacity>
@@ -132,12 +130,12 @@ export function MobileAuthModal() {
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
             {/* Brand Header */}
             <View style={styles.header}>
-              <View style={[styles.brandIconWrapper, { backgroundColor: isDark ? "rgba(29, 107, 243, 0.2)" : "#EFF6FF" }]}>
+              <View style={[styles.brandIconWrapper, { backgroundColor: "#EFF6FF" }]}>
                 <GraduationCap size={28} color={colors.primary} />
               </View>
               <Text style={[styles.brandTitle, { color: colors.textPrimary }]}>
                 {mode === "signin"
-                  ? (language === "am" ? "ወደ ኢስቱድ ይግቡ" : "Sign In to Estud")
+                  ? (language === "am" ? "ወደ ቤኪሴ ይግቡ" : "Sign In to Bekise")
                   : (language === "am" ? "የተማሪ መለያ ይክፈቱ" : "Create Student Account")}
               </Text>
               <Text style={[styles.brandSubtitle, { color: colors.textSecondary }]}>
@@ -148,7 +146,7 @@ export function MobileAuthModal() {
             </View>
 
             {/* Mode Toggle (Sign In vs Sign Up) */}
-            <View style={[styles.tabToggle, { backgroundColor: isDark ? "#0B1426" : "#F1F5F9" }]}>
+            <View style={[styles.tabToggle, { backgroundColor: "#F1F5F9" }]}>
               <TouchableOpacity
                 onPress={() => setMode("signin")}
                 style={[
@@ -191,8 +189,8 @@ export function MobileAuthModal() {
               style={[
                 styles.googleBtn,
                 {
-                  backgroundColor: isDark ? "#0F203C" : "#FFFFFF",
-                  borderColor: isDark ? "rgba(255,255,255,0.18)" : "#E2E8F0",
+                  backgroundColor: "#FFFFFF",
+                  borderColor: "#E2E8F0",
                 },
               ]}
             >
@@ -265,7 +263,7 @@ export function MobileAuthModal() {
                   {language === "am" ? "ዩኒቨርሲቲ ካምፓስ *" : "University Campus *"}
                 </Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.campusPickerScroll}>
-                  {ETHIOPIAN_CAMPUSES.map((c) => (
+                  {campuses.map((c) => (
                     <TouchableOpacity
                       key={c}
                       onPress={() => setCampus(c)}
@@ -353,7 +351,7 @@ export function MobileAuthModal() {
             </View>
 
             {/* Quick One-Tap Demo Access */}
-            <View style={{ marginTop: 12, marginBottom: 12, padding: 12, borderRadius: 16, backgroundColor: isDark ? "rgba(255,255,255,0.05)" : "#F8FAFC", borderWidth: 1, borderColor: colors.border }}>
+            <View style={{ marginTop: 12, marginBottom: 12, padding: 12, borderRadius: 16, backgroundColor: "#F8FAFC", borderWidth: 1, borderColor: colors.border }}>
               <Text style={{ fontSize: 11, fontWeight: "800", color: colors.textPrimary, marginBottom: 6 }}>
                 ⚡ Fast Demo Sign-In (One-Tap):
               </Text>
@@ -363,27 +361,27 @@ export function MobileAuthModal() {
                     login("Natnael Tsegaye", "natnael@aau.edu.et", "AAU 4 Kilo (Science)");
                     showSuccessToast("Signed in as Student!", "Natnael T. (AAU 4 Kilo)");
                   }}
-                  style={{ flex: 1, paddingVertical: 8, borderRadius: 10, backgroundColor: isDark ? "#293548" : "#EFF6FF", alignItems: "center", borderWidth: 1, borderColor: colors.primary }}
+                  style={{ flex: 1, paddingVertical: 8, borderRadius: 10, backgroundColor: "#EFF6FF", alignItems: "center", borderWidth: 1, borderColor: colors.primary }}
                 >
                   <Text style={{ fontSize: 10, fontWeight: "800", color: colors.primary }}>Student</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
                   onPress={() => {
-                    login("Biruk Gate Rep", "rep.4kilo@estud.et", "AAU 4 Kilo (Science)");
+                    login("Biruk Gate Rep", "rep.4kilo@bekise.et", "AAU 4 Kilo (Science)");
                     showSuccessToast("Signed in as Campus Rep!", "Gate 1 Hub Officer");
                   }}
-                  style={{ flex: 1, paddingVertical: 8, borderRadius: 10, backgroundColor: isDark ? "#293548" : "#ECFDF5", alignItems: "center", borderWidth: 1, borderColor: "#10B981" }}
+                  style={{ flex: 1, paddingVertical: 8, borderRadius: 10, backgroundColor: "#ECFDF5", alignItems: "center", borderWidth: 1, borderColor: "#10B981" }}
                 >
                   <Text style={{ fontSize: 10, fontWeight: "800", color: "#10B981" }}>Campus Rep</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
                   onPress={() => {
-                    login("Murad Admin", "admin@estud.et", "Addis Ababa Central Hub");
+                    login("Murad Admin", "admin@bekise.et", "Addis Ababa Central Hub");
                     showSuccessToast("Signed in as Admin!", "Super Admin Privileges");
                   }}
-                  style={{ flex: 1, paddingVertical: 8, borderRadius: 10, backgroundColor: isDark ? "#293548" : "#FEF3C7", alignItems: "center", borderWidth: 1, borderColor: "#F59E0B" }}
+                  style={{ flex: 1, paddingVertical: 8, borderRadius: 10, backgroundColor: "#FEF3C7", alignItems: "center", borderWidth: 1, borderColor: "#F59E0B" }}
                 >
                   <Text style={{ fontSize: 10, fontWeight: "800", color: "#D97706" }}>Super Admin</Text>
                 </TouchableOpacity>
@@ -414,7 +412,7 @@ export function MobileAuthModal() {
               <Text style={[styles.securityText, { color: colors.textSecondary }]}>
                 {language === "am"
                   ? "የካምፓስ ደላላ እና 100% የኤስክሮው ጥበቃ ያለው"
-                  : "Protected by Estud SafeTrade & Verified Campus ID"}
+                  : "Protected by Bekise SafeTrade & Verified Campus ID"}
               </Text>
             </View>
           </ScrollView>
@@ -478,7 +476,7 @@ const styles = StyleSheet.create({
   },
   tabToggle: {
     flexDirection: "row",
-    borderRadius: 14,
+    borderRadius: 999,
     padding: 4,
     marginBottom: 16,
   },
@@ -486,7 +484,7 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 9,
     alignItems: "center",
-    borderRadius: 10,
+    borderRadius: 999,
   },
   toggleBtnActive: {
     shadowColor: "#000000",
@@ -566,9 +564,9 @@ const styles = StyleSheet.create({
   inputWrapper: {
     flexDirection: "row",
     alignItems: "center",
-    borderWidth: 1,
-    borderRadius: 14,
-    paddingHorizontal: 12,
+    borderWidth: 0,
+    borderRadius: 23,
+    paddingHorizontal: 14,
     height: 46,
     gap: 8,
   },
@@ -593,11 +591,11 @@ const styles = StyleSheet.create({
   },
   submitBtn: {
     paddingVertical: 14,
-    borderRadius: 16,
+    borderRadius: 999,
     alignItems: "center",
     justifyContent: "center",
     marginTop: 8,
-    shadowColor: "#000000",
+    shadowColor: "#F97316",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.25,
     shadowRadius: 8,

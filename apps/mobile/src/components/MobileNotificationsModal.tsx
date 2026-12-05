@@ -40,8 +40,6 @@ export function MobileNotificationsModal() {
     setNotificationsModalVisible(false);
   };
 
-  const isDark = colors.mode === "dark";
-
   const getNotificationIcon = (type: string) => {
     switch (type) {
       case "escrow":
@@ -60,15 +58,15 @@ export function MobileNotificationsModal() {
   const getNotificationBadgeBg = (type: string) => {
     switch (type) {
       case "escrow":
-        return isDark ? "rgba(245, 158, 11, 0.15)" : "#FEF3C7";
+        return "#FEF3C7";
       case "admin":
-        return isDark ? "rgba(59, 130, 246, 0.15)" : "#DBEAFE";
+        return "#DBEAFE";
       case "broadcast":
-        return isDark ? "rgba(16, 185, 129, 0.15)" : "#D1FAE5";
+        return "#D1FAE5";
       case "update":
-        return isDark ? "rgba(249, 115, 22, 0.18)" : "#FFEDD5";
+        return "#FFEDD5";
       default:
-        return isDark ? "rgba(30, 41, 59, 0.5)" : "#F1F5F9";
+        return "#F1F5F9";
     }
   };
 
@@ -88,7 +86,7 @@ export function MobileNotificationsModal() {
           {/* Header */}
           <View style={[styles.header, { borderBottomColor: colors.border }]}>
             <View style={styles.headerLeft}>
-              <View style={[styles.bellCircle, { backgroundColor: isDark ? "rgba(16, 185, 129, 0.2)" : "#ECFDF5" }]}>
+              <View style={[styles.bellCircle, { backgroundColor: "#ECFDF5" }]}>
                 <Bell size={20} color={colors.primary} />
               </View>
               <View>
@@ -110,7 +108,7 @@ export function MobileNotificationsModal() {
 
             <TouchableOpacity
               onPress={handleClose}
-              style={[styles.closeBtn, { backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "#F1F5F9" }]}
+              style={[styles.closeBtn, { backgroundColor: "#F1F5F9" }]}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
               <X size={18} color={colors.textSecondary} />
@@ -144,7 +142,7 @@ export function MobileNotificationsModal() {
           >
             {notifications.length === 0 ? (
               <View style={styles.emptyContainer}>
-                <View style={[styles.emptyIconCircle, { backgroundColor: isDark ? "#1E293B" : "#F1F5F9" }]}>
+                <View style={[styles.emptyIconCircle, { backgroundColor: "#F1F5F9" }]}>
                   <Bell size={28} color={colors.textMuted} />
                 </View>
                 <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>
@@ -173,12 +171,8 @@ export function MobileNotificationsModal() {
                   style={[
                     styles.notificationItem,
                     {
-                      backgroundColor: !item.read
-                        ? (isDark ? "rgba(16, 185, 129, 0.08)" : "#F0FDF4")
-                        : (isDark ? "rgba(255, 255, 255, 0.02)" : "#FFFFFF"),
-                      borderColor: !item.read
-                        ? (isDark ? "rgba(16, 185, 129, 0.3)" : "#BBF7D0")
-                        : colors.border,
+                      backgroundColor: !item.read ? "#F0FDF4" : "#FFFFFF",
+                      borderColor: !item.read ? "#BBF7D0" : colors.border,
                     },
                   ]}
                 >

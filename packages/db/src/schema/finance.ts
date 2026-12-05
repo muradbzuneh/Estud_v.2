@@ -4,37 +4,109 @@ import {
   timestamp,
   uuid,
   numeric,
+  integer,
+  boolean,
+  jsonb,
   index,
 } from "drizzle-orm/pg-core";
 import {
   paymentChannelEnum,
   paymentStatusEnum,
+  paymentPurposeEnum,
+  paymentProviderEnum,
+  feeTypeEnum,
   evidenceVerificationStatusEnum,
   commissionStatusEnum,
   payoutStatusEnum,
   refundStatusEnum,
 } from "./enums";
 import { users } from "./users";
+import { products } from "./products";
 import { orders, exchanges } from "./orders";
 
 /**
- * 21. Payments (Entity 17 in SRS)
+ * 20b. Platform Settings & Customizable Fee Engine (Singleton row: id = "default")
+ * Designed to scale from Beta manual verification to future KYC auto-publish, Chapa/Telebirr APIs, and Receipt OCR.
+ */
+export const platformSettings = pgTable("platform_settings", {
+  id: text("id").primaryKey(), // "default"
+  postingFeeType: feeTypeEnum("posting_fee_type").default("PERCENTAGE").notNull(),
+  postingFeeValue: numeric("posting_fee_value", { precision: 12, scale: 2 })
+    .default("5.00")
+    .notNull(),
+  escrowFeeType: feeTypeEnum("escrow_fee_type").default("PERCENTAGE").notNull(),
+  escrowFeeValue: numeric("escrow_fee_value", { precision: 12, scale: 2 })
+    .default("0.00")
+    .notNull(),
+  exchangeFeeType: feeTypeEnum("exchange_fee_type").default("PERCENTAGE").notNull(),
+  exchangeFeeValue: numeric("exchange_fee_value", { precision: 12, scale: 2 })
+    .default("0.00")
+    .notNull(),
+  escrowTimeoutHours: integer("escrow_timeout_hours").default(48).notNull(),
+  telebirrAccount: text("telebirr_account")
+    .default("0911 234 567 (Bekise Merchant)")
+    .notNull(),
+  cbeAccount: text("cbe_account")
+    .default("1000 4589 1234 5 (Bekise Escrow)")
+    .notNull(),
+  // Scalable Future Automation & Gateway Controls (disabled by default in Beta)
+  autoPublishVerifiedSellers: boolean("auto_publish_verified_sellers")
+    .default(false)
+    .notNull(),
+  requireKycForAutoPublish: boolean("require_kyc_for_auto_publish")
+    .default(true)
+    .notNull(),
+  requireKycForInAppP2P: boolean("require_kyc_for_in_app_p2p")
+    .default(false)
+    .notNull(),
+  ocrAutoVerifyEnabled: boolean("ocr_auto_verify_enabled")
+    .default(false)
+    .notNull(),
+  ocrConfidenceThreshold: numeric("ocr_confidence_threshold", {
+    precision: 5,
+    scale: 4,
+  })
+    .default("0.8500")
+    .notNull(),
+  enabledPaymentProviders: jsonb("enabled_payment_providers")
+    .$type<string[]>()
+    .default(["MANUAL_RECEIPT"])
+    .notNull(),
+  updatedByAdminId: text("updated_by_admin_id").references(() => users.id, {
+    onDelete: "set null",
+  }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+/**
+ * 21. Payments (Entity 17 in SRS) — Supports Order Escrow, Listing Posting Fees & Exchange Fees
  */
 export const payments = pgTable(
   "payments",
   {
     id: uuid("id").defaultRandom().primaryKey(),
+    productId: uuid("product_id").references(() => products.id, {
+      onDelete: "restrict",
+    }),
     orderId: uuid("order_id").references(() => orders.id, {
       onDelete: "restrict",
     }),
     exchangeId: uuid("exchange_id").references(() => exchanges.id, {
       onDelete: "restrict",
     }),
+    payerId: text("payer_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    purpose: paymentPurposeEnum("purpose").default("ORDER_ESCROW").notNull(),
+    provider: paymentProviderEnum("provider").default("MANUAL_RECEIPT").notNull(),
     paymentReference: text("payment_reference").notNull().unique(), // e.g. EST-PAY-2026-0001
     amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
-    channel: paymentChannelEnum("channel").notNull(), // TELEBIRR, CBE_BIRR, CBE_TRANSFER, etc.
+    channel: paymentChannelEnum("channel").notNull(), // TELEBIRR, CBE_BIRR, CBE_TRANSFER, CHAPA, etc.
     status: paymentStatusEnum("status").default("PENDING").notNull(),
     receivingAccountNumber: text("receiving_account_number").notNull(), // Official Estud Bank/Telebirr Account
+    gatewayCheckoutUrl: text("gateway_checkout_url"),
+    gatewayTransactionId: text("gateway_transaction_id"),
+    gatewayMetadata: jsonb("gateway_metadata"),
 
     confirmedByAdminId: text("confirmed_by_admin_id").references(
       () => users.id,
@@ -47,7 +119,9 @@ export const payments = pgTable(
   },
   (table) => [
     index("idx_payments_reference").on(table.paymentReference),
+    index("idx_payments_product_id").on(table.productId),
     index("idx_payments_order_id").on(table.orderId),
+    index("idx_payments_purpose").on(table.purpose),
     index("idx_payments_status").on(table.status),
     index("idx_payments_channel").on(table.channel),
   ]
@@ -81,6 +155,14 @@ export const paymentEvidence = pgTable(
     verifiedAt: timestamp("verified_at", { withTimezone: true }),
     rejectionReason: text("rejection_reason"),
 
+    // Future Receipt OCR / Vision (Google Lens-style) Extraction Fields
+    ocrExtractedReference: text("ocr_extracted_reference"),
+    ocrExtractedAmount: numeric("ocr_extracted_amount", { precision: 12, scale: 2 }),
+    ocrConfidence: numeric("ocr_confidence", { precision: 5, scale: 4 }),
+    ocrProvider: text("ocr_provider"),
+    ocrRawPayload: jsonb("ocr_raw_payload"),
+    verificationMethod: text("verification_method").default("MANUAL_ADMIN").notNull(),
+
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
@@ -97,19 +179,26 @@ export const commissionRecords = pgTable(
   "commission_records",
   {
     id: uuid("id").defaultRandom().primaryKey(),
+    productId: uuid("product_id").references(() => products.id, {
+      onDelete: "restrict",
+    }),
     orderId: uuid("order_id").references(() => orders.id, {
       onDelete: "restrict",
     }),
     exchangeId: uuid("exchange_id").references(() => exchanges.id, {
       onDelete: "restrict",
     }),
+    feeSource: paymentPurposeEnum("fee_source")
+      .default("LISTING_POST_FEE")
+      .notNull(),
+    feeType: feeTypeEnum("fee_type").default("PERCENTAGE").notNull(),
     itemApprovedValue: numeric("item_approved_value", {
       precision: 12,
       scale: 2,
     }).notNull(),
     commissionRate: numeric("commission_rate", { precision: 5, scale: 4 })
       .default("0.0500")
-      .notNull(), // 5%
+      .notNull(), // 5% default or 0 if fixed
     commissionEarned: numeric("commission_earned", {
       precision: 12,
       scale: 2,
@@ -118,6 +207,7 @@ export const commissionRecords = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
+    index("idx_commission_product_id").on(table.productId),
     index("idx_commission_order_id").on(table.orderId),
     index("idx_commission_status").on(table.status),
   ]

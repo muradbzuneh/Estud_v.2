@@ -6,6 +6,8 @@ import {
   ScrollView,
   TouchableOpacity,
   Image,
+  TextInput,
+  ActivityIndicator,
 } from "react-native";
 import * as Animatable from "react-native-animatable";
 import {
@@ -20,16 +22,76 @@ import {
   RefreshCw,
   FileCheck,
   Repeat,
+  CreditCard,
+  Upload,
+  Send,
 } from "lucide-react-native";
 import { useApp } from "../context/AppContext";
-import { showSuccessToast, showInfoToast } from "../utils/toast";
+import { showSuccessToast, showInfoToast, showErrorToast } from "../utils/toast";
+import { pickImageFromDevice } from "../utils/imagePicker";
+
+const ONE_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+function formatDaysRemaining(decidedAt?: number, language: "en" | "am" = "en"): string | null {
+  if (!decidedAt) return null;
+  const remainingMs = ONE_WEEK_MS - (Date.now() - decidedAt);
+  if (remainingMs <= 0) return null;
+  const days = Math.max(1, Math.ceil(remainingMs / (24 * 60 * 60 * 1000)));
+  return language === "am" ? `ከ${days} ቀን በኋላ ይሰረዛል (Backup)` : `Auto-archives in ${days}d`;
+}
 
 export function ActivityScreen() {
-  const { orders, exchanges, completeOrder, approveOrderPayment, setActiveTab, colors, t, language } = useApp();
-  const [filter, setFilter] = useState<"active" | "exchanges" | "completed">("active");
+  const {
+    orders,
+    sellerOrders,
+    myListings,
+    exchanges,
+    platformSettings,
+    completeOrder,
+    submitPostingFee,
+    confirmSellerHandover,
+    submitExchangeFee,
+    setActiveTab,
+    colors,
+    t,
+    language,
+  } = useApp();
+  const [filter, setFilter] = useState<"active" | "listings" | "exchanges" | "completed">("active");
 
-  const activeOrders = orders.filter((o) => o.status !== "completed");
-  const completedOrders = orders.filter((o) => o.status === "completed");
+  // Posting fee submission state
+  const [payingListingId, setPayingListingId] = useState<string | null>(null);
+  const [feeChannel, setFeeChannel] = useState<"TELEBIRR" | "CBE_TRANSFER">("TELEBIRR");
+  const [feeRef, setFeeRef] = useState("");
+  const [feeScreenshot, setFeeScreenshot] = useState<string | null>(null);
+  const [isSubmittingFee, setIsSubmittingFee] = useState(false);
+
+  // Exchange fee submission state
+  const [payingExchangeId, setPayingExchangeId] = useState<string | null>(null);
+  const [exFeeChannel, setExFeeChannel] = useState<"TELEBIRR" | "CBE_TRANSFER">("TELEBIRR");
+  const [exFeeRef, setExFeeRef] = useState("");
+  const [isSubmittingExFee, setIsSubmittingExFee] = useState(false);
+
+  const now = Date.now();
+  const isWithinOneWeek = (decidedAt?: number) =>
+    !decidedAt || now - decidedAt <= ONE_WEEK_MS;
+
+  const visibleListings = myListings.filter(
+    (item) =>
+      (item.status !== "APPROVED" && item.status !== "REJECTED" && item.status !== "ARCHIVED") ||
+      isWithinOneWeek(item.decidedAt)
+  );
+  const visibleExchanges = exchanges.filter(
+    (ex) =>
+      (ex.status !== "COMPLETED" &&
+        ex.status !== "HANDOVER_COMPLETED" &&
+        ex.status !== "REJECTED" &&
+        ex.status !== "CANCELLED") ||
+      isWithinOneWeek(ex.decidedAt)
+  );
+  const activeOrders = orders.filter((o) => o.status !== "completed" && o.status !== "rejected");
+  const completedOrders = orders.filter(
+    (o) => (o.status === "completed" || o.status === "rejected") && isWithinOneWeek(o.decidedAt)
+  );
   const displayOrders = filter === "active" ? activeOrders : completedOrders;
 
   const handleConfirmInspection = (orderId: string, orderNumber: string) => {
@@ -42,8 +104,6 @@ export function ActivityScreen() {
       `Order ${orderNumber} is under buyer protection. Contact campus desk.`
     );
   };
-
-  const isDark = colors.mode === "dark";
 
   return (
     <ScrollView
@@ -61,8 +121,8 @@ export function ActivityScreen() {
         </View>
       </Animatable.View>
 
-      {/* Tabs: Active Orders vs Exchanges vs Completed */}
-      <View style={[styles.tabToggle, { backgroundColor: isDark ? colors.cardElevated : "#F1F5F9" }]}>
+      {/* Tabs: Orders | My Listings | Swaps | Done */}
+      <View style={[styles.tabToggle, { backgroundColor: "#F3F5F9" }]}>
         <TouchableOpacity
           onPress={() => setFilter("active")}
           style={[
@@ -71,13 +131,32 @@ export function ActivityScreen() {
           ]}
         >
           <Text
+            numberOfLines={1}
             style={[
               styles.toggleBtnText,
-              { color: filter === "active" ? colors.primary : colors.textSecondary },
+              { color: filter === "active" ? "#F97316" : colors.textSecondary },
               filter === "active" && { fontWeight: "800" },
             ]}
           >
             {t.tabActiveEscrow} ({activeOrders.length})
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => setFilter("listings")}
+          style={[
+            styles.toggleBtn,
+            filter === "listings" && [styles.toggleBtnActive, { backgroundColor: colors.card }],
+          ]}
+        >
+          <Text
+            numberOfLines={1}
+            style={[
+              styles.toggleBtnText,
+              { color: filter === "listings" ? "#059669" : colors.textSecondary },
+              filter === "listings" && { fontWeight: "800" },
+            ]}
+          >
+            {t.tabListings} ({visibleListings.length})
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
@@ -88,13 +167,14 @@ export function ActivityScreen() {
           ]}
         >
           <Text
+            numberOfLines={1}
             style={[
               styles.toggleBtnText,
-              { color: filter === "exchanges" ? colors.primary : colors.textSecondary },
+              { color: filter === "exchanges" ? "#2563EB" : colors.textSecondary },
               filter === "exchanges" && { fontWeight: "800" },
             ]}
           >
-            Exchanges ({exchanges.length})
+            {t.tabSwaps} ({visibleExchanges.length})
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
@@ -105,9 +185,10 @@ export function ActivityScreen() {
           ]}
         >
           <Text
+            numberOfLines={1}
             style={[
               styles.toggleBtnText,
-              { color: filter === "completed" ? colors.primary : colors.textSecondary },
+              { color: filter === "completed" ? "#07152B" : colors.textSecondary },
               filter === "completed" && { fontWeight: "800" },
             ]}
           >
@@ -116,8 +197,267 @@ export function ActivityScreen() {
         </TouchableOpacity>
       </View>
 
-      {filter === "exchanges" ? (
-        exchanges.length === 0 ? (
+      {filter === "listings" ? (
+        visibleListings.length === 0 ? (
+          <Animatable.View
+            animation="fadeInUp"
+            duration={500}
+            style={[styles.emptyCard, { backgroundColor: colors.card, borderColor: colors.border }]}
+          >
+            <FileCheck size={42} color={colors.textMuted} />
+            <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>
+              {language === "am" ? "ምንም የለጠፉት ዕቃ የለም" : "No listings yet"}
+            </Text>
+            <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
+              {language === "am"
+                ? "የለጠፉት ዕቃ የአድሚን ማረጋገጫ ሲያልፍ ወዲያውኑ እዚህ ይታያል።"
+                : "Items you submit appear here with live Admin review updates."}
+            </Text>
+            <TouchableOpacity
+              onPress={() => setActiveTab("sell")}
+              style={[styles.browseBtn, { backgroundColor: colors.primary }]}
+            >
+              <Text style={styles.browseBtnText}>{t.heroSellBtn}</Text>
+            </TouchableOpacity>
+          </Animatable.View>
+        ) : (
+          visibleListings.map((item, idx) => {
+            const isApproved = item.status === "APPROVED";
+            const isRejected = item.status === "REJECTED";
+            const isAwaitingFee = item.status === "ACCEPTED_AWAITING_FEE";
+            const isFeeSubmitted = item.status === "FEE_SUBMITTED";
+            const feeDue = Number(item.postingFeeAmount ?? 0);
+            const isPayOpen = payingListingId === item.id;
+            const retentionLabel =
+              isApproved || isRejected ? formatDaysRemaining(item.decidedAt, language) : null;
+            return (
+              <Animatable.View
+                key={item.id}
+                animation="fadeInUp"
+                duration={380}
+                delay={idx * 70}
+                style={[styles.orderCard, { backgroundColor: colors.card, borderColor: colors.border }]}
+              >
+                <View style={styles.orderTopRow}>
+                  <View
+                    style={[
+                      styles.statusBadge,
+                      isApproved
+                        ? { backgroundColor: "#ECFDF5", borderColor: "#10B981" }
+                        : isRejected
+                        ? { backgroundColor: "#FEF2F2", borderColor: "#EF4444" }
+                        : isFeeSubmitted
+                        ? { backgroundColor: colors.cobaltLight, borderColor: colors.cobalt }
+                        : { backgroundColor: "#FEF3C7", borderColor: "#F59E0B" },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.statusBadgeText,
+                        {
+                          color: isApproved
+                            ? "#10B981"
+                            : isRejected
+                            ? "#EF4444"
+                            : isFeeSubmitted
+                            ? colors.cobalt
+                            : "#D97706",
+                        },
+                      ]}
+                    >
+                      {isApproved
+                        ? t.approvedLiveLabel
+                        : isRejected
+                        ? t.rejectedLabel
+                        : isAwaitingFee
+                        ? `Pay Fee: ETB ${feeDue.toFixed(2)}`
+                        : isFeeSubmitted
+                        ? "Fee Submitted • Verifying"
+                        : t.pendingAdminLabel}
+                    </Text>
+                  </View>
+                  <View style={{ alignItems: "flex-end" }}>
+                    <Text style={[styles.orderTime, { color: colors.textMuted }]}>{item.location}</Text>
+                    {retentionLabel ? (
+                      <Text style={{ fontSize: 9, color: colors.textMuted, marginTop: 2 }}>
+                        {retentionLabel}
+                      </Text>
+                    ) : null}
+                  </View>
+                </View>
+
+                <View style={styles.productRow}>
+                  <Image source={{ uri: item.imageUrl }} style={styles.productThumb} />
+                  <View style={styles.productInfo}>
+                    <Text style={[styles.productTitle, { color: colors.textPrimary }]}>{item.title}</Text>
+                    <Text style={[styles.priceTag, { color: colors.primary }]}>
+                      ETB {item.price.toLocaleString()}
+                    </Text>
+                  </View>
+                </View>
+
+                {isAwaitingFee && (
+                  <View style={styles.dividerSection}>
+                    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ fontSize: 12, color: colors.textSecondary, lineHeight: 17 }}>
+                          <Text style={{ fontWeight: "800", color: "#059669" }}>
+                            Posting Fee Due (ETB {feeDue.toFixed(2)}):{" "}
+                          </Text>
+                          Telebirr {platformSettings?.telebirrAccount || "+251911002233"} • CBE {platformSettings?.cbeAccount || "1000234567891"}
+                        </Text>
+                      </View>
+                      <TouchableOpacity
+                        onPress={() => {
+                          setPayingListingId(isPayOpen ? null : item.id);
+                          setFeeRef("");
+                          setFeeScreenshot(null);
+                        }}
+                        style={{
+                          backgroundColor: "#059669",
+                          paddingHorizontal: 12,
+                          paddingVertical: 7,
+                          borderRadius: 999,
+                          flexDirection: "row",
+                          alignItems: "center",
+                          gap: 4,
+                        }}
+                      >
+                        <CreditCard size={12} color="#FFFFFF" />
+                        <Text style={{ fontSize: 11, fontWeight: "800", color: "#FFFFFF" }}>
+                          {isPayOpen ? "Close" : "Pay Fee"}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+
+                    {isPayOpen && (
+                      <View style={{ marginTop: 10, gap: 8 }}>
+                        <View style={{ flexDirection: "row", gap: 6 }}>
+                          {(["TELEBIRR", "CBE_TRANSFER"] as const).map((ch) => (
+                            <TouchableOpacity
+                              key={ch}
+                              onPress={() => setFeeChannel(ch)}
+                              style={{
+                                flex: 1,
+                                paddingVertical: 8,
+                                borderRadius: 999,
+                                alignItems: "center",
+                                backgroundColor: feeChannel === ch ? "#ECFDF5" : "#F3F5F9",
+                              }}
+                            >
+                              <Text style={{ fontSize: 11, fontWeight: "700", color: feeChannel === ch ? "#059669" : colors.textSecondary }}>
+                                {ch === "TELEBIRR" ? "Telebirr" : "CBE / Bank"}
+                              </Text>
+                            </TouchableOpacity>
+                          ))}
+                        </View>
+
+                        <TextInput
+                          value={feeRef}
+                          onChangeText={setFeeRef}
+                          placeholder="SMS Transaction Reference (e.g. 7GA829104)"
+                          placeholderTextColor={colors.textMuted}
+                          style={{
+                            backgroundColor: "#F3F5F9",
+                            color: colors.textPrimary,
+                            borderRadius: 999,
+                            paddingHorizontal: 14,
+                            paddingVertical: 9,
+                            fontSize: 12,
+                          }}
+                        />
+
+                        <View style={{ flexDirection: "row", gap: 8 }}>
+                          <TouchableOpacity
+                            onPress={async () => {
+                              const uri = await pickImageFromDevice();
+                              if (uri) setFeeScreenshot(uri);
+                            }}
+                            style={{
+                              flex: 1,
+                              backgroundColor: "#F3F5F9",
+                              borderRadius: 999,
+                              paddingVertical: 9,
+                              alignItems: "center",
+                              flexDirection: "row",
+                              justifyContent: "center",
+                              gap: 4,
+                            }}
+                          >
+                            <Upload size={12} color={colors.textPrimary} />
+                            <Text style={{ fontSize: 11, fontWeight: "700", color: colors.textPrimary }}>
+                              {feeScreenshot ? "Receipt Attached ✓" : "Attach Receipt"}
+                            </Text>
+                          </TouchableOpacity>
+
+                          <TouchableOpacity
+                            disabled={isSubmittingFee}
+                            onPress={async () => {
+                              if (!feeRef.trim() || feeRef.trim().length < 2) {
+                                showErrorToast("Reference Required", "Enter SMS transaction reference code.");
+                                return;
+                              }
+                              setIsSubmittingFee(true);
+                              try {
+                                await submitPostingFee({
+                                  productId: item.id,
+                                  channel: feeChannel,
+                                  bankTransactionReference: feeRef.trim(),
+                                  screenshotUrl: feeScreenshot || undefined,
+                                });
+                                setPayingListingId(null);
+                                setFeeRef("");
+                                setFeeScreenshot(null);
+                              } catch (err: any) {
+                                showErrorToast("Submission Error", err?.message || "Failed to send fee proof.");
+                              } finally {
+                                setIsSubmittingFee(false);
+                              }
+                            }}
+                            style={{
+                              flex: 1,
+                              backgroundColor: "#059669",
+                              borderRadius: 999,
+                              paddingVertical: 9,
+                              alignItems: "center",
+                              flexDirection: "row",
+                              justifyContent: "center",
+                              gap: 4,
+                            }}
+                          >
+                            {isSubmittingFee ? (
+                              <ActivityIndicator size="small" color="#FFFFFF" />
+                            ) : (
+                              <>
+                                <Send size={12} color="#FFFFFF" />
+                                <Text style={{ fontSize: 11, fontWeight: "800", color: "#FFFFFF" }}>
+                                  Submit Proof
+                                </Text>
+                              </>
+                            )}
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    )}
+                  </View>
+                )}
+
+                {item.adminFeedback ? (
+                  <View style={styles.dividerSection}>
+                    <Text style={{ fontSize: 12, lineHeight: 17, color: colors.textSecondary }}>
+                      <Text style={{ fontWeight: "800", color: isRejected ? "#EF4444" : "#059669" }}>
+                        {language === "am" ? "የአድሚን መልስ: " : "Admin Feedback: "}
+                      </Text>
+                      {item.adminFeedback}
+                    </Text>
+                  </View>
+                ) : null}
+              </Animatable.View>
+            );
+          })
+        )
+      ) : filter === "exchanges" ? (
+        visibleExchanges.length === 0 ? (
           <Animatable.View
             animation="fadeInUp"
             duration={500}
@@ -125,10 +465,12 @@ export function ActivityScreen() {
           >
             <Repeat size={44} color={colors.textMuted} />
             <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>
-              No exchange proposals yet
+              {language === "am" ? "ምንም የልውውጥ ጥያቄ የለም" : "No swaps yet"}
             </Text>
             <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
-              Open any item and tap &ldquo;Exchange&rdquo; to propose a student barter swap. All proposals require Admin activation first.
+              {language === "am"
+                ? "ማንኛውንም ዕቃ ከፍተው \"ልውውጥ\" ይንኩ።"
+                : "Open any item and tap Exchange to propose a swap."}
             </Text>
             <TouchableOpacity
               onPress={() => setActiveTab("explore")}
@@ -138,7 +480,7 @@ export function ActivityScreen() {
             </TouchableOpacity>
           </Animatable.View>
         ) : (
-          exchanges.map((ex, idx) => {
+          visibleExchanges.map((ex, idx) => {
             const isPending = ex.status === "PROPOSED";
             const isRejected = ex.status === "REJECTED" || ex.status === "CANCELLED";
             const isDone = ex.status === "COMPLETED" || ex.status === "HANDOVER_COMPLETED";
@@ -184,12 +526,12 @@ export function ActivityScreen() {
                       ]}
                     >
                       {isPending
-                        ? "Awaiting Admin Activation"
+                        ? t.pendingAdminLabel
                         : isDone
-                        ? "Swap Completed"
+                        ? (language === "am" ? "ልውውጥ ተጠናቋል" : "Swap Completed")
                         : isRejected
-                        ? "Declined"
-                        : `Activated (${ex.status})`}
+                        ? t.rejectedLabel
+                        : `${t.approvedLiveLabel} (${ex.status})`}
                     </Text>
                   </View>
                 </View>
@@ -220,44 +562,125 @@ export function ActivityScreen() {
                   </View>
                 </View>
 
-                <View style={[styles.locationBox, { backgroundColor: isDark ? "#132B59" : "#F8FAFC", borderColor: colors.border }]}>
-                  <Repeat size={13} color={colors.cobalt} />
-                  <Text style={[styles.locationText, { color: colors.textSecondary }]}>
-                    Difference: ETB {ex.cashDifference.toLocaleString()} &bull; {ex.campus}
+                <View style={styles.dividerSection}>
+                  <Text style={{ fontSize: 11, color: colors.textSecondary }}>
+                    <Text style={{ fontWeight: "700", color: colors.textPrimary }}>Swap Details: </Text>
+                    Diff ETB {ex.cashDifference.toLocaleString()} &bull; {ex.campus}
                   </Text>
                 </View>
+
+                {ex.status === "PAYMENT_PENDING" && (
+                  <View style={styles.dividerSection}>
+                    <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                      <Text style={{ fontSize: 12, fontWeight: "800", color: "#2563EB" }}>Exchange Posting Fee Due</Text>
+                      <TouchableOpacity
+                        onPress={() => setPayingExchangeId(payingExchangeId === ex.id ? null : ex.id)}
+                        style={{ backgroundColor: "#2563EB", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 }}
+                      >
+                        <Text style={{ fontSize: 10, fontWeight: "800", color: "#FFFFFF" }}>
+                          {payingExchangeId === ex.id ? "Close" : "Pay Fee"}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                    {payingExchangeId === ex.id && (
+                      <View style={{ marginTop: 8, gap: 6 }}>
+                        <View style={{ flexDirection: "row", gap: 6 }}>
+                          {(["TELEBIRR", "CBE_TRANSFER"] as const).map((ch) => (
+                            <TouchableOpacity
+                              key={ch}
+                              onPress={() => setExFeeChannel(ch)}
+                              style={{
+                                flex: 1,
+                                paddingVertical: 7,
+                                borderRadius: 999,
+                                alignItems: "center",
+                                backgroundColor: exFeeChannel === ch ? "#EFF6FF" : "#F3F5F9",
+                              }}
+                            >
+                              <Text style={{ fontSize: 10, fontWeight: "700", color: exFeeChannel === ch ? "#2563EB" : colors.textSecondary }}>
+                                {ch === "TELEBIRR" ? "Telebirr" : "CBE"}
+                              </Text>
+                            </TouchableOpacity>
+                          ))}
+                        </View>
+                        <TextInput
+                          value={exFeeRef}
+                          onChangeText={setExFeeRef}
+                          placeholder="SMS Transaction Reference"
+                          placeholderTextColor={colors.textMuted}
+                          style={{
+                            backgroundColor: "#F3F5F9",
+                            color: colors.textPrimary,
+                            borderRadius: 999,
+                            paddingHorizontal: 14,
+                            paddingVertical: 8,
+                            fontSize: 11,
+                          }}
+                        />
+                        <TouchableOpacity
+                          disabled={isSubmittingExFee}
+                          onPress={async () => {
+                            if (!exFeeRef.trim()) return;
+                            setIsSubmittingExFee(true);
+                            try {
+                              await submitExchangeFee({
+                                exchangeId: ex.id,
+                                channel: exFeeChannel,
+                                bankTransactionReference: exFeeRef.trim(),
+                              });
+                              setPayingExchangeId(null);
+                              setExFeeRef("");
+                            } finally {
+                              setIsSubmittingExFee(false);
+                            }
+                          }}
+                          style={{ backgroundColor: "#2563EB", borderRadius: 999, paddingVertical: 9, alignItems: "center" }}
+                        >
+                          <Text style={{ fontSize: 11, fontWeight: "800", color: "#FFFFFF" }}>
+                            {isSubmittingExFee ? "Submitting..." : "Submit Exchange Fee Proof"}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    )}
+                  </View>
+                )}
               </Animatable.View>
             );
           })
         )
-      ) : displayOrders.length === 0 ? (
-        <Animatable.View
-          animation="fadeInUp"
-          duration={500}
-          style={[styles.emptyCard, { backgroundColor: colors.card, borderColor: colors.border }]}
-        >
-          <Clock size={44} color={colors.textMuted} />
-          <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>
-            {language === "am"
-              ? `ምንም ${filter === "active" ? "በሂደት ላይ ያለ" : "የተጠናቀቀ"} ግብይት የለም`
-              : `No ${filter === "active" ? "active" : "completed"} orders yet`}
-          </Text>
-          <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
-            {language === "am"
-              ? "በካምፓስ ዕቃዎችን በሴፍ ትሬድ ጥበቃ ለመግዛት መነሻ ወይም አስስ ገጽን ይመልከቱ።"
-              : "Browse student listings on the Home or Explore tab to buy with buyer protection."}
-          </Text>
-          <TouchableOpacity
-            onPress={() => setActiveTab("home")}
-            style={[styles.browseBtn, { backgroundColor: colors.primary }]}
-          >
-            <Text style={styles.browseBtnText}>{t.heroExploreBtn}</Text>
-          </TouchableOpacity>
-        </Animatable.View>
       ) : (
-        /* Orders List */
-        displayOrders.map((order, idx) => {
+        /* Orders List + Incoming Seller P2P Orders */
+        <>
+          {displayOrders.length === 0 ? (
+            <Animatable.View
+              animation="fadeInUp"
+              duration={500}
+              style={[styles.emptyCard, { backgroundColor: colors.card, borderColor: colors.border }]}
+            >
+              <Clock size={44} color={colors.textMuted} />
+              <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>
+                {language === "am"
+                  ? `ምንም ${filter === "active" ? "በሂደት ላይ ያለ" : "የተጠናቀቀ"} ግብይት የለም`
+                  : `No ${filter === "active" ? "active" : "completed"} orders yet`}
+              </Text>
+              <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
+                {language === "am"
+                  ? "በካምፓስ ዕቃዎችን በሴፍ ትሬድ ጥበቃ ለመግዛት መነሻ ወይም አስስ ገጽን ይመልከቱ።"
+                  : "Browse student listings on the Home or Explore tab to buy with buyer protection."}
+              </Text>
+              <TouchableOpacity
+                onPress={() => setActiveTab("home")}
+                style={[styles.browseBtn, { backgroundColor: colors.primary }]}
+              >
+                <Text style={styles.browseBtnText}>{t.heroExploreBtn}</Text>
+              </TouchableOpacity>
+            </Animatable.View>
+          ) : (
+            displayOrders.map((order, idx) => {
           const isCompleted = order.status === "completed";
+          const isRejected = order.status === "rejected";
+          const orderRetentionLabel =
+            isCompleted || isRejected ? formatDaysRemaining(order.decidedAt, language) : null;
 
           return (
             <Animatable.View
@@ -271,15 +694,20 @@ export function ActivityScreen() {
               <View style={styles.orderTopRow}>
                 <View>
                   <Text style={[styles.orderNumber, { color: colors.textPrimary }]}>{order.orderNumber}</Text>
-                  <Text style={[styles.orderTime, { color: colors.textMuted }]}>{order.createdAt}</Text>
+                  <Text style={[styles.orderTime, { color: colors.textMuted }]}>
+                    {order.createdAt}
+                    {orderRetentionLabel ? ` • ${orderRetentionLabel}` : ""}
+                  </Text>
                 </View>
                 <View
                   style={[
                     styles.statusBadge,
                     isCompleted
-                      ? { backgroundColor: isDark ? "rgba(16, 185, 129, 0.2)" : "#ECFDF5", borderColor: "#A7F3D0" }
+                      ? { backgroundColor: "#ECFDF5", borderColor: "#A7F3D0" }
+                      : isRejected
+                      ? { backgroundColor: "#FEF2F2", borderColor: "#EF4444" }
                       : order.status === "payment_pending"
-                      ? { backgroundColor: isDark ? "rgba(245, 158, 11, 0.15)" : "#FEF3C7", borderColor: "#F59E0B" }
+                      ? { backgroundColor: "#FEF3C7", borderColor: "#F59E0B" }
                       : { backgroundColor: colors.primaryLight, borderColor: colors.primary },
                   ]}
                 >
@@ -289,6 +717,8 @@ export function ActivityScreen() {
                       {
                         color: isCompleted
                           ? "#10B981"
+                          : isRejected
+                          ? "#EF4444"
                           : order.status === "payment_pending"
                           ? "#D97706"
                           : colors.primary,
@@ -296,10 +726,12 @@ export function ActivityScreen() {
                     ]}
                   >
                     {isCompleted
-                      ? (language === "am" ? "መረከብ ተጠናቋል" : "Handover Completed")
+                      ? (language === "am" ? "ተጠናቋል" : "Completed")
+                      : isRejected
+                      ? t.rejectedLabel
                       : order.status === "payment_pending"
-                      ? (language === "am" ? "የአድሚን ማረጋገጫ በመጠባበቅ ላይ" : "Admin Review Pending")
-                      : (language === "am" ? "ለመፈተሽ ዝግጁ ነው" : "Ready for Inspection")}
+                      ? t.pendingAdminLabel
+                      : (language === "am" ? "ለመፈተሽ ዝግጁ" : "Ready for Pickup")}
                   </Text>
                 </View>
               </View>
@@ -311,126 +743,70 @@ export function ActivityScreen() {
                   <Text style={[styles.productTitle, { color: colors.textPrimary }]}>
                     {order.productTitle}
                   </Text>
-                  <Text style={[styles.sellerName, { color: colors.textSecondary }]}>Seller: {order.sellerName}</Text>
-                  <Text style={[styles.priceTag, { color: colors.primary }]}>
-                    ETB {order.totalAmount.toLocaleString()} Securely Held
+                  <Text style={[styles.sellerName, { color: colors.textSecondary }]}>
+                    <Text style={{ fontWeight: "700" }}>{language === "am" ? "ሻጭ: " : "Seller: "}</Text>
+                    {order.sellerName} &bull; {order.campusHub}
+                  </Text>
+                  <Text style={[styles.priceTag, { color: "#F97316" }]}>
+                    ETB {order.totalAmount.toLocaleString()}
                   </Text>
                 </View>
               </View>
 
-              {/* Campus Desk Location */}
-              <View style={[styles.locationBox, { backgroundColor: isDark ? "#293548" : "#F8FAFC", borderColor: colors.border }]}>
-                <Building2 size={13} color={colors.primary} />
-                <Text style={[styles.locationText, { color: colors.textSecondary }]} numberOfLines={1}>
-                  {order.campusHub}
-                </Text>
-              </View>
-
-              {/* PIN Box: Locked when awaiting Admin, Unlocked when Ready for Inspection */}
+              {/* Clean Paragraph / Bold Text Status & PIN Row (No nested subcards) */}
               {isCompleted ? (
-                <View style={styles.completedNoticeBox}>
-                  <CheckCircle2 size={16} color="#10B981" />
-                  <Text style={styles.completedNoticeText}>
+                <View style={styles.dividerSection}>
+                  <Text style={{ fontSize: 12, lineHeight: 17, color: colors.textSecondary }}>
+                    <Text style={{ fontWeight: "800", color: "#059669" }}>
+                      {language === "am" ? "ተጠናቋል: " : "Completed: "}
+                    </Text>
                     {language === "am"
-                      ? "ክፍያው ለሻጩ ተለቋል። በደህንነት ስለነገዱ እናመሰግናለን!"
-                      : "Payout released to seller. Thank you for trading safely!"}
+                      ? "ክፍያው ለሻጩ ተለቋል።"
+                      : "Handover verified and payout released."}
+                  </Text>
+                </View>
+              ) : isRejected ? (
+                <View style={styles.dividerSection}>
+                  <Text style={{ fontSize: 12, lineHeight: 17, color: colors.textSecondary }}>
+                    <Text style={{ fontWeight: "800", color: "#EF4444" }}>
+                      {t.paymentRejectedTitle}:{" "}
+                    </Text>
+                    {order.rejectionReason ||
+                      (language === "am"
+                        ? "የክፍያ ማስረጃዎ በአድሚን አልተቀበለም።"
+                        : "Admin declined the submitted payment receipt.")}
                   </Text>
                 </View>
               ) : order.status === "payment_pending" ? (
-                <View
-                  style={[
-                    styles.pinCard,
-                    {
-                      backgroundColor: isDark ? "rgba(245, 158, 11, 0.1)" : "#FFFBEB",
-                      borderColor: "#F59E0B",
-                    },
-                  ]}
-                >
-                  <View style={styles.pinHeader}>
-                    <View style={styles.pinHeaderLeft}>
-                      <Lock size={15} color="#F59E0B" />
-                      <Text style={[styles.pinHeaderTitle, { color: "#D97706" }]}>
-                        {language === "am" ? "መፈተሻ ፒን ተቆልፏል" : "Inspection PIN Locked"}
-                      </Text>
-                    </View>
-                    <View style={[styles.immutableBadge, { backgroundColor: "rgba(245, 158, 11, 0.15)", borderColor: "#F59E0B" }]}>
-                      <Clock size={11} color="#D97706" />
-                      <Text style={[styles.immutableBadgeText, { color: "#D97706" }]}>
-                        {language === "am" ? "በግምገማ ላይ" : "Verifying Slip"}
-                      </Text>
-                    </View>
-                  </View>
-
-                  <Text style={[styles.pinNotice, { color: colors.textSecondary, marginTop: 4 }]}>
-                    {language === "am"
-                      ? `የካምፓስ አድሚኑ የ${order.paymentMethod?.toUpperCase() || "ክፍያ"} ማስረጃዎን እያረጋገጠ ነው። ክፍያው እንደተረጋገጠ ሚስጥራዊ ፒኑ ወዲያውኑ ይከፈታል።`
-                      : `Campus Admin is confirming your ${order.paymentMethod?.toUpperCase() || "payment"} transfer receipt. PIN will unlock once approved.`}
-                  </Text>
-
-                  {/* Fast Admin Approval Simulation for Testing */}
-                  <TouchableOpacity
-                    onPress={() => approveOrderPayment(order.id)}
-                    style={{
-                      marginTop: 10,
-                      alignSelf: "flex-start",
-                      paddingHorizontal: 10,
-                      paddingVertical: 5,
-                      borderRadius: 8,
-                      backgroundColor: isDark ? "rgba(245, 158, 11, 0.2)" : "#FEF3C7",
-                      borderWidth: 1,
-                      borderColor: "#F59E0B",
-                    }}
-                  >
-                    <Text style={{ fontSize: 10, fontWeight: "800", color: "#D97706" }}>
-                      ⚡ {language === "am" ? "አድሚን ክፍያውን አጽድቅ (ሙከራ)" : "Simulate Admin Approval"}
+                <View style={styles.dividerSection}>
+                  <Text style={{ fontSize: 12, lineHeight: 17, color: colors.textSecondary }}>
+                    <Text style={{ fontWeight: "800", color: "#D97706" }}>
+                      {t.pinLockedTitle}:{" "}
                     </Text>
-                  </TouchableOpacity>
+                    {t.pinLockedDesc}
+                  </Text>
                 </View>
               ) : (
-                <Animatable.View
-                  animation="pulse"
-                  iterationCount="infinite"
-                  duration={3000}
-                  style={[
-                    styles.pinCard,
-                    {
-                      backgroundColor: colors.cobaltLight,
-                      borderColor: colors.cobalt,
-                    },
-                  ]}
-                >
-                  <View style={styles.pinHeader}>
-                    <View style={styles.pinHeaderLeft}>
-                      <Lock size={14} color={colors.cobalt} />
-                      <Text style={[styles.pinHeaderTitle, { color: colors.cobalt }]}>
-                        {t.secretPinTitle}
+                <View style={styles.dividerSection}>
+                  <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
+                    <Text style={{ fontSize: 12, fontWeight: "800", color: "#F97316" }}>
+                      {t.secretPinTitle}:{" "}
+                      <Text style={{ fontSize: 18, fontWeight: "900", color: colors.textPrimary, letterSpacing: 4 }}>
+                        {order.secretPin}
                       </Text>
-                    </View>
-                    <View style={styles.immutableBadge}>
-                      <ShieldCheck size={11} color="#10B981" />
-                      <Text style={styles.immutableBadgeText}>
-                        {language === "am" ? "የማይለወጥ ማስረጃ" : "Verified & Active"}
-                      </Text>
-                    </View>
-                  </View>
-                  <Text style={[styles.pinCode, { color: colors.textPrimary }]}>{order.secretPin}</Text>
-
-                  {/* Expiration badge */}
-                  <View style={styles.pinExpirationRow}>
-                    <Clock size={11} color="#D97706" />
-                    <Text style={styles.pinExpirationText}>
-                      {order.expiresFormatted || "Valid for 48 Hours"}
+                    </Text>
+                    <Text style={{ fontSize: 10, fontWeight: "700", color: "#059669" }}>
+                      {language === "am" ? "የተረጋገጠ" : "Active • 48h"}
                     </Text>
                   </View>
-
-                  <Text style={[styles.pinNotice, { color: colors.textSecondary }]}>
+                  <Text style={{ fontSize: 11, lineHeight: 16, color: colors.textSecondary }}>
                     {t.secretPinNotice}
                   </Text>
-                </Animatable.View>
+                </View>
               )}
 
-              {/* Action Buttons: Only active when Ready for Inspection */}
-              {!isCompleted && (
+              {/* Action Buttons: Only active when not Completed/Rejected */}
+              {!isCompleted && !isRejected && (
                 <View style={styles.actionBtnRow}>
                   {order.status === "ready_inspection" ? (
                     <TouchableOpacity
@@ -445,7 +821,7 @@ export function ActivityScreen() {
                     <View
                       style={[
                         styles.confirmInspectBtn,
-                        { backgroundColor: isDark ? colors.cardElevated : "#E2E8F0", opacity: 0.7 },
+                        { backgroundColor: "#E2E8F0", opacity: 0.7 },
                       ]}
                     >
                       <Clock size={14} color={colors.textMuted} />
@@ -467,6 +843,50 @@ export function ActivityScreen() {
             </Animatable.View>
           );
         })
+          )}
+
+          {filter === "active" && sellerOrders.length > 0 && (
+            <View style={{ marginTop: 12 }}>
+              <Text style={{ fontSize: 12, fontWeight: "800", color: colors.textSecondary, marginBottom: 8 }}>
+                INCOMING P2P SALES ({sellerOrders.length})
+              </Text>
+              {sellerOrders.map((so: any) => (
+                <View
+                  key={so.id}
+                  style={[styles.orderCard, { backgroundColor: colors.card, borderColor: colors.border }]}
+                >
+                  <View style={styles.orderTopRow}>
+                    <Text style={[styles.orderNumber, { color: colors.textPrimary }]}>{so.orderNumber}</Text>
+                    <Text style={{ fontSize: 11, fontWeight: "800", color: "#059669" }}>{so.status}</Text>
+                  </View>
+                  <Text style={[styles.productTitle, { color: colors.textPrimary }]}>
+                    {so.product?.title || "Item"} — ETB {Number(so.itemValue || 0).toLocaleString()}
+                  </Text>
+                  <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 2 }}>
+                    <Text style={{ fontWeight: "700" }}>Buyer: </Text>
+                    {so.buyer?.profile?.fullName || so.buyer?.name || "Student Buyer"}
+                  </Text>
+                  {!so.sellerHandoverConfirmed && so.status === "PAYMENT_VERIFIED" && (
+                    <TouchableOpacity
+                      onPress={() => confirmSellerHandover(so.id)}
+                      style={{
+                        marginTop: 10,
+                        backgroundColor: "#059669",
+                        borderRadius: 999,
+                        paddingVertical: 10,
+                        alignItems: "center",
+                      }}
+                    >
+                      <Text style={{ fontSize: 12, fontWeight: "800", color: "#FFFFFF" }}>
+                        Confirm Item Handover
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              ))}
+            </View>
+          )}
+        </>
       )}
     </ScrollView>
   );
@@ -497,7 +917,7 @@ const styles = StyleSheet.create({
   },
   tabToggle: {
     flexDirection: "row",
-    borderRadius: 14,
+    borderRadius: 999,
     padding: 4,
     marginBottom: 16,
   },
@@ -505,7 +925,13 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 9,
     alignItems: "center",
-    borderRadius: 10,
+    borderRadius: 999,
+  },
+  dividerSection: {
+    borderTopWidth: 1,
+    borderTopColor: "#EEF1F6",
+    paddingTop: 10,
+    marginTop: 10,
   },
   toggleBtnActive: {
     shadowColor: "#000000",
@@ -682,7 +1108,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 6,
     paddingVertical: 12,
-    borderRadius: 14,
+    borderRadius: 999,
     shadowColor: "#000000",
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.25,

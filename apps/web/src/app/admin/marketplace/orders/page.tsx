@@ -133,8 +133,8 @@ export default function AdminOrdersPage() {
 
   return (
     <AdminPageWrapper
-      title="Orders & Transactions"
-      subtitle="Monitor escrow transactions, buyer payments, and campus delivery progress"
+      title="Orders & P2P SafeTrade"
+      subtitle="Monitor in-app P2P SafeTrade transactions, escrow verification, and handover PIN progress"
       icon={ShoppingBag}
       badge="Escrow Hub"
       breadcrumbs={[
@@ -338,7 +338,7 @@ export default function AdminOrdersPage() {
                   <strong className="text-foreground">ETB {selectedOrder.itemValue}</strong>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">Estud Fee (5%):</span>
+                  <span className="text-muted-foreground">Bekise Fee (5%):</span>
                   <strong className="text-primary">ETB {selectedOrder.commission}</strong>
                 </div>
                 <div className="flex justify-between border-t border-border pt-1 font-bold">

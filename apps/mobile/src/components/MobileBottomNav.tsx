@@ -83,9 +83,9 @@ export function MobileBottomNav({
             style={[
               styles.sellButton,
               {
-                backgroundColor: colors.primary,
+                backgroundColor: "#059669",
                 borderColor: colors.card,
-                shadowColor: colors.primary,
+                shadowColor: "#059669",
               },
             ]}
           >
@@ -94,7 +94,7 @@ export function MobileBottomNav({
           <Text
             style={[
               styles.sellLabel,
-              { color: currentTab === "sell" ? colors.primary : colors.textSecondary },
+              { color: currentTab === "sell" ? "#059669" : colors.textSecondary },
             ]}
           >
             {t.tabSell}

@@ -25,16 +25,6 @@ export interface AppReleaseInfo {
 
 const DEFAULT_BROADCASTS: CampusBroadcast[] = [
   {
-    id: "bc-update-v250",
-    title: "🚀 Official Estud v2.5.0 LiveSync & OTA Edition",
-    message:
-      "Real-time Buy, Sell, and Exchange Admin activation sync + Over-The-Air instant updates are active.",
-    targetAudience: "All Universities & Campuses (Ethiopia Nationwide)",
-    priority: "UPDATE",
-    createdAt: new Date().toISOString(),
-    authorName: "Release Management Desk",
-  },
-  {
     id: "bc-1",
     title: "AAU 4 Kilo SafeTrade Hub Open for Inspections",
     message:
@@ -47,16 +37,15 @@ const DEFAULT_BROADCASTS: CampusBroadcast[] = [
 ];
 
 let activeRelease: AppReleaseInfo = {
-  version: "2.5.0",
-  versionCode: 10,
+  version: "2.5.2",
+  versionCode: 12,
   releaseDate: new Date().toISOString(),
-  title: "Estud v2.5.0 Premium UI & Real-Time Marketplace",
+  title: "Bekise v2.5.2 Clean Rebrand, 2026 UI & Multi-Network Sync",
   releaseNotes: [
-    "New Campus Navy & Signature Orange UI with animated Preloader Splash Screen",
-    "Real-Time Sell Activation: Newly listed items require Admin approval before going live",
-    "Real-Time Buy & Payment PIN Unlock: Mobile syncs automatically when Admin verifies payment",
-    "Real-Time Barter Exchange Proposals: Submit swap offers straight to Admin for activation",
-    "Over-The-Air (OTA) & In-App Updates: Apply updates directly inside the app",
+    "Full Bekise rebrand with new app icon, adaptive icon, splash screen, and light-only clean UI",
+    "Redesigned 2026 listing cards, simplified Activity cards, and distinct Sell / Buy / Exchange colors",
+    "Automatic multi-network & cellular fallback across Ethio Telecom, Safaricom, and Wi-Fi",
+    "Automatic in-app Over-The-Air (OTA) updates via expo-updates without manual APK links",
   ],
   downloadUrl: undefined,
   forceUpdate: false,
@@ -171,7 +160,7 @@ export const broadcastsRouter = router({
 
       const updateBroadcast: CampusBroadcast = {
         id: "bc-update-" + Date.now().toString(36),
-        title: `🚀 New Estud v${activeRelease.version} Update Available`,
+        title: `🚀 New Bekise v${activeRelease.version} Update Available`,
         message: `${activeRelease.title} — Open Check for Updates inside your app to apply immediately.`,
         targetAudience: "All Universities & Campuses (Ethiopia Nationwide)",
         priority: "URGENT",

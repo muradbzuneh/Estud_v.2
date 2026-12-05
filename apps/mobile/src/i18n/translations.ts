@@ -77,11 +77,31 @@ export interface Translations {
   activityTitle: string;
   activitySubtitle: string;
   tabActiveEscrow: string;
+  tabListings: string;
+  tabSwaps: string;
   tabCompletedEscrow: string;
   secretPinTitle: string;
   secretPinNotice: string;
+  pinLockedTitle: string;
+  pinLockedDesc: string;
+  paymentRejectedTitle: string;
   btnConfirmInspection: string;
   btnReportIssue: string;
+  itemDescriptionLabel: string;
+  contactOptionalLabel: string;
+  pendingAdminLabel: string;
+  approvedLiveLabel: string;
+  rejectedLabel: string;
+  lostFoundTitle: string;
+  lostFoundSub: string;
+  lostFoundPendingNotice: string;
+  btnClaim: string;
+  btnReport: string;
+  submitBtn: string;
+  cancelBtn: string;
+  backBtn: string;
+  locationLabel: string;
+  escrowTotalLabel: string;
 
   // Profile & Settings
   profileTitle: string;
@@ -90,9 +110,6 @@ export interface Translations {
   savedItemsLabel: string;
   savedListingsTitle: string;
   sectionPreferences: string;
-  themeSetting: string;
-  themeLight: string;
-  themeDark: string;
   languageSetting: string;
   appVersionTitle: string;
   btnCheckUpdates: string;
@@ -122,9 +139,9 @@ export const translations: Record<Language, Translations> = {
     heroSubtitle: "Buy, sell & trade safely with campus buyer protection.",
     heroExploreBtn: "Explore",
     heroSellBtn: "Sell",
-    heroFeature1: "SafeTrade Buyer Protection",
-    heroFeature2: "Campus Intermediary Desks",
-    heroFeature3: "0% Seller Fee • 100% Cash",
+    heroFeature1: "Direct + P2P SafeTrade",
+    heroFeature2: "Optional Seller Contact",
+    heroFeature3: "0% Buyer Fee • Custom Post Fee",
 
     searchPlaceholder: "Search laptops, books, phones...",
     catAll: "All",
@@ -151,9 +168,9 @@ export const translations: Record<Language, Translations> = {
     sortTopRated: "Top Rated",
     itemsCount: "items",
 
-    sellBannerText: "0% Seller Fee • 100% Cash via SafeTrade",
+    sellBannerText: "0% Buyer Fee • Seller Posting Fee Applies",
     sellTitle: "List Item",
-    sellSubtitle: "Post verified campus essentials for fellow students",
+    sellSubtitle: "Post items for online acceptance, pay posting fee, and go live",
     step1Photo: "Photos",
     step2Specs: "Details",
     step3Pricing: "Price",
@@ -163,19 +180,39 @@ export const translations: Record<Language, Translations> = {
     campusHubLabel: "Campus *",
     conditionLabel: "Condition *",
     askingPriceLabel: "Price (ETB) *",
-    guaranteedPayoutLabel: "Payout:",
+    guaranteedPayoutLabel: "Buyer Pays (0% Markup):",
     barterToggleLabel: "Accept item trades",
     barterToggleSub: "Open for exchanges",
     submitListingBtn: "Submit Listing",
 
     activityTitle: "Protected Orders",
-    activitySubtitle: "Track active trades & pickup PINs",
-    tabActiveEscrow: "Active",
-    tabCompletedEscrow: "Completed",
+    activitySubtitle: "Track orders, listings & pickup PINs",
+    tabActiveEscrow: "Orders",
+    tabListings: "Listings",
+    tabSwaps: "Swaps",
+    tabCompletedEscrow: "Done",
     secretPinTitle: "Inspection PIN",
     secretPinNotice: "Share with the campus desk only after inspecting the item.",
+    pinLockedTitle: "PIN Locked",
+    pinLockedDesc: "Unlocks after Admin approves your payment.",
+    paymentRejectedTitle: "Payment Declined",
     btnConfirmInspection: "Accept Item",
     btnReportIssue: "Report Issue",
+    itemDescriptionLabel: "Description *",
+    contactOptionalLabel: "Contact Phone (Optional)",
+    pendingAdminLabel: "Pending Approval",
+    approvedLiveLabel: "Approved • Live",
+    rejectedLabel: "Rejected",
+    lostFoundTitle: "Lost & Found",
+    lostFoundSub: "Reports go live after Admin review",
+    lostFoundPendingNotice: "Pending Admin Approval",
+    btnClaim: "Claim Item",
+    btnReport: "Report Item",
+    submitBtn: "Submit",
+    cancelBtn: "Cancel",
+    backBtn: "Back",
+    locationLabel: "Campus",
+    escrowTotalLabel: "Total",
 
     profileTitle: "Profile",
     trustScoreLabel: "SafeTrade Trust Score",
@@ -183,13 +220,10 @@ export const translations: Record<Language, Translations> = {
     savedItemsLabel: "Saved Items",
     savedListingsTitle: "Saved Listings",
     sectionPreferences: "App Preferences & Settings",
-    themeSetting: "Theme Mode",
-    themeLight: "Light (Default)",
-    themeDark: "Dark Midnight",
     languageSetting: "Language (ቋንቋ)",
     appVersionTitle: "App Version & Updates",
     btnCheckUpdates: "Check for Updates",
-    isUpToDate: "Estud is up to date (v2.1.0)",
+    isUpToDate: "Bekise is up to date (v2.5.1)",
     campusIntermediarySupport: "Campus Intermediary Support",
     safeTradeProtectionGuarantee: "SafeTrade Buyer & Seller Protection",
   },
@@ -213,9 +247,9 @@ export const translations: Record<Language, Translations> = {
     heroSubtitle: "በሴፍ ትሬድ ዋስትና በደህንነት ይግዙ፣ ይሽጡ እና ይለውጡ።",
     heroExploreBtn: "ያስሱ",
     heroSellBtn: "ይሽጡ",
-    heroFeature1: "የሴፍ ትሬድ የገዢ ጥበቃ",
-    heroFeature2: "የካምፓስ ደላላ ዴስኮች",
-    heroFeature3: "0% የሻጭ ክፍያ • 100% ገንዘብ",
+    heroFeature1: "ቀጥታ ወይም P2P SafeTrade",
+    heroFeature2: "በምርጫ የሻጭ መገናኛ",
+    heroFeature3: "ለገዢ 0% ክፍያ • የማስታወቂያ ክፍያ",
 
     searchPlaceholder: "ላፕቶፖች፣ መጽሐፍት፣ ስልኮች ይፈልጉ...",
     catAll: "ሁሉም",
@@ -242,9 +276,9 @@ export const translations: Record<Language, Translations> = {
     sortTopRated: "ከፍተኛ ደረጃ",
     itemsCount: "ዕቃዎች",
 
-    sellBannerText: "0% የሻጭ ክፍያ • ሙሉ ገንዘብ በሴፍ ትሬድ",
+    sellBannerText: "ለገዢ 0% ክፍያ • ለሻጭ የማስታወቂያ ክፍያ",
     sellTitle: "ዕቃ ይሽጡ",
-    sellSubtitle: "ለተማሪዎች ዕቃዎችን በደህንነት ይለጥፉ",
+    sellSubtitle: "ዕቃዎን ለኦንላይን ማረጋገጫ ያስገቡ እና ክፍያ ፈጽመው ይልቀቁ",
     step1Photo: "ፎቶዎች",
     step2Specs: "ዝርዝር",
     step3Pricing: "ዋጋ",
@@ -260,13 +294,33 @@ export const translations: Record<Language, Translations> = {
     submitListingBtn: "ይለጥፉ",
 
     activityTitle: "የተጠበቁ ትዕዛዞች",
-    activitySubtitle: "የተጠበቁ ግብይቶች እና የመቀበያ ፒን",
-    tabActiveEscrow: "በሂደት ላይ",
+    activitySubtitle: "ትዕዛዞችን፣ ዝርዝሮችን እና ፒኖችን ይከታተሉ",
+    tabActiveEscrow: "ትዕዛዞች",
+    tabListings: "የኔ ዕቃዎች",
+    tabSwaps: "ልውውጦች",
     tabCompletedEscrow: "የተጠናቀቁ",
     secretPinTitle: "የመፈተሻ ፒን",
     secretPinNotice: "ይህን ኮድ ዕቃውን ፈትሸው ካረጋገጡ በኋላ ብቻ ለዴስክ ይስጡ።",
+    pinLockedTitle: "ፒን ተቆልፏል",
+    pinLockedDesc: "አድሚን ክፍያዎን ሲያረጋግጥ ይከፈታል።",
+    paymentRejectedTitle: "ክፍያው ተመልሷል",
     btnConfirmInspection: "ተቀብያለሁ",
     btnReportIssue: "ችግር ሪፖርት አድርግ",
+    itemDescriptionLabel: "ዝርዝር መግለጫ *",
+    contactOptionalLabel: "ስልክ ቁጥር (አማራጭ)",
+    pendingAdminLabel: "የአድሚን ማረጋገጫ ይጠብቃል",
+    approvedLiveLabel: "ጸድቋል • በገበያ ላይ",
+    rejectedLabel: "ተመልሷል",
+    lostFoundTitle: "የጠፉና የተገኙ",
+    lostFoundSub: "ማስታወቂያዎች በአድሚን ከጸደቁ በኋላ ይታያሉ",
+    lostFoundPendingNotice: "የአድሚን ፍቃድ ይጠብቃል",
+    btnClaim: "የኔ ነው (ጠይቅ)",
+    btnReport: "አዲስ ሪፖርት",
+    submitBtn: "ላክ",
+    cancelBtn: "ሰርዝ",
+    backBtn: "ተመለስ",
+    locationLabel: "ካምፓስ",
+    escrowTotalLabel: "ጠቅላላ",
 
     profileTitle: "መገለጫ",
     trustScoreLabel: "የእምነት ደረጃ",
@@ -274,13 +328,10 @@ export const translations: Record<Language, Translations> = {
     savedItemsLabel: "የተቀመጡ ዕቃዎች",
     savedListingsTitle: "የተቀመጡ ዝርዝሮች",
     sectionPreferences: "የመተግበሪያ ምርጫዎች እና ቅንብሮች",
-    themeSetting: "የገጽታ ሁነታ (Theme)",
-    themeLight: "ብርሃን (Light - መደበኛ)",
-    themeDark: "ጨለማ (Dark Midnight)",
     languageSetting: "ቋንቋ (Language)",
     appVersionTitle: "የመተግበሪያ ስሪት እና ዝመናዎች",
     btnCheckUpdates: "አዲስ ስሪት ፈትሽ",
-    isUpToDate: "ኢስቱድ አዳዲሱ ስሪት ላይ ነው (v2.1.0)",
+    isUpToDate: "ቤኪሴ አዳዲሱ ስሪት ላይ ነው (v2.5.1)",
     campusIntermediarySupport: "የካምፓስ ደላላ ድጋፍ",
     safeTradeProtectionGuarantee: "የሴፍ ትሬድ የገዢ እና ሻጭ ዋስትና",
   },

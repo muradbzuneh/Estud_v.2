@@ -19,18 +19,15 @@ import {
   Search,
   MapPin,
   Bell,
-  Moon,
-  Sun,
   Globe,
   RefreshCw,
   LogOut,
   LogIn,
   ChevronRight,
   Sparkles,
-  HelpCircle,
 } from "lucide-react-native";
 import { useApp } from "../context/AppContext";
-import { EstudLogo } from "./EstudLogo";
+import { BekiseLogo } from "./BekiseLogo";
 
 interface MobileSidebarDrawerProps {
   visible: boolean;
@@ -54,8 +51,6 @@ export function MobileSidebarDrawer({ visible, onClose }: MobileSidebarDrawerPro
     unreadNotificationsCount,
     setNotificationsModalVisible,
     setLostFoundModalVisible,
-    theme,
-    toggleTheme,
     language,
     setLanguage,
     t,
@@ -66,7 +61,6 @@ export function MobileSidebarDrawer({ visible, onClose }: MobileSidebarDrawerPro
 
   if (!visible) return null;
 
-  const isDark = theme === "dark";
   const activeOrdersCount = orders.filter((o) => o.status !== "completed").length;
 
   const handleNav = (tab: "home" | "explore" | "sell" | "activity" | "profile") => {
@@ -132,11 +126,11 @@ export function MobileSidebarDrawer({ visible, onClose }: MobileSidebarDrawerPro
           {/* Top Header */}
           <View style={[styles.header, { borderBottomColor: colors.border }]}>
             <View style={styles.logoRow}>
-              <EstudLogo size={28} showText={true} variant={isDark ? "dark" : "light"} />
+              <BekiseLogo size={28} showText={true} />
             </View>
             <TouchableOpacity
               onPress={onClose}
-              style={[styles.closeBtn, { backgroundColor: isDark ? "rgba(255, 255, 255, 0.08)" : "#F1F5F9" }]}
+              style={[styles.closeBtn, { backgroundColor: "#F1F5F9" }]}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
               <X size={18} color={colors.textSecondary} />
@@ -155,7 +149,7 @@ export function MobileSidebarDrawer({ visible, onClose }: MobileSidebarDrawerPro
                 style={[
                   styles.userCard,
                   {
-                    backgroundColor: isDark ? "#1E293B" : "#F8FAFC",
+                    backgroundColor: "#F8FAFC",
                     borderColor: colors.border,
                   },
                 ]}
@@ -191,7 +185,7 @@ export function MobileSidebarDrawer({ visible, onClose }: MobileSidebarDrawerPro
                 style={[
                   styles.guestCard,
                   {
-                    backgroundColor: isDark ? "#1E293B" : "#EFF6FF",
+                    backgroundColor: "#EFF6FF",
                     borderColor: colors.primary,
                   },
                 ]}
@@ -199,7 +193,7 @@ export function MobileSidebarDrawer({ visible, onClose }: MobileSidebarDrawerPro
                 <View style={styles.guestTop}>
                   <Sparkles size={20} color={colors.primary} />
                   <Text style={[styles.guestTitle, { color: colors.textPrimary }]}>
-                    {language === "am" ? "የኢስቱድ ተማሪ ይሁኑ" : "Welcome to Estud!"}
+                    {language === "am" ? "የቤኪሴ ተማሪ ይሁኑ" : "Welcome to Bekise!"}
                   </Text>
                 </View>
                 <Text style={[styles.guestSub, { color: colors.textSecondary }]}>
@@ -228,7 +222,7 @@ export function MobileSidebarDrawer({ visible, onClose }: MobileSidebarDrawerPro
                 style={[
                   styles.navItem,
                   activeTab === "home" && {
-                    backgroundColor: isDark ? "rgba(29, 107, 243, 0.15)" : "#EFF6FF",
+                    backgroundColor: "#EFF6FF",
                   },
                 ]}
               >
@@ -254,7 +248,7 @@ export function MobileSidebarDrawer({ visible, onClose }: MobileSidebarDrawerPro
                 style={[
                   styles.navItem,
                   activeTab === "explore" && {
-                    backgroundColor: isDark ? "rgba(29, 107, 243, 0.15)" : "#EFF6FF",
+                    backgroundColor: "#EFF6FF",
                   },
                 ]}
               >
@@ -280,7 +274,7 @@ export function MobileSidebarDrawer({ visible, onClose }: MobileSidebarDrawerPro
                 style={[
                   styles.navItem,
                   activeTab === "sell" && {
-                    backgroundColor: isDark ? "rgba(29, 107, 243, 0.15)" : "#EFF6FF",
+                    backgroundColor: "#EFF6FF",
                   },
                 ]}
               >
@@ -311,7 +305,7 @@ export function MobileSidebarDrawer({ visible, onClose }: MobileSidebarDrawerPro
                 style={[
                   styles.navItem,
                   activeTab === "activity" && {
-                    backgroundColor: isDark ? "rgba(29, 107, 243, 0.15)" : "#EFF6FF",
+                    backgroundColor: "#EFF6FF",
                   },
                 ]}
               >
@@ -353,11 +347,8 @@ export function MobileSidebarDrawer({ visible, onClose }: MobileSidebarDrawerPro
                 <Search size={19} color="#10B981" />
                 <View style={styles.navItemRow}>
                   <Text style={[styles.navItemText, { color: colors.textPrimary }]}>
-                    {language === "am" ? "የጠፉና የተገኙ ዕቃዎች" : "Lost & Found Hub"}
+                    {language === "am" ? "የጠፉና የተገኙ ዕቃዎች" : "Lost & Found"}
                   </Text>
-                  <View style={[styles.commissionPill, { backgroundColor: "rgba(16, 185, 129, 0.15)" }]}>
-                    <Text style={[styles.commissionPillText, { color: "#10B981" }]}>Active</Text>
-                  </View>
                 </View>
               </TouchableOpacity>
 
@@ -413,7 +404,7 @@ export function MobileSidebarDrawer({ visible, onClose }: MobileSidebarDrawerPro
                   <Text style={[styles.navItemText, { color: colors.textPrimary }]}>
                     Language / ቋንቋ
                   </Text>
-                  <View style={[styles.controlPill, { backgroundColor: isDark ? "#1E293B" : "#F1F5F9" }]}>
+                  <View style={[styles.controlPill, { backgroundColor: "#F1F5F9" }]}>
                     <Text style={[styles.controlPillText, { color: colors.primary }]}>
                       {language === "en" ? "English 🇺🇸" : "አማርኛ 🇪🇹"}
                     </Text>
@@ -421,29 +412,7 @@ export function MobileSidebarDrawer({ visible, onClose }: MobileSidebarDrawerPro
                 </View>
               </TouchableOpacity>
 
-              {/* Theme Mode Toggle */}
-              <TouchableOpacity
-                onPress={toggleTheme}
-                style={styles.navItem}
-              >
-                {isDark ? (
-                  <Moon size={19} color="#38BDF8" />
-                ) : (
-                  <Sun size={19} color="#F59E0B" />
-                )}
-                <View style={styles.navItemRow}>
-                  <Text style={[styles.navItemText, { color: colors.textPrimary }]}>
-                    {isDark ? "Dark Midnight" : "Light Default"}
-                  </Text>
-                  <View style={[styles.controlPill, { backgroundColor: isDark ? "#1E293B" : "#F1F5F9" }]}>
-                    <Text style={[styles.controlPillText, { color: colors.textSecondary }]}>
-                      {isDark ? "Dark" : "Light"}
-                    </Text>
-                  </View>
-                </View>
-              </TouchableOpacity>
-
-              {/* Version & Update Diagnostic */}
+              {/* Version & Update Check */}
               <TouchableOpacity
                 onPress={() => {
                   onClose();
@@ -455,15 +424,15 @@ export function MobileSidebarDrawer({ visible, onClose }: MobileSidebarDrawerPro
                 <View style={styles.navItemRow}>
                   <View>
                     <Text style={[styles.navItemText, { color: colors.textPrimary }]}>
-                      App Release
+                      {language === "am" ? "የመተግበሪያ ስሪት" : "App Release"}
                     </Text>
                     <Text style={[styles.subValue, { color: colors.textMuted }]}>
-                      {appVersion} &bull; SafeTrade
+                      {appVersion}
                     </Text>
                   </View>
-                  <View style={[styles.controlPill, { backgroundColor: isDark ? "#1E293B" : "#F1F5F9" }]}>
+                  <View style={[styles.controlPill, { backgroundColor: "#F1F5F9" }]}>
                     <Text style={[styles.controlPillText, { color: colors.primary, fontSize: 10 }]}>
-                      Check
+                      {language === "am" ? "ፈትሽ" : "Check"}
                     </Text>
                   </View>
                 </View>

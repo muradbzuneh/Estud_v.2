@@ -10,6 +10,7 @@ import {
   TextInput,
   Linking,
   ActivityIndicator,
+  Switch,
 } from "react-native";
 import * as Animatable from "react-native-animatable";
 import {
@@ -33,11 +34,14 @@ import {
   ChevronRight,
   Info,
   Repeat,
+  Phone,
+  MessageCircle,
 } from "lucide-react-native";
 import { useApp } from "../context/AppContext";
 import { showErrorToast, showSuccessToast, showInfoToast } from "../utils/toast";
 import { pickImageFromDevice, takePhotoWithCamera } from "../utils/imagePicker";
 import { TelebirrLogo, CbeLogo, CashDeskLogo } from "./PaymentLogos";
+import { InAppCampusMap } from "./InAppCampusMap";
 
 export function MobileProductDetailModal() {
   const {
@@ -47,6 +51,7 @@ export function MobileProductDetailModal() {
     proposeExchange,
     myListings,
     currentCampus,
+    platformSettings,
     setActiveTab,
     colors,
     language,
@@ -57,14 +62,15 @@ export function MobileProductDetailModal() {
   } = useApp();
 
   const [viewMode, setViewMode] = useState<"detail" | "checkout" | "exchange">("detail");
-  const [collectionMethod, setCollectionMethod] = useState<"hub" | "runner">("hub");
   const [paymentMethod, setPaymentMethod] = useState<"telebirr" | "cbe" | "cash">("telebirr");
   const [transactionRef, setTransactionRef] = useState("");
   const [screenshotProof, setScreenshotProof] = useState<string | null>(null);
   const [confirmedRef, setConfirmedRef] = useState<string | null>(null);
   const [confirmedScreenshot, setConfirmedScreenshot] = useState<string | null>(null);
-  const [createdOrderPin, setCreatedOrderPin] = useState<string | null>(null);
+  const [isCheckoutSubmitted, setIsCheckoutSubmitted] = useState(false);
   const [copiedAccount, setCopiedAccount] = useState(false);
+  const [termsAccepted, setTermsAccepted] = useState(true);
+  const [showInAppMap, setShowInAppMap] = useState(false);
 
   // Barter Exchange Proposal state
   const [selectedOfferedListingId, setSelectedOfferedListingId] = useState<string | null>(null);
@@ -79,14 +85,17 @@ export function MobileProductDetailModal() {
   if (!selectedProduct) return null;
 
   const itemPrice = selectedProduct.price;
-  const escrowFee = Math.round(itemPrice * 0.05);
-  const runnerFee = collectionMethod === "runner" ? 75 : 0;
-  const totalAmount = itemPrice + escrowFee + runnerFee;
-  const isDark = colors.mode === "dark";
+  const escrowFeeType = platformSettings?.escrowFeeType === "FIXED" ? "FIXED" : "PERCENTAGE";
+  const escrowFeeVal = Number(platformSettings?.escrowFeeValue ?? 0);
+  const escrowFee =
+    escrowFeeType === "FIXED"
+      ? Number(escrowFeeVal.toFixed(2))
+      : Number(((itemPrice * escrowFeeVal) / 100).toFixed(2));
+  const totalAmount = Number((itemPrice + escrowFee).toFixed(2));
   const isFav = !!favorites[selectedProduct.id];
 
   const handleClose = () => {
-    setCreatedOrderPin(null);
+    setIsCheckoutSubmitted(false);
     setConfirmedRef(null);
     setConfirmedScreenshot(null);
     setScreenshotProof(null);
@@ -190,9 +199,8 @@ export function MobileProductDetailModal() {
     setTimeout(() => setCopiedAccount(false), 2500);
   };
 
-  const handleOpenGoogleMaps = (locationName: string) => {
-    const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(locationName + ", Ethiopia")}`;
-    Linking.openURL(url);
+  const handleToggleInAppMap = () => {
+    setShowInAppMap((prev) => !prev);
   };
 
   const handleConfirmEscrow = () => {
@@ -227,7 +235,7 @@ export function MobileProductDetailModal() {
     const finalRef = paymentMethod === "cash" ? "CASH-HUB" : transactionRef.trim();
     const finalProof = paymentMethod === "cash" ? undefined : (screenshotProof || undefined);
 
-    const order = createOrder({
+    createOrder({
       productId: selectedProduct.id,
       productTitle: selectedProduct.title,
       productPrice: selectedProduct.price,
@@ -236,7 +244,7 @@ export function MobileProductDetailModal() {
       imageUrl: selectedProduct.imageUrl,
       campusHub: selectedProduct.location,
       sellerName: selectedProduct.sellerName || "Verified Campus Senior",
-      collectionMethod,
+      collectionMethod: "hub",
       paymentMethod,
       transactionReference: finalRef,
       screenshotUrl: finalProof,
@@ -244,7 +252,7 @@ export function MobileProductDetailModal() {
 
     setConfirmedRef(finalRef);
     setConfirmedScreenshot(finalProof || null);
-    setCreatedOrderPin(order.secretPin);
+    setIsCheckoutSubmitted(true);
 
     showSuccessToast(
       language === "am" ? "የክፍያ ማረጋገጫ ተልኳል!" : "Payment Sent for Verification!",
@@ -259,8 +267,14 @@ export function MobileProductDetailModal() {
     setActiveTab("activity");
   };
 
-  const currentAccountNumber = paymentMethod === "telebirr" ? "0911 234 567" : "1000 4589 1234 5";
-  const currentAccountName = paymentMethod === "telebirr" ? "ESTUD SAFETRADE (Telebirr Merchant)" : "ESTUD TECHNOLOGIES PLC (CBE)";
+  const currentAccountNumber =
+    paymentMethod === "telebirr"
+      ? platformSettings?.telebirrAccount || "+251911002233"
+      : platformSettings?.cbeAccount || "1000234567891";
+  const currentAccountName =
+    paymentMethod === "telebirr"
+      ? "BEKISE SAFETRADE (Telebirr Escrow)"
+      : "BEKISE MARKETPLACE (CBE)";
 
   return (
     <Modal
@@ -277,7 +291,7 @@ export function MobileProductDetailModal() {
         >
           {/* Header Row */}
           <View style={styles.headerBar}>
-            {(viewMode === "checkout" || viewMode === "exchange") && !createdOrderPin && !exchangeSubmittedDone ? (
+            {(viewMode === "checkout" || viewMode === "exchange") && !isCheckoutSubmitted && !exchangeSubmittedDone ? (
               <TouchableOpacity
                 onPress={() => setViewMode("detail")}
                 style={[styles.backBtn, { backgroundColor: colors.cardElevated, borderColor: colors.border }]}
@@ -299,7 +313,7 @@ export function MobileProductDetailModal() {
             </TouchableOpacity>
           </View>
 
-          {createdOrderPin ? (
+          {isCheckoutSubmitted ? (
             /* Order Placed & Verification Pending View */
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.successScroll}>
               <Animatable.View animation="zoomIn" duration={450} style={styles.successIconCircle}>
@@ -307,48 +321,41 @@ export function MobileProductDetailModal() {
               </Animatable.View>
 
               <Text style={[styles.successTitle, { color: colors.textPrimary }]}>
-                {language === "am" ? "ክፍያዎ ወደ ኤስክሮው ገብቷል!" : "Funds Locked in Safe Protection!"}
+                {language === "am" ? "ክፍያዎ ለግምገማ ተልኳል!" : "Payment Submitted for Review!"}
               </Text>
               <Text style={[styles.successSubtitle, { color: colors.textSecondary }]}>
                 {language === "am"
-                  ? `የ ETB ${totalAmount.toLocaleString()} ክፍያዎ በሴፍ ትሬድ ኤስክሮው ተቆልፏል። የካምፓስ አስተዳዳሪው ማረጋገጫ ቁጥር (${confirmedRef}) አረጋግጧል።`
-                  : `Your transfer of ETB ${totalAmount.toLocaleString()} is held securely. Transaction reference (${confirmedRef}) has been delivered to the campus admin desk.`}
+                  ? `የ ETB ${totalAmount.toLocaleString()} ክፍያ ማስረጃዎ (${confirmedRef}) ወደ አድሚን ተልኳል። አድሚን ሲያጸድቀው የመፈተሻ ፒንዎ ይከፈታል።`
+                  : `Your ETB ${totalAmount.toLocaleString()} payment proof (${confirmedRef}) was sent to Admin. Your PIN unlocks once approved.`}
               </Text>
 
               {/* Verified Reference Banner */}
               <View style={[styles.refBanner, { backgroundColor: colors.cardElevated, borderColor: colors.border }]}>
                 <Text style={[styles.refLabel, { color: colors.textSecondary }]}>
-                  {language === "am" ? "የባንክ/ቴሌብር ማረጋገጫ ቁጥር" : "Transaction Reference"}
+                  {language === "am" ? "የግብይት ማረጋገጫ ቁጥር" : "Transaction Reference"}
                 </Text>
                 <Text style={[styles.refCodeText, { color: colors.primary }]}>{confirmedRef}</Text>
                 <View style={styles.pendingBadge}>
-                  <Text style={styles.pendingBadgeText}>Pending Hub Handover</Text>
+                  <Text style={styles.pendingBadgeText}>
+                    {language === "am" ? "የአድሚን ማረጋገጫ ይጠብቃል" : "Pending Admin Verification"}
+                  </Text>
                 </View>
               </View>
 
-              {/* Secret Inspection PIN Box - Immutable */}
-              <View style={[styles.pinBox, { backgroundColor: "rgba(37, 99, 235, 0.12)", borderColor: colors.primary }]}>
+              {/* Locked Inspection PIN Box until Admin approves */}
+              <View style={[styles.pinBox, { backgroundColor: "rgba(245, 158, 11, 0.12)", borderColor: "#F59E0B" }]}>
                 <View style={styles.pinHeader}>
-                  <Lock size={15} color={colors.primary} />
-                  <Text style={[styles.pinHeaderTitle, { color: colors.primary }]}>
-                    {language === "am" ? "የመፈተሻ ፒን (የማይለወጥ)" : "Fixed Inspection PIN"}
+                  <Lock size={15} color="#F59E0B" />
+                  <Text style={[styles.pinHeaderTitle, { color: "#D97706" }]}>
+                    {language === "am" ? "የመፈተሻ ፒን ተቆልፏል" : "Inspection PIN Locked"}
                   </Text>
                 </View>
-                <Text style={[styles.pinCode, { color: colors.textPrimary }]}>{createdOrderPin}</Text>
+                <Text style={[styles.pinCode, { color: colors.textPrimary }]}>• • • •</Text>
 
-                <View style={styles.pinExpireBadge}>
-                  <Clock size={12} color="#F59E0B" />
-                  <Text style={styles.pinExpireText}>
-                    {language === "am"
-                      ? "የደህንነት ማስታወሻ: ለ 48 ሰዓታት የሚቆይ"
-                      : "Security Proof: Valid for 48 Hours"}
-                  </Text>
-                </View>
-
-                <Text style={styles.pinWarning}>
+                <Text style={[styles.pinWarning, { color: colors.textSecondary }]}>
                   {language === "am"
-                    ? "ዕቃውን በአካል በካምፓስ ዴስክ ፈትሸው ካላረጋገጡ በስተቀር ይህን ፒን ለማንም ሰው አያጋሩ!"
-                    : "Do NOT share this code until you physically test and inspect your item at the campus hub!"}
+                    ? "አድሚን ክፍያዎን ሲያረጋግጥ ፒኑ በእንቅስቃሴ ገጽ ላይ ይከፈታል።"
+                    : "Your 4-digit pickup PIN will unlock in Activity once Admin approves your payment."}
                 </Text>
               </View>
 
@@ -437,20 +444,19 @@ export function MobileProductDetailModal() {
                   <View>
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
                       <Text style={[styles.sellerName, { color: colors.textPrimary }]}>
-                        {selectedProduct.sellerName || "Verified Student Seller"}
+                        {selectedProduct.sellerName || "Campus Seller"}
                       </Text>
-                      <ShieldCheck size={13} color="#10B981" />
+                      {selectedProduct.sellerVerified && <ShieldCheck size={13} color="#10B981" />}
                     </View>
                     <TouchableOpacity
-                      onPress={() => handleOpenGoogleMaps(selectedProduct.location)}
+                      onPress={handleToggleInAppMap}
                       style={styles.locationMeta}
                       activeOpacity={0.7}
                     >
                       <MapPin size={11} color={colors.primary} />
                       <Text style={[styles.locationMetaText, { color: colors.primary }]}>
-                        {selectedProduct.location}
+                        {selectedProduct.location} · {showInAppMap ? "Hide Map" : "View Map"}
                       </Text>
-                      <Navigation size={10} color={colors.primary} />
                     </TouchableOpacity>
                   </View>
                 </View>
@@ -463,36 +469,120 @@ export function MobileProductDetailModal() {
                 </View>
               </View>
 
+              {showInAppMap && (
+                <View style={{ marginBottom: 14 }}>
+                  <InAppCampusMap locationName={selectedProduct.location} height={190} />
+                </View>
+              )}
+
+              {/* Full Description Card */}
+              {!!selectedProduct.description?.trim() && (
+                <View style={[styles.specsCard, { backgroundColor: colors.cardElevated, borderColor: colors.border }]}>
+                  <Text style={[styles.sectionHeading, { color: colors.textPrimary }]}>
+                    {language === "am" ? "ሙሉ መግለጫ" : "Description"}
+                  </Text>
+                  <Text style={{ fontSize: 13, lineHeight: 19, color: colors.textSecondary }}>
+                    {selectedProduct.description.trim()}
+                  </Text>
+                </View>
+              )}
+
               {/* Item Specifications & Overview Card */}
               <View style={[styles.specsCard, { backgroundColor: colors.cardElevated, borderColor: colors.border }]}>
                 <Text style={[styles.sectionHeading, { color: colors.textPrimary }]}>
                   {language === "am" ? "የዕቃው መግለጫና ሁኔታ" : "Item Specifications"}
                 </Text>
                 <View style={styles.specRow}>
-                  <Text style={[styles.specLabel, { color: colors.textSecondary }]}>Condition:</Text>
+                  <Text style={[styles.specLabel, { color: colors.textSecondary }]}>
+                    {language === "am" ? "ሁኔታ:" : "Condition:"}
+                  </Text>
                   <Text style={[styles.specValue, { color: colors.textPrimary }]}>{selectedProduct.condition}</Text>
                 </View>
                 <View style={styles.specRow}>
-                  <Text style={[styles.specLabel, { color: colors.textSecondary }]}>Location:</Text>
+                  <Text style={[styles.specLabel, { color: colors.textSecondary }]}>
+                    {language === "am" ? "ካምፓስ:" : "Campus:"}
+                  </Text>
                   <Text style={[styles.specValue, { color: colors.textPrimary }]}>{selectedProduct.location}</Text>
                 </View>
                 <View style={styles.specRow}>
-                  <Text style={[styles.specLabel, { color: colors.textSecondary }]}>Inspection Desk:</Text>
-                  <Text style={[styles.specValue, { color: "#10B981" }]}>Campus Intermediary Hub</Text>
+                  <Text style={[styles.specLabel, { color: colors.textSecondary }]}>
+                    {language === "am" ? "መረከቢያ:" : "Pickup Desk:"}
+                  </Text>
+                  <Text style={[styles.specValue, { color: "#10B981" }]}>
+                    {language === "am" ? "የካምፓስ ሴፍ ትሬድ ማዕከል" : "Campus SafeTrade Hub"}
+                  </Text>
                 </View>
               </View>
 
-              {/* SafeTrade Buyer Protection Guarantee */}
+              {/* Optional Seller Direct Contact Card (Jiji style) */}
+              {selectedProduct.showSellerContact &&
+              (selectedProduct.sellerContactPhone || selectedProduct.sellerContactHandle) ? (
+                <View
+                  style={[
+                    styles.specsCard,
+                    {
+                      backgroundColor: colors.cobaltLight,
+                      borderColor: colors.cobalt,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.sectionHeading, { color: colors.cobalt }]}>
+                    {language === "am" ? "የሻጭ ቀጥታ መገናኛ" : "Seller Direct Contact (Optional)"}
+                  </Text>
+                  {selectedProduct.sellerContactPhone && (
+                    <TouchableOpacity
+                      onPress={() => Linking.openURL(`tel:${selectedProduct.sellerContactPhone}`)}
+                      style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 }}
+                    >
+                      <Phone size={14} color={colors.cobalt} />
+                      <Text style={{ fontSize: 13, fontWeight: "800", color: colors.textPrimary }}>
+                        {selectedProduct.sellerContactPhone}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                  {selectedProduct.sellerContactHandle && (
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 }}>
+                      <MessageCircle size={14} color={colors.cobalt} />
+                      <Text style={{ fontSize: 12, fontWeight: "700", color: colors.textSecondary }}>
+                        Telegram/WhatsApp: {selectedProduct.sellerContactHandle}
+                      </Text>
+                    </View>
+                  )}
+                  {selectedProduct.sellerContactAddress && (
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                      <MapPin size={14} color={colors.cobalt} />
+                      <Text style={{ fontSize: 12, fontWeight: "700", color: colors.textSecondary, flex: 1 }}>
+                        Address: {selectedProduct.sellerContactAddress}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+              ) : (
+                <View
+                  style={[
+                    styles.specsCard,
+                    { backgroundColor: colors.cardElevated, borderColor: colors.border },
+                  ]}
+                >
+                  <Text style={{ fontSize: 11, color: colors.textSecondary }}>
+                    {language === "am"
+                      ? "የሻጭ ስልክ ተደብቋል — ከታች በIn-App P2P SafeTrade ይገበያዩ።"
+                      : "Seller contact hidden — trade securely via In-App P2P SafeTrade below."}
+                  </Text>
+                </View>
+              )}
+
+              {/* SafeTrade P2P Guarantee */}
               <View style={[styles.guaranteeBox, { backgroundColor: "rgba(16, 185, 129, 0.08)", borderColor: "rgba(16, 185, 129, 0.25)" }]}>
                 <ShieldCheck size={20} color="#10B981" />
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.guaranteeTitle, { color: "#10B981" }]}>
-                    {language === "am" ? "የሴፍ ትሬድ የገዢ ጥበቃ" : "100% SafeTrade Buyer Protection"}
+                    {language === "am" ? "0% የገዢ ክፍያ • P2P SafeTrade" : "0% Buyer Markup • Direct or P2P SafeTrade"}
                   </Text>
                   <Text style={[styles.guaranteeSub, { color: colors.textSecondary }]}>
                     {language === "am"
-                      ? "ገንዘብዎ በኢስቱድ ደህንነቱ ተጠብቆ ይቆያል። እቃውን በካምፓስ ዴስክ ፈትሸው እስኪያረጋግጡ ድረስ ለሻጩ አይለቀቅም።"
-                      : "Your money stays safe with Estud. The seller is only paid after you physically inspect and accept the item at the campus hub."}
+                      ? "ገዢዎች ከዕቃው ዋጋ በላይ ተጨማሪ ክፍያ አይከፍሉም። በP2P SafeTrade ገንዘቡ ፒን እስኪረጋገጥ ይጠበቃል።"
+                      : "Buyers pay item price only. Optional In-App P2P SafeTrade holds funds until handover PIN confirmation."}
                   </Text>
                 </View>
               </View>
@@ -515,26 +605,28 @@ export function MobileProductDetailModal() {
                   activeOpacity={0.85}
                   style={[
                     styles.exchangeBtn,
-                    { backgroundColor: colors.cobaltLight, borderColor: colors.cobalt },
+                    { backgroundColor: "#EFF6FF", borderColor: "#2563EB" },
                   ]}
                 >
-                  <Repeat size={16} color={colors.cobalt} />
-                  <Text style={[styles.exchangeBtnText, { color: colors.cobalt }]}>
+                  <Repeat size={16} color="#2563EB" />
+                  <Text style={[styles.exchangeBtnText, { color: "#2563EB" }]}>
                     {language === "am" ? "ልውውጥ" : "Exchange"}
                   </Text>
                 </TouchableOpacity>
 
-                <TouchableOpacity
-                  onPress={handleProceedToCheckout}
-                  activeOpacity={0.88}
-                  style={[styles.buyBtn, { backgroundColor: colors.primary }]}
-                >
-                  <ShieldCheck size={17} color="#FFFFFF" />
-                  <Text style={styles.buyBtnText} numberOfLines={1}>
-                    {language === "am" ? "በሴፍ ትሬድ ግዛ" : "Buy SafeTrade"}
-                  </Text>
-                  <ArrowRight size={15} color="#FFFFFF" />
-                </TouchableOpacity>
+                {selectedProduct.allowInAppP2P !== false && (
+                  <TouchableOpacity
+                    onPress={handleProceedToCheckout}
+                    activeOpacity={0.88}
+                    style={[styles.buyBtn, { backgroundColor: colors.primary }]}
+                  >
+                    <ShieldCheck size={17} color="#FFFFFF" />
+                    <Text style={styles.buyBtnText} numberOfLines={1}>
+                      {language === "am" ? "በP2P SafeTrade ግዛ" : "Buy P2P SafeTrade"}
+                    </Text>
+                    <ArrowRight size={15} color="#FFFFFF" />
+                  </TouchableOpacity>
+                )}
               </View>
             </ScrollView>
           ) : viewMode === "exchange" ? (
@@ -555,7 +647,7 @@ export function MobileProductDetailModal() {
                 <TouchableOpacity
                   onPress={handleGoToActivity}
                   activeOpacity={0.88}
-                  style={[styles.activityButton, { backgroundColor: colors.primary, marginTop: 18 }]}
+                  style={[styles.activityButton, { backgroundColor: "#2563EB", marginTop: 18 }]}
                 >
                   <Text style={styles.activityButtonText}>
                     {language === "am" ? "በእንቅስቃሴ ገጽ ይከታተሉ" : "Track Exchange in Activity Tab"}
@@ -570,14 +662,14 @@ export function MobileProductDetailModal() {
                     {language === "am" ? "የልውውጥ ጥያቄ ያቅርቡ" : "Propose Campus Barter Exchange"}
                   </Text>
                   <Text style={[styles.checkoutSub, { color: colors.textSecondary }]}>
-                    Trading for: {selectedProduct.title} (ETB {itemPrice.toLocaleString()})
+                    {language === "am" ? "ለመለወጥ:" : "Trading for:"} {selectedProduct.title} (ETB {itemPrice.toLocaleString()})
                   </Text>
                 </View>
 
                 {myListings.length > 0 && (
                   <View style={{ marginBottom: 14 }}>
                     <Text style={[styles.sectionHeading, { color: colors.textPrimary }]}>
-                      Pick from Your Listings (Optional)
+                      {language === "am" ? "ከዝርዝርዎ ይምረጡ (አማራጭ)" : "Pick From Your Listings (Optional)"}
                     </Text>
                     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 4 }}>
                       {myListings.slice(0, 8).map((item) => {
@@ -594,8 +686,8 @@ export function MobileProductDetailModal() {
                               padding: 8,
                               borderRadius: 14,
                               borderWidth: 1.5,
-                              borderColor: isPicked ? colors.primary : colors.border,
-                              backgroundColor: isPicked ? colors.primaryLight : colors.cardElevated,
+                              borderColor: isPicked ? "#2563EB" : colors.border,
+                              backgroundColor: isPicked ? "#EFF6FF" : colors.cardElevated,
                             }}
                           >
                             <Image
@@ -605,7 +697,7 @@ export function MobileProductDetailModal() {
                             <Text numberOfLines={1} style={{ fontSize: 11, fontWeight: "700", color: colors.textPrimary }}>
                               {item.title}
                             </Text>
-                            <Text style={{ fontSize: 11, fontWeight: "800", color: colors.primary }}>
+                            <Text style={{ fontSize: 11, fontWeight: "800", color: "#2563EB" }}>
                               ETB {item.price.toLocaleString()}
                             </Text>
                           </TouchableOpacity>
@@ -664,15 +756,15 @@ export function MobileProductDetailModal() {
                             borderRadius: 10,
                             borderWidth: 1,
                             alignItems: "center",
-                            backgroundColor: offerCondition === cond ? colors.primaryLight : colors.cardElevated,
-                            borderColor: offerCondition === cond ? colors.primary : colors.border,
+                            backgroundColor: offerCondition === cond ? "#EFF6FF" : colors.cardElevated,
+                            borderColor: offerCondition === cond ? "#2563EB" : colors.border,
                           }}
                         >
                           <Text
                             style={{
                               fontSize: 9,
                               fontWeight: "800",
-                              color: offerCondition === cond ? colors.primary : colors.textSecondary,
+                              color: offerCondition === cond ? "#2563EB" : colors.textSecondary,
                             }}
                           >
                             {cond.replace("_", " ")}
@@ -721,7 +813,9 @@ export function MobileProductDetailModal() {
                 <View style={[styles.guaranteeBox, { backgroundColor: colors.cobaltLight, borderColor: colors.cobalt }]}>
                   <ShieldCheck size={18} color={colors.cobalt} />
                   <Text style={[styles.guaranteeSub, { color: colors.textPrimary, flex: 1 }]}>
-                    Admin reviews &amp; activates every exchange proposal first so both items are safely valued before campus handover.
+                    {language === "am"
+                      ? "ሁሉም የልውውጥ ጥያቄዎች መጀመሪያ በአድሚን ይገመገማሉ።"
+                      : "Admin reviews & activates swaps before campus handover."}
                   </Text>
                 </View>
 
@@ -729,7 +823,7 @@ export function MobileProductDetailModal() {
                   onPress={handleSubmitExchange}
                   disabled={isSubmittingExchange}
                   activeOpacity={0.88}
-                  style={[styles.checkoutBtn, { backgroundColor: colors.primary }]}
+                  style={[styles.checkoutBtn, { backgroundColor: "#2563EB" }]}
                 >
                   {isSubmittingExchange ? (
                     <ActivityIndicator size="small" color="#FFFFFF" />
@@ -737,7 +831,7 @@ export function MobileProductDetailModal() {
                     <>
                       <Repeat size={17} color="#FFFFFF" />
                       <Text style={styles.checkoutBtnText}>
-                        Submit Exchange for Admin Activation
+                        {language === "am" ? "የልውውጥ ጥያቄ ላክ" : "Submit Swap Request"}
                       </Text>
                     </>
                   )}
@@ -756,46 +850,14 @@ export function MobileProductDetailModal() {
                 </Text>
               </View>
 
-              {/* Handover Method Picker */}
-              <Text style={[styles.sectionHeading, { color: colors.textPrimary }]}>Choose Handover Method</Text>
-              <View style={styles.methodRow}>
-                <TouchableOpacity
-                  onPress={() => setCollectionMethod("hub")}
-                  style={[
-                    styles.methodCard,
-                    {
-                      backgroundColor: collectionMethod === "hub" ? colors.primaryLight : colors.cardElevated,
-                      borderColor: collectionMethod === "hub" ? colors.primary : colors.border,
-                    },
-                  ]}
-                >
-                  <Building2 size={18} color={collectionMethod === "hub" ? colors.primary : colors.textSecondary} />
-                  <View style={styles.methodInfo}>
-                    <Text style={[styles.methodTitle, { color: collectionMethod === "hub" ? colors.primary : colors.textPrimary }]}>
-                      Campus Intermediary Hub
-                    </Text>
-                    <Text style={[styles.methodSub, { color: colors.textSecondary }]}>Inspect at desk &bull; Free</Text>
-                  </View>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  onPress={() => setCollectionMethod("runner")}
-                  style={[
-                    styles.methodCard,
-                    {
-                      backgroundColor: collectionMethod === "runner" ? colors.primaryLight : colors.cardElevated,
-                      borderColor: collectionMethod === "runner" ? colors.primary : colors.border,
-                    },
-                  ]}
-                >
-                  <Bike size={18} color={collectionMethod === "runner" ? colors.primary : colors.textSecondary} />
-                  <View style={styles.methodInfo}>
-                    <Text style={[styles.methodTitle, { color: collectionMethod === "runner" ? colors.primary : colors.textPrimary }]}>
-                      Student Runner
-                    </Text>
-                    <Text style={[styles.methodSub, { color: colors.textSecondary }]}>To dorm room &bull; ETB 75</Text>
-                  </View>
-                </TouchableOpacity>
+              {/* P2P SafeTrade Info (No Delivery / Runner Fee) */}
+              <View style={[styles.cashNoticeBox, { backgroundColor: colors.cardElevated, borderColor: colors.border, marginBottom: 14 }]}>
+                <ShieldCheck size={16} color="#10B981" />
+                <Text style={[styles.cashNoticeText, { color: colors.textSecondary }]}>
+                  {language === "am"
+                    ? "P2P SafeTrade፡ ክፍያዎ በBekise ተጠብቆ ይቆያል፤ ዕቃውን ፈትሸው ፒን ሲያረጋግጡ ለሻጩ ይለቀቃል።"
+                    : "In-App P2P SafeTrade: Funds stay protected in escrow until mutual handover PIN confirmation."}
+                </Text>
               </View>
 
               {/* Professional Payment Method Selector */}
@@ -820,7 +882,7 @@ export function MobileProductDetailModal() {
                     <TelebirrLogo size={24} showText={false} />
                     <View style={{ flex: 1 }}>
                       <Text style={[styles.payOptionTitle, { color: colors.textPrimary }]}>Telebirr SuperApp</Text>
-                      <Text style={[styles.payOptionSub, { color: colors.textSecondary }]}>Official Estud Verified Merchant</Text>
+                      <Text style={[styles.payOptionSub, { color: colors.textSecondary }]}>Official Bekise Verified Merchant</Text>
                     </View>
                   </View>
                 </TouchableOpacity>
@@ -987,34 +1049,70 @@ export function MobileProductDetailModal() {
               {/* Clean Pricing Breakdown */}
               <View style={[styles.breakdownBox, { backgroundColor: colors.cardElevated, borderColor: colors.border }]}>
                 <View style={styles.breakdownRow}>
-                  <Text style={[styles.breakdownLabel, { color: colors.textSecondary }]}>Price:</Text>
+                  <Text style={[styles.breakdownLabel, { color: colors.textSecondary }]}>
+                    {language === "am" ? "ዋጋ:" : "Item Price:"}
+                  </Text>
                   <Text style={[styles.breakdownVal, { color: colors.textPrimary }]}>ETB {itemPrice.toLocaleString()}</Text>
                 </View>
                 <View style={styles.breakdownRow}>
-                  <Text style={[styles.breakdownLabel, { color: colors.textSecondary }]}>Buyer Protection (5%):</Text>
-                  <Text style={[styles.breakdownVal, { color: colors.textPrimary }]}>+ETB {escrowFee.toLocaleString()}</Text>
+                  <Text style={[styles.breakdownLabel, { color: colors.textSecondary }]}>
+                    {language === "am" ? "የመድረክ ክፍያ:" : "Platform Escrow Fee:"}
+                  </Text>
+                  <Text style={[styles.breakdownVal, { color: "#10B981" }]}>
+                    {escrowFee <= 0
+                      ? language === "am"
+                        ? "ETB 0 (ነፃ)"
+                        : "ETB 0 (0% Buyer Fee)"
+                      : `+ETB ${escrowFee.toLocaleString()}`}
+                  </Text>
                 </View>
-                {collectionMethod === "runner" && (
-                  <View style={styles.breakdownRow}>
-                    <Text style={[styles.breakdownLabel, { color: colors.textSecondary }]}>Runner Delivery:</Text>
-                    <Text style={[styles.breakdownVal, { color: colors.textPrimary }]}>+ETB {runnerFee}</Text>
-                  </View>
-                )}
                 <View style={[styles.breakdownRow, styles.breakdownTotal, { borderTopColor: colors.border }]}>
-                  <Text style={[styles.totalLabel, { color: colors.textPrimary }]}>Total:</Text>
+                  <Text style={[styles.totalLabel, { color: colors.textPrimary }]}>
+                    {language === "am" ? "ጠቅላላ:" : "Total Escrow:"}
+                  </Text>
                   <Text style={[styles.totalVal, { color: colors.primary }]}>ETB {totalAmount.toLocaleString()}</Text>
                 </View>
               </View>
 
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  marginBottom: 12,
+                  paddingHorizontal: 4,
+                }}
+              >
+                <Text style={{ fontSize: 11, color: colors.textSecondary, flex: 1, paddingRight: 8 }}>
+                  {language === "am"
+                    ? "የSafeTrade P2P ውሎችን እና የፒን ማረጋገጫ ህግን እቀበላለሁ"
+                    : "I accept P2P SafeTrade Terms & PIN release policy"}
+                </Text>
+                <Switch
+                  value={termsAccepted}
+                  onValueChange={setTermsAccepted}
+                  trackColor={{ false: colors.border, true: colors.primaryLight }}
+                  thumbColor={termsAccepted ? colors.primary : "#CBD5E1"}
+                />
+              </View>
+
               {/* Checkout Action Button */}
               <TouchableOpacity
-                onPress={handleConfirmEscrow}
+                onPress={() => {
+                  if (!termsAccepted) {
+                    showErrorToast("Terms Required", "Please accept the SafeTrade terms first.");
+                    return;
+                  }
+                  handleConfirmEscrow();
+                }}
                 activeOpacity={0.88}
                 style={[styles.checkoutBtn, { backgroundColor: colors.primary }]}
               >
                 <ShieldCheck size={18} color="#FFFFFF" />
                 <Text style={styles.checkoutBtnText}>
-                  Pay ETB {totalAmount.toLocaleString()} (SafeTrade Protected)
+                  {language === "am"
+                    ? `ETB ${totalAmount.toLocaleString()} ክፈል (በሴፍ ትሬድ)`
+                    : `Pay ETB ${totalAmount.toLocaleString()} (SafeTrade)`}
                 </Text>
               </TouchableOpacity>
             </ScrollView>
@@ -1408,10 +1506,10 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
   },
   refTextInput: {
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    borderWidth: 0,
+    borderRadius: 22,
+    paddingHorizontal: 16,
+    paddingVertical: 11,
     fontSize: 13,
     fontFamily: "monospace",
     fontWeight: "700",
@@ -1469,7 +1567,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 8,
     paddingVertical: 14,
-    borderRadius: 16,
+    borderRadius: 999,
   },
   checkoutBtnText: {
     color: "#FFFFFF",
@@ -1720,7 +1818,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 8,
     paddingVertical: 14,
-    borderRadius: 16,
+    borderRadius: 999,
   },
   activityButtonText: {
     color: "#FFFFFF",

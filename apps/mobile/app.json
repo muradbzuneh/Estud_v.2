@@ -1,15 +1,15 @@
 {
   "expo": {
-    "name": "Estud",
+    "name": "Bekise",
     "slug": "estud-monorepo",
-    "version": "2.5.0",
+    "version": "2.5.2",
     "orientation": "portrait",
-    "icon": "./assets/logos/estud-app-icon.png",
-    "userInterfaceStyle": "automatic",
+    "icon": "./assets/logos/bekise-app-icon.png",
+    "userInterfaceStyle": "light",
     "splash": {
-      "image": "./assets/logos/estud-adaptive-foreground.png",
+      "image": "./assets/logos/bekise-splash.png",
       "resizeMode": "contain",
-      "backgroundColor": "#081C44"
+      "backgroundColor": "#FFFFFF"
     },
     "ios": {
       "supportsTablet": true,
@@ -17,13 +17,15 @@
     },
     "android": {
       "package": "com.muradbzuneh.estudmonorepo",
-      "versionCode": 10,
+      "versionCode": 12,
       "usesCleartextTraffic": true,
       "adaptiveIcon": {
-        "foregroundImage": "./assets/logos/estud-adaptive-foreground.png",
-        "backgroundColor": "#081C44"
+        "foregroundImage": "./assets/logos/bekise-adaptive-foreground.png",
+        "backgroundColor": "#FFFFFF"
       },
       "permissions": [
+        "INTERNET",
+        "ACCESS_NETWORK_STATE",
         "CAMERA",
         "READ_EXTERNAL_STORAGE",
         "WRITE_EXTERNAL_STORAGE"
@@ -35,7 +37,9 @@
       }
     },
     "updates": {
-      "url": "https://u.expo.dev/f4894b7e-d5b3-4379-8c99-abcef6ff8847"
+      "url": "https://u.expo.dev/f4894b7e-d5b3-4379-8c99-abcef6ff8847",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
     },
     "owner": "muradbzuneh",
     "runtimeVersion": {

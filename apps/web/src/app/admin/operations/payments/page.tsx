@@ -6,14 +6,8 @@ import {
   CheckCircle2,
   XCircle,
   Clock,
-  Search,
-  Filter,
   Eye,
   FileCheck,
-  AlertTriangle,
-  ExternalLink,
-  ChevronLeft,
-  ChevronRight,
   TrendingUp,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -34,6 +28,7 @@ import { AdminPageWrapper } from "@/components/admin/page-wrapper";
 
 export default function AdminPaymentsPage() {
   const [activeTab, setActiveTab] = React.useState<"ALL" | "SUBMITTED" | "VERIFIED" | "REJECTED">("ALL");
+  const [purposeTab, setPurposeTab] = React.useState<"ALL" | "LISTING_POST_FEE" | "ORDER_ESCROW" | "EXCHANGE_FEE">("ALL");
   const [page, setPage] = React.useState(1);
   const pageSize = 10;
 
@@ -45,6 +40,7 @@ export default function AdminPaymentsPage() {
   const summaryQuery = trpc.finance.getFinancialSummary.useQuery();
   const paymentsQuery = trpc.finance.adminListPayments.useQuery({
     status: activeTab,
+    purpose: purposeTab,
     page,
     pageSize,
   });
@@ -52,94 +48,84 @@ export default function AdminPaymentsPage() {
   const verifyMutation = trpc.finance.adminVerify.useMutation({
     onSuccess: () => {
       setSelectedPayment(null);
+      setRejectReason("");
       paymentsQuery.refetch();
       summaryQuery.refetch();
     },
   });
 
-  // Mock initial rows for demonstration if database has 0 payment records
-  const fallbackPayments = [
-    {
-      id: "pay-001",
-      paymentReference: "EST-PAY-2026-0001",
-      amount: "18,900.00",
-      channel: "TELEBIRR",
-      status: "SUBMITTED",
-      receivingAccount: "0911223344",
-      createdAt: "Nov 03, 2026 10:20 AM",
-      buyer: { name: "Kirubel Haile", handle: "@kirubel_h" },
-      bankRef: "TRX-TEL-982341",
-      screenshotUrl: "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205488/estud/products/d0oj33bk0mas5z7m8kws.jpg",
-      itemTitle: "HP Laptop 15",
-    },
-    {
-      id: "pay-002",
-      paymentReference: "EST-PAY-2026-0002",
-      amount: "630.00",
-      channel: "CBE_BIRR",
-      status: "SUBMITTED",
-      receivingAccount: "1000123456789",
-      createdAt: "Nov 03, 2026 11:45 AM",
-      buyer: { name: "Selamawit Bekele", handle: "@selam_b" },
-      bankRef: "FT2630799812",
-      screenshotUrl: "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205488/estud/products/d0oj33bk0mas5z7m8kws.jpg",
-      itemTitle: "Calculus Textbook",
-    },
-    {
-      id: "pay-003",
-      paymentReference: "EST-PAY-2026-0003",
-      amount: "2,625.00",
-      channel: "CBE_TRANSFER",
-      status: "VERIFIED",
-      receivingAccount: "1000123456789",
-      createdAt: "Nov 02, 2026 03:10 PM",
-      buyer: { name: "Biniam Girma", handle: "@biniam_g" },
-      bankRef: "FT2630129034",
-      screenshotUrl: "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205488/estud/products/d0oj33bk0mas5z7m8kws.jpg",
-      itemTitle: "Wireless Earbuds",
-    },
-  ];
-
   const isLoaded = !paymentsQuery.isLoading && !!paymentsQuery.data;
   const items = paymentsQuery.data?.items ?? [];
 
+  const getPurposeLabel = (purpose: string) => {
+    switch (purpose) {
+      case "LISTING_POST_FEE":
+        return "Posting Fee";
+      case "EXCHANGE_FEE":
+        return "Exchange Fee";
+      default:
+        return "In-App P2P Escrow";
+    }
+  };
+
   const displayList = isLoaded
-    ? items.map((p) => ({
-        id: p.id,
-        paymentReference: p.paymentReference,
-        amount: Number(p.amount).toLocaleString(),
-        channel: p.channel,
-        status: p.status,
-        receivingAccount: p.receivingAccountNumber,
-        createdAt: new Date(p.createdAt).toLocaleDateString("en-US", {
-          month: "short",
-          day: "numeric",
-          year: "numeric",
-          hour: "2-digit",
-          minute: "2-digit",
-        }),
-        buyer: {
-          name: p.order?.buyer?.profile?.fullName || p.order?.buyer?.name || "Student Buyer",
-          handle: `@${p.order?.buyer?.email?.split("@")[0] || "student"}`,
-        },
-        bankRef: p.evidence?.[0]?.bankTransactionReference || "N/A",
-        screenshotUrl: p.evidence?.[0]?.screenshotUrl || "",
-        itemTitle: p.order?.product?.title || "Marketplace Item",
-      }))
-    : fallbackPayments;
+    ? items.map((p: any) => {
+        const payerName =
+          p.payer?.profile?.fullName ||
+          p.payer?.name ||
+          p.product?.seller?.profile?.fullName ||
+          p.product?.seller?.name ||
+          p.order?.buyer?.profile?.fullName ||
+          p.order?.buyer?.name ||
+          "Student User";
+        const payerHandle = `@${(p.payer?.email || p.order?.buyer?.email || "student").split("@")[0]}`;
+        const subjectTitle =
+          p.purpose === "LISTING_POST_FEE"
+            ? p.product?.title || "Seller Listing Posting Fee"
+            : p.purpose === "EXCHANGE_FEE"
+            ? `Exchange ${p.exchange?.exchangeNumber || ""}`.trim()
+            : p.order?.product?.title || "In-App SafeTrade Order";
+
+        return {
+          id: p.id,
+          purpose: p.purpose || "ORDER_ESCROW",
+          paymentReference: p.paymentReference,
+          amount: Number(p.amount).toLocaleString(undefined, {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+          }),
+          channel: p.channel,
+          status: p.status,
+          receivingAccount: p.receivingAccountNumber,
+          createdAt: new Date(p.createdAt).toLocaleDateString("en-US", {
+            month: "short",
+            day: "numeric",
+            year: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+          }),
+          buyer: {
+            name: payerName,
+            handle: payerHandle,
+          },
+          bankRef: p.evidence?.[0]?.bankTransactionReference || "N/A",
+          screenshotUrl: p.evidence?.[0]?.screenshotUrl || "",
+          itemTitle: subjectTitle,
+        };
+      })
+    : [];
 
   return (
     <AdminPageWrapper
       title="Payment Verification Queue"
-      subtitle="Review and verify Telebirr & CBE bank transfer receipts before releasing escrow PINs"
+      subtitle="Verify seller posting fees (to publish live), exchange fees, and optional in-app P2P escrow receipts"
       icon={CreditCard}
-      badge="Escrow Queue"
+      badge="Verification Queue"
       breadcrumbs={[
         { label: "Operations", href: "/admin/operations/payments" },
         { label: "Payments" },
       ]}
     >
-
       {/* Metric Cards Row */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Card className="border-border/80 bg-gradient-to-br from-card to-amber-500/5">
@@ -158,7 +144,7 @@ export default function AdminPaymentsPage() {
               </p>
             </div>
             <span className="text-xs font-semibold text-amber-600 bg-amber-500/10 px-2 py-0.5 rounded-full">
-              Escrow Action
+              Action Needed
             </span>
           </CardContent>
         </Card>
@@ -170,15 +156,17 @@ export default function AdminPaymentsPage() {
                 <div className="h-8 w-8 rounded-lg bg-emerald-500/10 text-emerald-600 flex items-center justify-center">
                   <CheckCircle2 className="h-4 w-4" />
                 </div>
-                <span className="text-2xl font-bold tracking-tight">1,842</span>
+                <span className="text-2xl font-bold tracking-tight">
+                  ETB {(summaryQuery.data?.revenue?.postingEarned ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
               </div>
               <p className="text-xs text-muted-foreground font-medium pl-10">
-                Verified Payments
+                Posting Fee Revenue
               </p>
             </div>
             <div className="flex items-center gap-1 text-xs font-semibold text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-full">
               <TrendingUp className="h-3 w-3" />
-              <span>18%</span>
+              <span>Seller Fees</span>
             </div>
           </CardContent>
         </Card>
@@ -190,61 +178,71 @@ export default function AdminPaymentsPage() {
                 <div className="h-8 w-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
                   <CreditCard className="h-4 w-4" />
                 </div>
-                <span className="text-2xl font-bold tracking-tight">ETB 425,800</span>
+                <span className="text-2xl font-bold tracking-tight">
+                  ETB {(summaryQuery.data?.revenue?.totalEarned ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
               </div>
               <p className="text-xs text-muted-foreground font-medium pl-10">
-                Total Escrow Handled
+                Total Platform Fee Revenue
               </p>
             </div>
             <span className="text-xs font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded-full">
-              Safe & Insured
+              Verified Ledger
             </span>
           </CardContent>
         </Card>
       </div>
 
-      {/* Tabs Row */}
-      <div className="flex items-center gap-1 bg-muted/60 p-1 rounded-xl border border-border/60 w-fit">
-        <button
-          onClick={() => setActiveTab("ALL")}
-          className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
-            activeTab === "ALL"
-              ? "bg-card text-foreground shadow-sm font-semibold"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          All Payments
-        </button>
-        <button
-          onClick={() => setActiveTab("SUBMITTED")}
-          className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
-            activeTab === "SUBMITTED"
-              ? "bg-card text-foreground shadow-sm font-semibold"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          Pending Review
-        </button>
-        <button
-          onClick={() => setActiveTab("VERIFIED")}
-          className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
-            activeTab === "VERIFIED"
-              ? "bg-card text-foreground shadow-sm font-semibold"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          Verified
-        </button>
-        <button
-          onClick={() => setActiveTab("REJECTED")}
-          className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
-            activeTab === "REJECTED"
-              ? "bg-card text-foreground shadow-sm font-semibold"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          Rejected
-        </button>
+      {/* Filters Row: Status & Purpose */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-1 bg-muted/60 p-1 rounded-xl border border-border/60 w-fit">
+          {(["ALL", "SUBMITTED", "VERIFIED", "REJECTED"] as const).map((tab) => (
+            <button
+              key={tab}
+              onClick={() => {
+                setActiveTab(tab);
+                setPage(1);
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
+                activeTab === tab
+                  ? "bg-card text-foreground shadow-sm font-semibold"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {tab === "ALL"
+                ? "All Statuses"
+                : tab === "SUBMITTED"
+                ? "Pending Review"
+                : tab === "VERIFIED"
+                ? "Verified"
+                : "Rejected"}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-1 bg-muted/60 p-1 rounded-xl border border-border/60 w-fit">
+          {([
+            { key: "ALL", label: "All Types" },
+            { key: "LISTING_POST_FEE", label: "Posting Fees" },
+            { key: "ORDER_ESCROW", label: "P2P Escrow" },
+            { key: "EXCHANGE_FEE", label: "Exchange Fees" },
+          ] as const).map((p) => (
+            <button
+              key={p.key}
+              onClick={() => {
+                setPurposeTab(p.key);
+                setPage(1);
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
+                purposeTab === p.key
+                  ? "bg-card text-foreground shadow-sm font-semibold"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Payments Table */}
@@ -253,7 +251,8 @@ export default function AdminPaymentsPage() {
           <TableHeader>
             <TableRow className="bg-muted/40 hover:bg-muted/40">
               <TableHead className="text-xs font-semibold">Payment Ref</TableHead>
-              <TableHead className="text-xs font-semibold">Buyer / Item</TableHead>
+              <TableHead className="text-xs font-semibold">Purpose</TableHead>
+              <TableHead className="text-xs font-semibold">Payer / Item</TableHead>
               <TableHead className="text-xs font-semibold">Channel</TableHead>
               <TableHead className="text-xs font-semibold">Bank Txn Ref</TableHead>
               <TableHead className="text-xs font-semibold">Amount</TableHead>
@@ -263,52 +262,71 @@ export default function AdminPaymentsPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {displayList.length === 0 ? (
+            {paymentsQuery.isLoading ? (
               <TableRow>
-                <TableCell colSpan={8} className="text-center py-10 text-muted-foreground text-xs">
+                <TableCell colSpan={9} className="text-center py-10 text-muted-foreground text-xs">
+                  Loading payments...
+                </TableCell>
+              </TableRow>
+            ) : displayList.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={9} className="text-center py-10 text-muted-foreground text-xs">
                   No payment records found in this view.
                 </TableCell>
               </TableRow>
             ) : (
               displayList.map((payment) => (
-              <TableRow key={payment.id} className="hover:bg-muted/30">
-                <TableCell className="font-mono text-xs font-semibold text-foreground">
-                  {payment.paymentReference}
-                </TableCell>
-                <TableCell>
-                  <div>
-                    <p className="text-xs font-semibold leading-tight">{payment.buyer.name}</p>
-                    <p className="text-[11px] text-muted-foreground">{payment.itemTitle}</p>
-                  </div>
-                </TableCell>
-                <TableCell>
-                  <SectionTypeTag>
-                    {payment.channel.replace("_", " ")}
-                  </SectionTypeTag>
-                </TableCell>
-                <TableCell className="font-mono text-xs text-muted-foreground">
-                  {payment.bankRef}
-                </TableCell>
-                <TableCell className="text-xs font-bold text-foreground">
-                  ETB {payment.amount}
-                </TableCell>
-                <TableCell>
-                  <StatusBadge status={payment.status} />
-                </TableCell>
-                <TableCell className="text-xs text-muted-foreground">{payment.createdAt}</TableCell>
-                <TableCell className="text-right pr-6">
-                  <Button
-                    variant="default"
-                    size="sm"
-                    onClick={() => setSelectedPayment(payment)}
-                    className="h-7 text-xs gap-1.5 font-semibold"
-                  >
-                    <Eye className="h-3.5 w-3.5" />
-                    <span>Verify Receipt</span>
-                  </Button>
-                </TableCell>
-              </TableRow>
-            )))}
+                <TableRow key={payment.id} className="hover:bg-muted/30">
+                  <TableCell className="font-mono text-xs font-semibold text-foreground">
+                    {payment.paymentReference}
+                  </TableCell>
+                  <TableCell>
+                    <Badge
+                      variant="outline"
+                      className={`text-[10px] font-semibold ${
+                        payment.purpose === "LISTING_POST_FEE"
+                          ? "bg-amber-500/10 text-amber-600 border-amber-500/20"
+                          : payment.purpose === "EXCHANGE_FEE"
+                          ? "bg-purple-500/10 text-purple-600 border-purple-500/20"
+                          : "bg-blue-500/10 text-blue-600 border-blue-500/20"
+                      }`}
+                    >
+                      {getPurposeLabel(payment.purpose)}
+                    </Badge>
+                  </TableCell>
+                  <TableCell>
+                    <div>
+                      <p className="text-xs font-semibold leading-tight">{payment.buyer.name}</p>
+                      <p className="text-[11px] text-muted-foreground">{payment.itemTitle}</p>
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <SectionTypeTag>{payment.channel.replace("_", " ")}</SectionTypeTag>
+                  </TableCell>
+                  <TableCell className="font-mono text-xs text-muted-foreground">
+                    {payment.bankRef}
+                  </TableCell>
+                  <TableCell className="text-xs font-bold text-foreground">
+                    ETB {payment.amount}
+                  </TableCell>
+                  <TableCell>
+                    <StatusBadge status={payment.status} />
+                  </TableCell>
+                  <TableCell className="text-xs text-muted-foreground">{payment.createdAt}</TableCell>
+                  <TableCell className="text-right pr-6">
+                    <Button
+                      variant="default"
+                      size="sm"
+                      onClick={() => setSelectedPayment(payment)}
+                      className="h-7 text-xs gap-1.5 font-semibold"
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                      <span>Verify Receipt</span>
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))
+            )}
           </TableBody>
         </Table>
       </Card>
@@ -323,7 +341,9 @@ export default function AdminPaymentsPage() {
                   <FileCheck className="h-5 w-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-foreground">Review Payment Proof</h3>
+                  <h3 className="text-base font-bold text-foreground">
+                    Review {getPurposeLabel(selectedPayment.purpose)} Proof
+                  </h3>
                   <p className="text-xs text-muted-foreground">{selectedPayment.paymentReference}</p>
                 </div>
               </div>
@@ -340,6 +360,10 @@ export default function AdminPaymentsPage() {
             <div className="p-6 space-y-4 text-xs">
               {/* Receipt Preview */}
               <div className="p-4 rounded-xl border border-border bg-muted/20 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">Type:</span>
+                  <strong className="text-foreground">{getPurposeLabel(selectedPayment.purpose)}</strong>
+                </div>
                 <div className="flex items-center justify-between">
                   <span className="text-muted-foreground">Channel:</span>
                   <strong className="text-foreground">{selectedPayment.channel}</strong>
@@ -397,7 +421,7 @@ export default function AdminPaymentsPage() {
                     rejectionReason: rejectReason || "Unverified bank receipt",
                   });
                 }}
-                disabled={verifyMutation.isLoading}
+                disabled={verifyMutation.isPending}
                 className="text-destructive hover:bg-destructive/10 h-8 text-xs gap-1.5"
               >
                 <XCircle className="h-4 w-4" />
@@ -413,11 +437,17 @@ export default function AdminPaymentsPage() {
                     verified: true,
                   });
                 }}
-                disabled={verifyMutation.isLoading}
+                disabled={verifyMutation.isPending}
                 className="h-8 text-xs gap-1.5 font-semibold"
               >
                 <CheckCircle2 className="h-4 w-4" />
-                <span>Verify & Authorize Delivery</span>
+                <span>
+                  {selectedPayment.purpose === "LISTING_POST_FEE"
+                    ? "Verify Fee & Publish Listing"
+                    : selectedPayment.purpose === "EXCHANGE_FEE"
+                    ? "Verify Fee & Confirm Exchange"
+                    : "Verify Escrow & Unlock Handover PIN"}
+                </span>
               </Button>
             </div>
           </div>

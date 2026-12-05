@@ -6,6 +6,7 @@ import {
   products,
   payments,
   paymentEvidence,
+  deliveries,
   notifications,
   eq,
   and,
@@ -15,10 +16,13 @@ import {
 } from "@estud/db";
 import { recordAuditLog } from "../../core/audit";
 import { resolveRealAdminId } from "../../core/admin-resolver";
+import { filterAndBackupExpiredActivity } from "../../core/activity-retention";
+import { calculateCustomFee, getPlatformSettings } from "../../core/fee-engine";
 import type { z } from "zod";
 import type {
   createPurchaseRequestSchema,
   checkoutWithEscrowSchema,
+  confirmP2PHandoverSchema,
   sellerRespondOrderSchema,
   adminListOrdersFilterSchema,
   adminUpdateOrderStatusSchema,
@@ -46,10 +50,15 @@ export class OrdersService {
       });
     }
 
+    const settings = await getPlatformSettings(this.db);
     const itemValue = Number(product.approvedItemValue || product.proposedPrice);
-    const commissionAmount = Number(product.commissionAmount || (itemValue * 0.05).toFixed(2));
-    const deliveryFee = input.deliveryFee;
-    const totalAmount = itemValue + commissionAmount + deliveryFee;
+    const escrowFee = calculateCustomFee(
+      itemValue,
+      settings.escrowFeeType,
+      Number(settings.escrowFeeValue)
+    );
+    const deliveryFee = 0; // Delivery/runner fees are outside Estud's business scope
+    const totalAmount = Number((itemValue + escrowFee.feeAmount).toFixed(2));
 
     const orderNumber = `EST-ORD-${Date.now().toString(36).toUpperCase()}`;
 
@@ -63,10 +72,13 @@ export class OrdersService {
         productId: product.id,
         status: "REQUESTED",
         itemValue: itemValue.toFixed(2),
-        commissionRate: "0.0500",
-        commissionAmount: commissionAmount.toFixed(2),
+        feeType: escrowFee.feeType,
+        feeValue: escrowFee.feeValue.toFixed(2),
+        commissionRate: escrowFee.effectiveRate.toFixed(4),
+        commissionAmount: escrowFee.feeAmount.toFixed(2),
         deliveryFee: deliveryFee.toFixed(2),
         totalAmount: totalAmount.toFixed(2),
+        termsAcceptedAt: input.termsAccepted ? new Date() : null,
       })
       .returning();
 
@@ -76,7 +88,7 @@ export class OrdersService {
       productId: product.id,
       quantity: 1,
       unitItemValue: itemValue.toFixed(2),
-      unitCommissionAmount: commissionAmount.toFixed(2),
+      unitCommissionAmount: escrowFee.feeAmount.toFixed(2),
       totalPrice: totalAmount.toFixed(2),
     });
 
@@ -85,7 +97,7 @@ export class OrdersService {
       orderId: newOrder.id,
       status: "REQUESTED",
       actorId: buyerId,
-      notes: "Buyer initiated purchase request.",
+      notes: "Buyer initiated optional in-app P2P purchase request.",
     });
 
     await recordAuditLog({
@@ -94,7 +106,12 @@ export class OrdersService {
       action: "PURCHASE_REQUESTED",
       targetType: "order",
       targetId: newOrder.id,
-      metadata: { totalAmount, itemValue, commissionAmount },
+      metadata: {
+        totalAmount,
+        itemValue,
+        commissionAmount: escrowFee.feeAmount,
+        feeType: escrowFee.feeType,
+      },
     });
 
     return newOrder;
@@ -108,6 +125,12 @@ export class OrdersService {
       product = await this.db.query.products.findFirst({
         where: eq(products.id, input.productId),
       });
+      if (product && product.status !== "APPROVED") {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "This listing must be approved by Admin before it can be purchased.",
+        });
+      }
     }
 
     if (!product) {
@@ -118,20 +141,21 @@ export class OrdersService {
     }
 
     if (!product) {
-      product = await this.db.query.products.findFirst();
-    }
-
-    if (!product) {
       throw new TRPCError({
         code: "NOT_FOUND",
         message: "No product found to create order.",
       });
     }
 
+    const settings = await getPlatformSettings(this.db);
     const itemValue = Number(product.approvedItemValue || product.proposedPrice || 0);
-    const commissionAmount = Number((itemValue * 0.05).toFixed(2));
-    const deliveryFee = input.deliveryFee || 0;
-    const totalAmount = itemValue + commissionAmount + deliveryFee;
+    const escrowFee = calculateCustomFee(
+      itemValue,
+      settings.escrowFeeType,
+      Number(settings.escrowFeeValue)
+    );
+    const deliveryFee = 0; // Runner/delivery fees are not part of Estud
+    const totalAmount = Number((itemValue + escrowFee.feeAmount).toFixed(2));
 
     const orderNumber = `EST-ORD-${Date.now().toString(36).toUpperCase()}`;
 
@@ -145,10 +169,13 @@ export class OrdersService {
         productId: product.id,
         status: "PAYMENT_SUBMITTED",
         itemValue: itemValue.toFixed(2),
-        commissionRate: "0.0500",
-        commissionAmount: commissionAmount.toFixed(2),
+        feeType: escrowFee.feeType,
+        feeValue: escrowFee.feeValue.toFixed(2),
+        commissionRate: escrowFee.effectiveRate.toFixed(4),
+        commissionAmount: escrowFee.feeAmount.toFixed(2),
         deliveryFee: deliveryFee.toFixed(2),
         totalAmount: totalAmount.toFixed(2),
+        termsAcceptedAt: input.termsAccepted ? new Date() : null,
       })
       .returning();
 
@@ -158,7 +185,7 @@ export class OrdersService {
       productId: product.id,
       quantity: 1,
       unitItemValue: itemValue.toFixed(2),
-      unitCommissionAmount: commissionAmount.toFixed(2),
+      unitCommissionAmount: escrowFee.feeAmount.toFixed(2),
       totalPrice: totalAmount.toFixed(2),
     });
 
@@ -166,15 +193,16 @@ export class OrdersService {
     const paymentReference = `EST-PAY-${Date.now().toString(36).toUpperCase()}`;
     const receivingAccount =
       input.channel === "TELEBIRR"
-        ? "0911 234 567 (Telebirr Merchant)"
-        : input.channel.includes("CBE")
-        ? "1000 4589 1234 5 (CBE Trust)"
-        : "0132 0984 6543 00 (Awash Bank)";
+        ? settings.telebirrAccount
+        : settings.cbeAccount;
 
     const [payment] = await this.db
       .insert(payments)
       .values({
         orderId: newOrder.id,
+        payerId: buyerId,
+        purpose: "ORDER_ESCROW",
+        provider: input.channel === "CHAPA" ? "CHAPA" : "MANUAL_RECEIPT",
         paymentReference,
         amount: totalAmount.toFixed(2),
         channel: input.channel,
@@ -188,9 +216,9 @@ export class OrdersService {
       paymentId: payment.id,
       uploaderId: buyerId,
       bankTransactionReference: input.bankTransactionReference,
-      senderAccountOrPhone: input.senderAccountOrPhone || "Web Student Checkout",
+      senderAccountOrPhone: input.senderAccountOrPhone || "In-App P2P Checkout",
       screenshotUrl: input.screenshotUrl || "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205488/estud/products/d0oj33bk0mas5z7m8kws.jpg",
-      notes: input.notes || `Direct Escrow Checkout (${input.deliveryMethod === "runner" ? "Student Runner" : "Campus Hub Pickup"})`,
+      notes: input.notes || `Optional In-App P2P SafeTrade for ${product.title}`,
       verificationStatus: "PENDING",
     });
 
@@ -319,7 +347,7 @@ export class OrdersService {
   }
 
   async getBuyerOrders(buyerId: string) {
-    return this.db.query.orders.findMany({
+    const rows = await this.db.query.orders.findMany({
       where: eq(orders.buyerId, buyerId),
       orderBy: [desc(orders.createdAt)],
       with: {
@@ -328,6 +356,29 @@ export class OrdersService {
         payments: { with: { evidence: true } },
         delivery: true,
       },
+    });
+
+    return filterAndBackupExpiredActivity({
+      db: this.db,
+      items: rows,
+      actorId: buyerId,
+      targetType: "order",
+      backupAction: "ACTIVITY_ORDER_BACKED_UP",
+      isDecided: (o) =>
+        o.status === "COMPLETED" ||
+        o.status === "DELIVERED" ||
+        o.status === "CANCELLED" ||
+        o.status === "SELLER_REJECTED",
+      getDecidedAt: (o) =>
+        o.completedAt ?? o.cancelledAt ?? o.sellerRejectedAt ?? o.updatedAt ?? o.createdAt,
+      buildBackupSnapshot: (o) => ({
+        orderNumber: o.orderNumber,
+        status: o.status,
+        totalAmount: o.totalAmount,
+        productTitle: o.product?.title,
+        rejectionReason: o.rejectionReason,
+        createdAt: o.createdAt,
+      }),
     });
   }
 
@@ -373,13 +424,89 @@ export class OrdersService {
     return { success: true, status: "COMPLETED", orderId: order.id };
   }
 
+  /**
+   * Mutual P2P handover confirmation (Buyer receipt / PIN or Seller handover)
+   */
+  async confirmP2PHandover(
+    actorId: string,
+    input: z.infer<typeof confirmP2PHandoverSchema>
+  ) {
+    const order = await this.db.query.orders.findFirst({
+      where: eq(orders.id, input.orderId),
+      with: { delivery: true },
+    });
+
+    if (!order) {
+      throw new TRPCError({ code: "NOT_FOUND", message: "Order not found." });
+    }
+
+    if (
+      input.role === "BUYER" &&
+      input.handoverPin &&
+      order.delivery?.recipientHandoverCode &&
+      input.handoverPin.trim() !== order.delivery.recipientHandoverCode.trim()
+    ) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "Invalid handover PIN. Please check your unlocked 4-digit PIN.",
+      });
+    }
+
+    const sellerConfirmed =
+      order.sellerHandoverConfirmed || input.role === "SELLER";
+    const buyerConfirmed =
+      order.buyerReceiptConfirmed || input.role === "BUYER";
+
+    const nextStatus = buyerConfirmed ? "DELIVERED" : order.status;
+
+    const [updated] = await this.db
+      .update(orders)
+      .set({
+        sellerHandoverConfirmed: sellerConfirmed,
+        buyerReceiptConfirmed: buyerConfirmed,
+        status: nextStatus,
+        updatedAt: new Date(),
+      })
+      .where(eq(orders.id, order.id))
+      .returning();
+
+    if (buyerConfirmed && order.delivery?.id) {
+      await this.db
+        .update(deliveries)
+        .set({ status: "DELIVERED", deliveredAt: new Date(), updatedAt: new Date() })
+        .where(eq(deliveries.id, order.delivery.id));
+    }
+
+    await this.db.insert(orderTimeline).values({
+      orderId: order.id,
+      status: nextStatus,
+      actorId,
+      notes:
+        input.role === "BUYER"
+          ? "Buyer confirmed physical inspection & receipt in P2P Escrow."
+          : "Seller confirmed item handover to buyer.",
+    });
+
+    await recordAuditLog({
+      db: this.db,
+      actorId,
+      action: `P2P_${input.role}_CONFIRMED`,
+      targetType: "order",
+      targetId: order.id,
+      metadata: { sellerConfirmed, buyerConfirmed, nextStatus },
+    });
+
+    return updated;
+  }
+
   async getSellerOrders(sellerId: string) {
     return this.db.query.orders.findMany({
       where: eq(orders.sellerId, sellerId),
       orderBy: [desc(orders.createdAt)],
       with: {
-        product: { with: { images: true } },
-        payments: true,
+        product: { with: { images: true, campus: true } },
+        buyer: { with: { profile: true } },
+        payments: { with: { evidence: true } },
         payout: true,
         delivery: true,
       },

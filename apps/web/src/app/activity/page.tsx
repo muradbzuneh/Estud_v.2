@@ -11,75 +11,133 @@ import {
   Check,
   Eye,
   EyeOff,
-  AlertTriangle,
   ArrowLeftRight,
   Package,
   Building2,
-  MapPin,
   ChevronRight,
   Sparkles,
-  ExternalLink,
+  CreditCard,
+  BadgeCheck,
+  Send,
 } from "lucide-react";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
-
-interface MockOrder {
-  id: string;
-  orderNumber: string;
-  itemTitle: string;
-  itemImage: string;
-  price: number;
-  escrowFee: number;
-  total: number;
-  campusHub: string;
-  sellerName: string;
-  status: "evidence_submitted" | "escrow_verified" | "at_hub" | "completed";
-  verificationPin: string;
-  transactionRef: string;
-  paymentMethod: string;
-  date: string;
-}
-
-const SAMPLE_ORDERS: MockOrder[] = [
-  {
-    id: "ord-1",
-    orderNumber: "EST-84920",
-    itemTitle: "Laptop Dell Inspiron 15 (11th Gen Core i5, 16GB RAM)",
-    itemImage: "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205480/estud/products/i1rk4m8ywq8mccyfzuv1.jpg",
-    price: 18000,
-    escrowFee: 900,
-    total: 18900,
-    campusHub: "AAU 4 Kilo - Science Faculty Partner Desk",
-    sellerName: "Yohannes M.",
-    status: "at_hub",
-    verificationPin: "7294",
-    transactionRef: "FT26094829104",
-    paymentMethod: "Telebirr",
-    date: "Today, 10:45 AM",
-  },
-  {
-    id: "ord-2",
-    orderNumber: "EST-84119",
-    itemTitle: "Sony Noise-Canceling Wireless Earbuds",
-    itemImage: "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205483/estud/products/vmgc9gbcyr8x8w2sej01.jpg",
-    price: 2500,
-    escrowFee: 125,
-    total: 2625,
-    campusHub: "AAiT 5 Kilo - Engineering Hub",
-    sellerName: "Alazar T.",
-    status: "escrow_verified",
-    verificationPin: "4108",
-    transactionRef: "CBE-1092837482",
-    paymentMethod: "CBE Birr",
-    date: "Yesterday",
-  },
-];
+import { ImageUploader } from "@/components/image-uploader";
+import { trpc } from "@/trpc/client";
 
 export default function ActivityPage() {
-  const [activeTab, setActiveTab] = useState<"purchases" | "sales" | "exchanges">("purchases");
+  const [activeTab, setActiveTab] = useState<
+    "purchases" | "sales" | "exchanges" | "credentials"
+  >("purchases");
   const [showPin, setShowPin] = useState<Record<string, boolean>>({});
   const [copiedPin, setCopiedPin] = useState<string | null>(null);
   const [completedOrderIds, setCompletedOrderIds] = useState<Record<string, boolean>>({});
+
+  // Posting Fee Proof state (per listing)
+  const [payingListingId, setPayingListingId] = useState<string | null>(null);
+  const [feeChannel, setFeeChannel] = useState<"TELEBIRR" | "CBE_TRANSFER">("TELEBIRR");
+  const [feeRef, setFeeRef] = useState("");
+  const [feeScreenshots, setFeeScreenshots] = useState<string[]>([]);
+  const [feeStatusMsg, setFeeStatusMsg] = useState<string | null>(null);
+
+  // Exchange Fee Proof state
+  const [payingExchangeId, setPayingExchangeId] = useState<string | null>(null);
+  const [exFeeChannel, setExFeeChannel] = useState<"TELEBIRR" | "CBE_TRANSFER">("TELEBIRR");
+  const [exFeeRef, setExFeeRef] = useState("");
+
+  // Optional KYC Credentials form state
+  const [studentIdNumber, setStudentIdNumber] = useState("");
+  const [nationalIdNumber, setNationalIdNumber] = useState("");
+  const [telegramHandle, setTelegramHandle] = useState("");
+  const [whatsappNumber, setWhatsappNumber] = useState("");
+  const [payoutChannel, setPayoutChannel] = useState<"TELEBIRR" | "CBE_TRANSFER">("TELEBIRR");
+  const [payoutAccountNumber, setPayoutAccountNumber] = useState("");
+  const [payoutAccountName, setPayoutAccountName] = useState("");
+  const [idDocUrls, setIdDocUrls] = useState<string[]>([]);
+  const [kycSuccessMsg, setKycSuccessMsg] = useState<string | null>(null);
+
+  const settingsQuery = trpc.finance.getPlatformSettings.useQuery();
+  const ordersQuery = trpc.orders.listMobileOrders.useQuery(
+    { buyerId: "me" },
+    { retry: false, refetchOnWindowFocus: false }
+  );
+  const sellerOrdersQuery = trpc.orders.listSellerMobileOrders.useQuery(
+    { sellerId: "me" },
+    { retry: false, refetchOnWindowFocus: false }
+  );
+  const myListingsQuery = trpc.products.listMyMobileListings.useQuery(
+    { sellerId: "me" },
+    { retry: false, refetchOnWindowFocus: false }
+  );
+  const exchangesQuery = trpc.exchanges.listMobileExchanges.useQuery(
+    { requesterId: "me" },
+    { retry: false, refetchOnWindowFocus: false }
+  );
+  const credentialsQuery = trpc.auth.getMyCredentials.useQuery(
+    undefined,
+    { retry: false, refetchOnWindowFocus: false }
+  );
+
+  React.useEffect(() => {
+    const c: any = credentialsQuery.data;
+    if (!c) return;
+    if (c.studentIdNumber) setStudentIdNumber(c.studentIdNumber);
+    if (c.nationalIdNumber) setNationalIdNumber(c.nationalIdNumber);
+    if (c.telegramHandle) setTelegramHandle(c.telegramHandle);
+    if (c.whatsappNumber) setWhatsappNumber(c.whatsappNumber);
+    if (c.payoutChannel === "CBE_TRANSFER" || c.payoutChannel === "TELEBIRR") {
+      setPayoutChannel(c.payoutChannel);
+    }
+    if (c.payoutAccountNumber) setPayoutAccountNumber(c.payoutAccountNumber);
+    if (c.payoutAccountName) setPayoutAccountName(c.payoutAccountName);
+    if (c.idDocumentUrl) setIdDocUrls([c.idDocumentUrl]);
+  }, [credentialsQuery.data]);
+
+  const submitPostingFeeMutation = trpc.products.submitPostingFeePayment.useMutation({
+    onSuccess: () => {
+      setPayingListingId(null);
+      setFeeRef("");
+      setFeeScreenshots([]);
+      setFeeStatusMsg("Posting fee proof submitted! Admin will verify and publish your listing.");
+      myListingsQuery.refetch();
+      setTimeout(() => setFeeStatusMsg(null), 5000);
+    },
+  });
+
+  const confirmHandoverMutation = trpc.orders.confirmP2PHandover.useMutation({
+    onSuccess: (_, vars) => {
+      if (vars.role === "BUYER") {
+        setCompletedOrderIds((prev) => ({ ...prev, [vars.orderId]: true }));
+      }
+      ordersQuery.refetch();
+      sellerOrdersQuery.refetch();
+    },
+  });
+
+  const submitExchangeFeeMutation = trpc.exchanges.submitExchangeFeeProof.useMutation({
+    onSuccess: () => {
+      setPayingExchangeId(null);
+      setExFeeRef("");
+      exchangesQuery.refetch();
+    },
+  });
+
+  const submitCredentialsMutation = trpc.auth.submitCredentials.useMutation({
+    onSuccess: () => {
+      setKycSuccessMsg("Trader credentials submitted for optional verification!");
+      credentialsQuery.refetch();
+      setTimeout(() => setKycSuccessMsg(null), 4000);
+    },
+  });
+
+  const realOrders = ordersQuery.data ?? [];
+  const realSellerOrders = sellerOrdersQuery.data ?? [];
+  const realListings = myListingsQuery.data ?? [];
+  const realExchanges = exchangesQuery.data ?? [];
+  const creds: any = credentialsQuery.data;
+
+  const telebirrAccount = settingsQuery.data?.telebirrAccount || "+251911002233 (Bekise Escrow)";
+  const cbeAccount = settingsQuery.data?.cbeAccount || "1000234567891 (Bekise Marketplace)";
 
   const togglePinVisibility = (orderId: string) => {
     setShowPin((prev) => ({ ...prev, [orderId]: !prev[orderId] }));
@@ -91,197 +149,228 @@ export default function ActivityPage() {
     setTimeout(() => setCopiedPin(null), 2500);
   };
 
-  const handleConfirmHandover = (orderId: string) => {
-    setCompletedOrderIds((prev) => ({ ...prev, [orderId]: true }));
-  };
-
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-twilight-900 text-slate-900 dark:text-white transition-colors duration-200">
+    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 transition-colors duration-200">
       <Navbar />
 
       <main className="flex-1 max-w-6xl mx-auto w-full px-4 sm:px-6 py-8">
         {/* Breadcrumb Navigation */}
-        <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-twilight-300 mb-6">
-          <Link href="/" className="hover:text-brand-600 dark:hover:text-brand-400 transition">Home</Link>
-          <ChevronRight className="h-3.5 w-3.5 text-slate-400 dark:text-twilight-300" />
-          <span className="text-slate-900 dark:text-white font-bold">SafeTrade Escrow Activity</span>
+        <div className="flex items-center gap-2 text-xs text-slate-500 mb-6">
+          <Link href="/" className="hover:text-brand-600 transition">Home</Link>
+          <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
+          <span className="text-slate-900 font-bold">Listings, P2P Orders &amp; Credentials</span>
         </div>
 
         {/* Title & Trust Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
           <div>
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/15 dark:bg-amber-400/10 border border-amber-400/30 px-3 py-1 text-xs font-bold text-amber-600 dark:text-amber-400 mb-2 shadow-xs">
-              <ShieldCheck className="h-3.5 w-3.5 text-amber-500" /> 100% Escrow Protection
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
-              Escrow Orders & Activity
+            <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+              Orders, Listings &amp; P2P Activity
             </h1>
-            <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-twilight-300">
-              Manage your purchases, 4-digit inspection PINs, seller payouts, and barter proposals.
+            <p className="mt-1 text-xs sm:text-sm text-slate-500">
+              Manage purchases, seller posting fees, barter swaps, and optional trader verification.
             </p>
           </div>
 
           <Link
             href="/sell"
-            className="inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-amber-400 via-amber-500 to-yellow-400 hover:from-amber-500 hover:to-yellow-500 text-slate-950 px-6 py-3 text-xs font-bold transition shadow-md shadow-amber-400/20 active:scale-95"
+            className="inline-flex items-center justify-center gap-2 rounded-full bg-[#059669] hover:bg-[#047857] text-white px-6 py-3 text-xs font-bold transition shadow-md shadow-emerald-600/20 active:scale-95"
           >
-            <Sparkles className="h-3.5 w-3.5" /> Sell Another Item (0% Fee)
+            <Sparkles className="h-3.5 w-3.5" /> Post a New Item
           </Link>
         </div>
 
         {/* Navigation Tabs */}
-        <div className="flex border-b border-slate-200 dark:border-twilight-700 gap-8 text-sm font-bold mb-6">
+        <div className="flex flex-wrap border-b border-slate-200 gap-6 sm:gap-8 text-sm font-bold mb-6">
           <button
             onClick={() => setActiveTab("purchases")}
-            className={`pb-3 transition relative ${
+            className={`pb-3 transition relative cursor-pointer ${
               activeTab === "purchases"
-                ? "text-brand-600 dark:text-brand-400 after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-brand-600 dark:after:bg-brand-400"
-                : "text-slate-500 dark:text-twilight-300 hover:text-slate-800 dark:hover:text-white"
+                ? "text-[#F97316] after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-[#F97316]"
+                : "text-slate-500 hover:text-slate-800"
             }`}
           >
-            My Purchases ({SAMPLE_ORDERS.length})
+            My Purchases ({realOrders.length})
           </button>
 
           <button
             onClick={() => setActiveTab("sales")}
-            className={`pb-3 transition relative ${
+            className={`pb-3 transition relative cursor-pointer ${
               activeTab === "sales"
-                ? "text-brand-600 dark:text-brand-400 after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-brand-600 dark:after:bg-brand-400"
-                : "text-slate-500 dark:text-twilight-300 hover:text-slate-800 dark:hover:text-white"
+                ? "text-[#059669] after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-[#059669]"
+                : "text-slate-500 hover:text-slate-800"
             }`}
           >
-            My Sales & Payouts (1)
+            My Listings &amp; Sales ({realListings.length})
           </button>
 
           <button
             onClick={() => setActiveTab("exchanges")}
-            className={`pb-3 transition relative ${
+            className={`pb-3 transition relative cursor-pointer ${
               activeTab === "exchanges"
-                ? "text-brand-600 dark:text-brand-400 after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-brand-600 dark:after:bg-brand-400"
-                : "text-slate-500 dark:text-twilight-300 hover:text-slate-800 dark:hover:text-white"
+                ? "text-[#2563EB] after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-[#2563EB]"
+                : "text-slate-500 hover:text-slate-800"
             }`}
           >
-            Exchange Proposals (2)
+            Exchange Proposals ({realExchanges.length})
+          </button>
+
+          <button
+            onClick={() => setActiveTab("credentials")}
+            className={`pb-3 transition relative cursor-pointer flex items-center gap-1.5 ${
+              activeTab === "credentials"
+                ? "text-slate-900 after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-slate-900"
+                : "text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            <BadgeCheck className="h-4 w-4" />
+            Trader Credentials ({creds?.kycStatus || "UNVERIFIED"})
           </button>
         </div>
 
         {/* Tab 1: Purchases & Escrow PINs */}
         {activeTab === "purchases" && (
-          <div className="space-y-6">
-            {SAMPLE_ORDERS.map((order) => {
-              const isCompleted = completedOrderIds[order.id] || order.status === "completed";
+          <div className="space-y-4">
+            {ordersQuery.isLoading && (
+              <div className="text-center py-16 text-slate-500 text-sm">Loading orders…</div>
+            )}
+            {!ordersQuery.isLoading && realOrders.length === 0 && (
+              <div className="bg-white rounded-3xl border border-slate-200/90 p-10 text-center shadow-xs">
+                <Package className="h-10 w-10 mx-auto mb-3 text-slate-300" />
+                <p className="font-bold text-slate-900 mb-1">No in-app P2P purchases yet</p>
+                <p className="text-xs text-slate-500 mb-4">
+                  Browse the marketplace — deal directly with sellers or choose optional SafeTrade Escrow.
+                </p>
+                <Link
+                  href="/"
+                  className="inline-flex items-center gap-2 rounded-full bg-[#F97316] hover:bg-[#EA580C] text-white px-5 py-2 text-xs font-bold transition"
+                >
+                  Browse Marketplace
+                </Link>
+              </div>
+            )}
+            {realOrders.map((order: any) => {
+              const isCompleted = completedOrderIds[order.id] || order.status === "COMPLETED";
+              const pin: string | null = order.recipientHandoverCode ?? null;
+              const isLocked = !pin;
 
               return (
                 <div
                   key={order.id}
-                  className="bg-white dark:bg-twilight-800 rounded-3xl border border-slate-200/90 dark:border-twilight-700 p-6 sm:p-8 shadow-sm transition hover:shadow-md space-y-6"
+                  className="bg-white rounded-[24px] border border-slate-200/80 p-6 shadow-xs transition hover:shadow-md space-y-4"
                 >
-                  {/* Order Top Bar */}
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-twilight-700 pb-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
                     <div className="flex items-center gap-3">
-                      <div className="h-10 w-10 rounded-2xl bg-brand-500/10 dark:bg-twilight-750 text-brand-600 dark:text-brand-400 flex items-center justify-center font-bold text-xs">
-                        <Package className="h-5 w-5" />
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-bold text-slate-900 dark:text-white font-mono">{order.orderNumber}</span>
-                          <span className="text-xs text-slate-400 dark:text-twilight-300">&bull; {order.date}</span>
+                      {order.product?.images?.[0]?.imageUrl ? (
+                        <img
+                          src={order.product.images[0].imageUrl}
+                          alt={order.product.title}
+                          className="h-14 w-14 rounded-2xl object-cover bg-slate-100 shrink-0"
+                        />
+                      ) : (
+                        <div className="h-12 w-12 rounded-2xl bg-orange-50 text-[#F97316] flex items-center justify-center font-bold text-xs shrink-0">
+                          <Package className="h-5 w-5" />
                         </div>
-                        <p className="text-[11px] text-slate-500 dark:text-twilight-300">Seller: <strong className="text-slate-700 dark:text-white">{order.sellerName}</strong></p>
+                      )}
+                      <div>
+                        <h4 className="text-sm font-bold text-slate-900 leading-snug">
+                          {order.product?.title ?? "Item"}
+                        </h4>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          <span className="font-mono font-semibold text-slate-700">
+                            {order.orderNumber ?? order.id.slice(0, 10).toUpperCase()}
+                          </span>{" "}
+                          &bull; {new Date(order.createdAt ?? Date.now()).toLocaleDateString()} &bull; Seller:{" "}
+                          <strong className="text-slate-800">
+                            {order.product?.seller?.profile?.fullName ?? order.product?.seller?.name ?? "Seller"}
+                          </strong>{" "}
+                          &bull; {order.product?.campus?.name ?? "Campus Meetup"}
+                        </p>
                       </div>
                     </div>
 
-                    {/* Status Badge */}
-                    <div>
-                      {isCompleted ? (
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/20 px-3 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-400">
-                          <CheckCircle2 className="h-3.5 w-3.5" /> Order Completed & Inspected
-                        </span>
-                      ) : order.status === "at_hub" ? (
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 border border-amber-500/20 px-3 py-1 text-xs font-bold text-amber-700 dark:text-amber-400 animate-pulse">
-                          <Clock className="h-3.5 w-3.5" /> Ready for Inspection at Hub
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-500/15 border border-brand-500/20 px-3 py-1 text-xs font-bold text-brand-600 dark:text-brand-400">
-                          <ShieldCheck className="h-3.5 w-3.5" /> Escrow Payment Verified
-                        </span>
-                      )}
+                    <div className="flex sm:flex-col sm:items-end justify-between gap-1.5 shrink-0">
+                      <span
+                        className={`text-xs font-bold ${
+                          isCompleted
+                            ? "text-[#059669]"
+                            : order.status === "PAYMENT_VERIFIED" || order.status === "AT_HUB"
+                            ? "text-[#F97316]"
+                            : "text-slate-600"
+                        }`}
+                      >
+                        {isCompleted
+                          ? "Completed & Released"
+                          : order.status === "PAYMENT_VERIFIED" || order.status === "AT_HUB"
+                          ? "Verified · Ready for Handover PIN"
+                          : order.status ?? "Pending"}
+                      </span>
+                      <span className="text-sm font-black text-slate-900">
+                        ETB {Number(order.totalPayable ?? order.itemValue ?? 0).toLocaleString()}
+                      </span>
                     </div>
                   </div>
 
-                  {/* Order Content */}
-                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-                    {/* Item Details */}
-                    <div className="lg:col-span-6 flex gap-4">
-                      <img
-                        src={order.itemImage}
-                        alt={order.itemTitle}
-                        className="h-24 w-24 rounded-2xl object-cover bg-slate-100 dark:bg-twilight-750 shrink-0 border border-slate-200/80 dark:border-twilight-700"
-                      />
-                      <div className="space-y-1">
-                        <h4 className="text-sm font-bold text-slate-900 dark:text-white leading-snug">{order.itemTitle}</h4>
-                        <div className="flex items-center gap-1 text-xs text-slate-500 dark:text-twilight-300">
-                          <Building2 className="h-3.5 w-3.5 text-brand-500" />
-                          <span>{order.campusHub}</span>
-                        </div>
-                        <div className="text-xs text-slate-600 dark:text-twilight-300 pt-1">
-                          Payment: <span className="font-semibold text-slate-900 dark:text-white">{order.paymentMethod}</span> ({order.transactionRef})
-                        </div>
-                        <div className="text-sm font-black text-slate-900 dark:text-white pt-1">
-                          Total Escrow: ETB {order.total.toLocaleString()}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Secret 4-Digit Inspection PIN Box */}
-                    <div className="lg:col-span-6 rounded-2xl bg-gradient-to-br from-brand-50/50 to-slate-50 dark:from-twilight-750/70 dark:to-twilight-800/80 p-5 border border-brand-100/60 dark:border-twilight-700 space-y-3">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <Lock className="h-4 w-4 text-amber-500" />
-                          <span className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
-                            Secret Inspection PIN
-                          </span>
-                        </div>
-                        <button
-                          onClick={() => togglePinVisibility(order.id)}
-                          className="flex items-center gap-1 text-[11px] font-semibold text-brand-600 dark:text-brand-400 hover:underline"
-                        >
-                          {showPin[order.id] ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                          {showPin[order.id] ? "Hide" : "Reveal PIN"}
-                        </button>
-                      </div>
-
-                      <div className="flex items-center justify-between bg-white dark:bg-twilight-900 rounded-xl p-3 border border-brand-200/50 dark:border-twilight-700 shadow-xs">
-                        <span className="font-mono text-xl font-black tracking-widest text-slate-900 dark:text-white">
-                          {showPin[order.id] ? order.verificationPin : "••••"}
+                  {/* Clean Paragraph & Bold Text PIN / Status Row (no nested boxes) */}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-3">
+                        <span className="inline-flex items-center gap-1.5 font-bold text-slate-900">
+                          <Lock className="h-3.5 w-3.5 text-[#F97316]" />
+                          P2P Handover PIN:
                         </span>
-                        <button
-                          onClick={() => copyPin(order.verificationPin, order.id)}
-                          className="flex items-center gap-1 rounded-lg border border-brand-200 dark:border-twilight-700 bg-brand-50/50 dark:bg-twilight-750 px-3 py-1.5 text-xs font-bold text-brand-600 dark:text-brand-400 hover:bg-brand-100 dark:hover:bg-twilight-700 transition"
-                        >
-                          {copiedPin === order.id ? <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-                          {copiedPin === order.id ? "Copied" : "Copy"}
-                        </button>
+                        <span className="font-mono text-lg font-black tracking-widest text-slate-900">
+                          {isLocked ? "• • • •" : showPin[order.id] ? pin : "••••"}
+                        </span>
+                        {!isLocked && (
+                          <div className="flex items-center gap-3">
+                            <button
+                              type="button"
+                              onClick={() => togglePinVisibility(order.id)}
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-[#F97316] hover:underline cursor-pointer"
+                            >
+                              {showPin[order.id] ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                              {showPin[order.id] ? "Hide" : "Reveal"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => copyPin(pin!, order.id)}
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 hover:text-[#F97316] cursor-pointer"
+                            >
+                              {copiedPin === order.id ? <Check className="h-3.5 w-3.5 text-[#059669]" /> : <Copy className="h-3.5 w-3.5" />}
+                              {copiedPin === order.id ? "Copied" : "Copy"}
+                            </button>
+                          </div>
+                        )}
                       </div>
-
-                      <p className="text-[11px] text-slate-500 dark:text-twilight-300 leading-relaxed">
-                        <strong className="text-slate-700 dark:text-white">SafeTrade Rule:</strong> Inspect the product thoroughly at the campus desk. Only provide this 4-digit PIN to the agent once you are 100% satisfied.
+                      <p className="text-xs text-slate-500 leading-relaxed">
+                        {isLocked ? (
+                          <>
+                            <strong className="text-slate-800">Pending Verification:</strong> PIN unlocks once Admin verifies your payment receipt.
+                          </>
+                        ) : (
+                          <>
+                            <strong className="text-slate-800">SafeTrade Rule:</strong> Inspect the item in person before confirming handover and releasing funds.
+                          </>
+                        )}
                       </p>
-
-                      {!isCompleted && order.status === "at_hub" && (
-                        <div className="flex gap-2 pt-2">
-                          <button
-                            onClick={() => handleConfirmHandover(order.id)}
-                            className="flex-1 rounded-full bg-emerald-600 py-2.5 text-xs font-bold text-white hover:bg-emerald-700 transition shadow-sm"
-                          >
-                            I Inspected & Accept Item
-                          </button>
-                          <button className="rounded-full border border-rose-200 dark:border-rose-900/60 bg-white dark:bg-twilight-900 px-4 py-2.5 text-xs font-bold text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition">
-                            Dispute
-                          </button>
-                        </div>
-                      )}
                     </div>
+
+                    {!isCompleted && !isLocked && (order.status === "PAYMENT_VERIFIED" || order.status === "AT_HUB" || order.status === "IN_DELIVERY" || order.status === "DELIVERED") && (
+                      <button
+                        disabled={confirmHandoverMutation.isPending}
+                        onClick={() =>
+                          confirmHandoverMutation.mutate({
+                            orderId: order.id,
+                            role: "BUYER",
+                            handoverPin: pin || undefined,
+                          })
+                        }
+                        className="rounded-full bg-[#F97316] hover:bg-[#EA580C] px-6 py-2.5 text-xs font-bold text-white transition shadow-sm cursor-pointer disabled:opacity-50 shrink-0"
+                      >
+                        {confirmHandoverMutation.isPending ? "Releasing..." : "I Inspected & Accept Item"}
+                      </button>
+                    )}
                   </div>
                 </div>
               );
@@ -289,67 +378,463 @@ export default function ActivityPage() {
           </div>
         )}
 
-        {/* Tab 2: Sales & Payouts */}
+        {/* Tab 2: My Listings & Sales */}
         {activeTab === "sales" && (
-          <div className="bg-white dark:bg-twilight-800 rounded-3xl border border-slate-200/90 dark:border-twilight-700 p-6 sm:p-8 shadow-sm space-y-6">
-            <div className="flex items-center justify-between border-b border-slate-100 dark:border-twilight-700 pb-4">
-              <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-white">Thomas' Calculus (14th Edition Hardcover)</h3>
-                <p className="text-xs text-slate-500 dark:text-twilight-300">Buyer: Almaz K. &bull; Campus Drop-off: AAU 4 Kilo Desk</p>
-              </div>
-              <span className="rounded-full bg-emerald-500/15 border border-emerald-500/20 text-emerald-700 dark:text-emerald-400 px-3 py-1 text-xs font-bold">
-                Payout Pending PIN Handover
-              </span>
+          <div className="space-y-8">
+            {feeStatusMsg && (
+              <p className="text-xs font-bold text-[#059669] flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                <span>{feeStatusMsg}</span>
+              </p>
+            )}
+
+            <div className="space-y-4">
+              <h2 className="text-sm font-bold uppercase tracking-wider text-slate-500">
+                My Submitted Listings ({realListings.length})
+              </h2>
+
+              {myListingsQuery.isLoading && (
+                <div className="text-center py-12 text-slate-500 text-sm">Loading listings…</div>
+              )}
+
+              {!myListingsQuery.isLoading && realListings.length === 0 && (
+                <div className="bg-white rounded-3xl border border-slate-200/90 p-10 text-center shadow-xs">
+                  <Package className="h-10 w-10 mx-auto mb-3 text-slate-300" />
+                  <p className="font-bold text-slate-900 mb-1">No listings yet</p>
+                  <p className="text-xs text-slate-500 mb-4">
+                    Submit your item for online review, pay the posting fee, and go live across campuses.
+                  </p>
+                  <Link
+                    href="/sell"
+                    className="inline-flex items-center gap-2 rounded-full bg-[#059669] hover:bg-[#047857] text-white px-5 py-2 text-xs font-bold transition"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" /> Start Selling
+                  </Link>
+                </div>
+              )}
+
+              {realListings.map((listing: any) => {
+                const feeDue = Number(listing.commissionAmount ?? 0);
+                const isAwaitingFee = listing.status === "ACCEPTED_AWAITING_FEE";
+                const isFeeSubmitted = listing.status === "FEE_SUBMITTED";
+                const isFormOpen = payingListingId === listing.id;
+
+                return (
+                  <div
+                    key={listing.id}
+                    className="bg-white rounded-[24px] border border-slate-200/80 p-6 shadow-xs space-y-4"
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <h3 className="text-base font-bold text-slate-900">{listing.title}</h3>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          {listing.campus?.name ?? "Campus"} &bull;{" "}
+                          <strong className="text-slate-900">
+                            ETB {Number(listing.publishedPrice ?? listing.proposedPrice ?? 0).toLocaleString()}
+                          </strong>
+                        </p>
+                      </div>
+                      <span
+                        className={`text-xs font-bold ${
+                          listing.status === "APPROVED"
+                            ? "text-[#059669]"
+                            : listing.status === "REJECTED"
+                            ? "text-rose-600"
+                            : isFeeSubmitted
+                            ? "text-[#2563EB]"
+                            : "text-[#F97316]"
+                        }`}
+                      >
+                        {listing.status === "APPROVED"
+                          ? "Live on Marketplace"
+                          : listing.status === "ACCEPTED_AWAITING_FEE"
+                          ? `Accepted · Pay ETB ${feeDue.toFixed(2)} Fee`
+                          : listing.status === "FEE_SUBMITTED"
+                          ? "Fee Proof Submitted · Verifying"
+                          : listing.status === "REJECTED"
+                          ? "Rejected by Admin"
+                          : listing.status === "PENDING_VALUATION"
+                          ? "Pending Online Review"
+                          : listing.status ?? "Pending"}
+                      </span>
+                    </div>
+
+                    {isAwaitingFee && (
+                      <div className="border-t border-slate-100 pt-3.5 space-y-3 text-xs">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <p className="text-slate-600 leading-relaxed">
+                            <strong className="text-slate-900">
+                              Posting Fee Due (ETB {feeDue.toFixed(2)}):
+                            </strong>{" "}
+                            Transfer to Telebirr (<strong>{telebirrAccount}</strong>) or CBE (<strong>{cbeAccount}</strong>) and submit your SMS reference.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPayingListingId(isFormOpen ? null : listing.id);
+                              setFeeRef("");
+                              setFeeScreenshots([]);
+                            }}
+                            className="inline-flex items-center gap-1.5 rounded-full bg-[#059669] hover:bg-[#047857] text-white px-4 py-2 text-xs font-bold cursor-pointer shrink-0"
+                          >
+                            <CreditCard className="h-3.5 w-3.5" />
+                            {isFormOpen ? "Close Payment Form" : "Pay Posting Fee"}
+                          </button>
+                        </div>
+
+                        {isFormOpen && (
+                          <form
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              submitPostingFeeMutation.mutate({
+                                productId: listing.id,
+                                channel: feeChannel,
+                                bankTransactionReference: feeRef.trim(),
+                                screenshotUrl: feeScreenshots[0] || undefined,
+                              });
+                            }}
+                            className="space-y-3.5 pt-2 border-t border-slate-100"
+                          >
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              <div>
+                                <label className="block text-[11px] font-semibold text-slate-700 mb-1.5">Payment Channel</label>
+                                <select
+                                  value={feeChannel}
+                                  onChange={(e) => setFeeChannel(e.target.value as any)}
+                                  className="w-full h-10 rounded-full border border-transparent bg-[#F3F5F9] px-4 text-xs text-slate-900 focus:bg-white focus:border-[#059669]/60 focus:ring-4 focus:ring-[#059669]/10 focus:outline-none"
+                                >
+                                  <option value="TELEBIRR">Telebirr</option>
+                                  <option value="CBE_TRANSFER">CBE / CBE Birr</option>
+                                </select>
+                              </div>
+                              <div>
+                                <label className="block text-[11px] font-semibold text-slate-700 mb-1.5">SMS Transaction Reference *</label>
+                                <input
+                                  type="text"
+                                  required
+                                  value={feeRef}
+                                  onChange={(e) => setFeeRef(e.target.value)}
+                                  placeholder="e.g. 7GA829104 or FT260948"
+                                  className="w-full h-10 rounded-full border border-transparent bg-[#F3F5F9] px-4 text-xs font-mono text-slate-900 focus:bg-white focus:border-[#059669]/60 focus:ring-4 focus:ring-[#059669]/10 focus:outline-none"
+                                />
+                              </div>
+                            </div>
+
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-700 mb-1.5">Receipt Screenshot (Optional)</label>
+                              <ImageUploader value={feeScreenshots} onChange={setFeeScreenshots} maxImages={1} />
+                            </div>
+
+                            <button
+                              type="submit"
+                              disabled={submitPostingFeeMutation.isPending}
+                              className="inline-flex items-center gap-2 rounded-full bg-[#059669] hover:bg-[#047857] text-white px-6 py-2.5 text-xs font-bold shadow-md shadow-emerald-600/20 cursor-pointer disabled:opacity-50"
+                            >
+                              <Send className="h-3.5 w-3.5" />
+                              {submitPostingFeeMutation.isPending ? "Submitting Proof..." : `Submit ETB ${feeDue.toFixed(2)} Fee Proof`}
+                            </button>
+                          </form>
+                        )}
+                      </div>
+                    )}
+
+                    {isFeeSubmitted && (
+                      <p className="border-t border-slate-100 pt-3 text-xs text-slate-600">
+                        <strong className="text-[#2563EB]">In Verification Queue:</strong> Your posting fee receipt is being reviewed by Admin and will go live automatically once verified.
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
             </div>
 
-            <div className="rounded-2xl bg-slate-50 dark:bg-twilight-750 p-4 text-xs space-y-2 border border-slate-200/70 dark:border-twilight-700">
-              <div className="flex justify-between text-slate-600 dark:text-twilight-300">
-                <span>Approved Item Price:</span>
-                <span className="font-bold text-slate-900 dark:text-white">ETB 600</span>
-              </div>
-              <div className="flex justify-between text-slate-600 dark:text-twilight-300">
-                <span>Seller Service Fee (Estud Promotion):</span>
-                <span className="font-bold text-emerald-600 dark:text-emerald-400">0% (ETB 0.00)</span>
-              </div>
-              <div className="border-t border-slate-200 dark:border-twilight-700 pt-2 flex justify-between font-bold text-slate-900 dark:text-white text-sm">
-                <span>Your Net Payout (Telebirr 0911***23):</span>
-                <span className="text-emerald-600 dark:text-emerald-400 font-black">ETB 600</span>
-              </div>
-            </div>
+            {/* Incoming Seller Orders (In-App P2P SafeTrade) */}
+            <div className="space-y-4 pt-4 border-t border-slate-200">
+              <h2 className="text-sm font-bold uppercase tracking-wider text-slate-500">
+                Incoming P2P SafeTrade Orders ({realSellerOrders.length})
+              </h2>
 
-            <p className="text-xs text-slate-500 dark:text-twilight-300">
-              Drop off this book at the AAU 4-Kilo partner desk before 5:00 PM. Once the buyer enters their 4-digit PIN, your ETB 600 will be instantly disbursed to your Telebirr wallet.
-            </p>
+              {realSellerOrders.length === 0 ? (
+                <p className="text-xs text-slate-500">
+                  No incoming in-app P2P orders yet. Buyers can also contact you directly if enabled on your listing.
+                </p>
+              ) : (
+                realSellerOrders.map((order: any) => (
+                  <div
+                    key={order.id}
+                    className="bg-white rounded-[24px] border border-slate-200/80 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs"
+                  >
+                    <div>
+                      <div className="font-bold text-slate-900 text-sm">
+                        {order.product?.title || "Item"} — {order.orderNumber}
+                      </div>
+                      <p className="text-slate-500 mt-1">
+                        Buyer: <strong className="text-slate-800">{order.buyer?.profile?.fullName || order.buyer?.name || "Student Buyer"}</strong> &bull; Value: <strong className="text-slate-900">ETB {Number(order.itemValue || 0).toLocaleString()}</strong> &bull; Status: <strong className="text-[#059669]">{order.status}</strong>
+                        {order.sellerHandoverConfirmed ? " · Handover Confirmed ✓" : ""}
+                      </p>
+                    </div>
+                    {!order.sellerHandoverConfirmed && order.status === "PAYMENT_VERIFIED" && (
+                      <button
+                        type="button"
+                        disabled={confirmHandoverMutation.isPending}
+                        onClick={() =>
+                          confirmHandoverMutation.mutate({
+                            orderId: order.id,
+                            role: "SELLER",
+                          })
+                        }
+                        className="rounded-full bg-[#059669] hover:bg-[#047857] text-white px-4 py-2 text-xs font-bold cursor-pointer shrink-0"
+                      >
+                        Confirm Item Handed Over
+                      </button>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
           </div>
         )}
 
         {/* Tab 3: Exchange Proposals */}
         {activeTab === "exchanges" && (
           <div className="space-y-4">
-            <div className="bg-white dark:bg-twilight-800 rounded-3xl border border-slate-200/90 dark:border-twilight-700 p-6 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-2xl bg-brand-500/10 dark:bg-twilight-750 text-brand-600 dark:text-brand-400 flex items-center justify-center font-bold">
-                  <ArrowLeftRight className="h-5 w-5" />
+            {exchangesQuery.isLoading && (
+              <div className="text-center py-16 text-slate-500 text-sm">Loading exchanges…</div>
+            )}
+            {!exchangesQuery.isLoading && realExchanges.length === 0 && (
+              <div className="bg-white rounded-3xl border border-slate-200/90 p-10 text-center shadow-xs">
+                <ArrowLeftRight className="h-10 w-10 mx-auto mb-3 text-slate-300" />
+                <p className="font-bold text-slate-900 mb-1">No exchange proposals yet</p>
+                <p className="text-xs text-slate-500">
+                  Open any product and propose an item exchange.
+                </p>
+              </div>
+            )}
+            {realExchanges.map((ex: any) => (
+              <div
+                key={ex.id}
+                className="bg-white rounded-[24px] border border-slate-200/80 p-6 shadow-xs space-y-3"
+              >
+                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                  <div className="flex items-center gap-3">
+                    <div className="h-10 w-10 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center font-bold shrink-0">
+                      <ArrowLeftRight className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <h4 className="text-sm font-bold text-slate-900">
+                        {ex.offeredProduct?.title || ex.offeredItemDescription || "Exchange Proposal"}
+                      </h4>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Status:{" "}
+                        <strong
+                          className={
+                            ex.status === "APPROVED" || ex.status === "FEE_CONFIRMED" || ex.status === "ACCEPTED"
+                              ? "text-[#059669]"
+                              : ex.status === "REJECTED"
+                              ? "text-rose-600"
+                              : "text-[#2563EB]"
+                          }
+                        >
+                          {ex.status ?? "Pending"}
+                        </strong>
+                        {Number(ex.estudFee || 0) > 0 ? (
+                          <> &bull; Exchange Fee: <strong className="text-slate-900">ETB {Number(ex.estudFee).toFixed(2)}</strong></>
+                        ) : null}
+                      </p>
+                    </div>
+                  </div>
+                  {ex.status === "PAYMENT_PENDING" && (
+                    <button
+                      type="button"
+                      onClick={() => setPayingExchangeId(payingExchangeId === ex.id ? null : ex.id)}
+                      className="rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white px-4 py-1.5 text-xs font-bold cursor-pointer"
+                    >
+                      {payingExchangeId === ex.id ? "Close" : "Pay Exchange Fee"}
+                    </button>
+                  )}
+                </div>
+
+                {payingExchangeId === ex.id && (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      submitExchangeFeeMutation.mutate({
+                        exchangeId: ex.id,
+                        channel: exFeeChannel,
+                        bankTransactionReference: exFeeRef.trim(),
+                      });
+                    }}
+                    className="pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs items-end"
+                  >
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1.5">Channel</label>
+                      <select
+                        value={exFeeChannel}
+                        onChange={(e) => setExFeeChannel(e.target.value as any)}
+                        className="w-full h-10 rounded-full border border-transparent bg-[#F3F5F9] px-4 focus:bg-white focus:border-[#2563EB]/60 focus:ring-4 focus:ring-[#2563EB]/10 focus:outline-none"
+                      >
+                        <option value="TELEBIRR">Telebirr</option>
+                        <option value="CBE_TRANSFER">CBE</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1.5">Transaction Reference</label>
+                      <input
+                        type="text"
+                        required
+                        value={exFeeRef}
+                        onChange={(e) => setExFeeRef(e.target.value)}
+                        placeholder="SMS Ref code"
+                        className="w-full h-10 rounded-full border border-transparent bg-[#F3F5F9] px-4 font-mono focus:bg-white focus:border-[#2563EB]/60 focus:ring-4 focus:ring-[#2563EB]/10 focus:outline-none"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={submitExchangeFeeMutation.isPending}
+                      className="h-10 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold px-5 shadow-md shadow-blue-600/20 cursor-pointer disabled:opacity-50"
+                    >
+                      {submitExchangeFeeMutation.isPending ? "Sending..." : "Submit Proof"}
+                    </button>
+                  </form>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Tab 4: Optional Trader Credentials / KYC */}
+        {activeTab === "credentials" && (
+          <div className="bg-white rounded-[28px] border border-slate-100 p-6 sm:p-8 shadow-[0_16px_48px_-16px_rgba(15,23,42,0.10)] max-w-2xl space-y-5">
+            <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                  <BadgeCheck className="h-5 w-5 text-[#F97316]" /> Trader Credentials (Optional KYC)
+                </h2>
+                <p className="text-xs text-slate-500 mt-1">
+                  Optional in Beta — you can list and buy without completing KYC. Verifying earns a Verified Trader badge and prepares your account for future instant auto-publishing.
+                </p>
+              </div>
+              <span className="rounded-full px-3 py-1 text-xs font-bold border bg-orange-50 text-[#F97316] border-orange-200/70 shrink-0">
+                {creds?.kycStatus || "UNVERIFIED"}
+              </span>
+            </div>
+
+            {kycSuccessMsg && (
+              <div className="rounded-2xl bg-emerald-50 border border-emerald-200/70 p-3.5 text-xs font-semibold text-emerald-700">
+                {kycSuccessMsg}
+              </div>
+            )}
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                submitCredentialsMutation.mutate({
+                  studentIdNumber,
+                  nationalIdNumber,
+                  telegramHandle,
+                  whatsappNumber,
+                  payoutChannel,
+                  payoutAccountNumber,
+                  payoutAccountName,
+                  idDocumentUrl: idDocUrls[0] || "",
+                  termsAccepted: true,
+                });
+              }}
+              className="space-y-4 text-xs"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1.5">Student ID Number</label>
+                  <input
+                    type="text"
+                    value={studentIdNumber}
+                    onChange={(e) => setStudentIdNumber(e.target.value)}
+                    placeholder="e.g. UGR/1234/14"
+                    className="w-full h-11 rounded-full bg-[#F3F5F9] border border-transparent px-4 text-slate-900 placeholder:text-slate-400 transition-all focus:bg-white focus:border-[#F97316]/60 focus:ring-4 focus:ring-[#F97316]/10 focus:outline-none"
+                  />
                 </div>
                 <div>
-                  <h4 className="text-sm font-bold text-slate-900 dark:text-white">
-                    Trade: iPad 9th Gen 64GB ↔ Dell Inspiron 15
-                  </h4>
-                  <p className="text-xs text-slate-500 dark:text-twilight-300">
-                    Student Alazar offered iPad + <strong className="text-slate-900 dark:text-white">ETB 2,000 cash balance</strong>
-                  </p>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1.5">National / Fayda ID</label>
+                  <input
+                    type="text"
+                    value={nationalIdNumber}
+                    onChange={(e) => setNationalIdNumber(e.target.value)}
+                    placeholder="Optional National ID"
+                    className="w-full h-11 rounded-full bg-[#F3F5F9] border border-transparent px-4 text-slate-900 placeholder:text-slate-400 transition-all focus:bg-white focus:border-[#F97316]/60 focus:ring-4 focus:ring-[#F97316]/10 focus:outline-none"
+                  />
                 </div>
               </div>
 
-              <div className="flex gap-2">
-                <button className="rounded-full bg-emerald-600 px-5 py-2 text-xs font-bold text-white hover:bg-emerald-700 transition">
-                  Accept Exchange
-                </button>
-                <button className="rounded-full border border-slate-200 dark:border-twilight-700 px-5 py-2 text-xs font-bold text-slate-700 dark:text-twilight-300 hover:bg-slate-50 dark:hover:bg-twilight-750 transition">
-                  Decline
-                </button>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1.5">Telegram Handle</label>
+                  <input
+                    type="text"
+                    value={telegramHandle}
+                    onChange={(e) => setTelegramHandle(e.target.value)}
+                    placeholder="@username"
+                    className="w-full h-11 rounded-full bg-[#F3F5F9] border border-transparent px-4 text-slate-900 placeholder:text-slate-400 transition-all focus:bg-white focus:border-[#F97316]/60 focus:ring-4 focus:ring-[#F97316]/10 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1.5">WhatsApp Number</label>
+                  <input
+                    type="text"
+                    value={whatsappNumber}
+                    onChange={(e) => setWhatsappNumber(e.target.value)}
+                    placeholder="+251 9..."
+                    className="w-full h-11 rounded-full bg-[#F3F5F9] border border-transparent px-4 text-slate-900 placeholder:text-slate-400 transition-all focus:bg-white focus:border-[#F97316]/60 focus:ring-4 focus:ring-[#F97316]/10 focus:outline-none"
+                  />
+                </div>
               </div>
-            </div>
+
+              <div className="rounded-2xl bg-[#F3F5F9] border border-slate-200/40 p-4 grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1.5">Payout Method</label>
+                  <select
+                    value={payoutChannel}
+                    onChange={(e) => setPayoutChannel(e.target.value as any)}
+                    className="w-full h-11 rounded-full bg-white border border-slate-200/70 px-4 text-slate-900 focus:border-[#F97316]/60 focus:ring-4 focus:ring-[#F97316]/10 focus:outline-none"
+                  >
+                    <option value="TELEBIRR">Telebirr</option>
+                    <option value="CBE_TRANSFER">CBE</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1.5">Payout Account / Phone</label>
+                  <input
+                    type="text"
+                    value={payoutAccountNumber}
+                    onChange={(e) => setPayoutAccountNumber(e.target.value)}
+                    placeholder="Account number"
+                    className="w-full h-11 rounded-full bg-white border border-slate-200/70 px-4 text-slate-900 focus:border-[#F97316]/60 focus:ring-4 focus:ring-[#F97316]/10 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1.5">Account Holder Name</label>
+                  <input
+                    type="text"
+                    value={payoutAccountName}
+                    onChange={(e) => setPayoutAccountName(e.target.value)}
+                    placeholder="Full name"
+                    className="w-full h-11 rounded-full bg-white border border-slate-200/70 px-4 text-slate-900 focus:border-[#F97316]/60 focus:ring-4 focus:ring-[#F97316]/10 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1.5">Student / National ID Photo (Optional)</label>
+                <ImageUploader value={idDocUrls} onChange={setIdDocUrls} maxImages={1} />
+              </div>
+
+              <button
+                type="submit"
+                disabled={submitCredentialsMutation.isPending}
+                className="rounded-full bg-[#F97316] hover:bg-[#EA580C] text-white px-7 py-3 text-xs font-bold shadow-md shadow-orange-500/25 cursor-pointer disabled:opacity-50"
+              >
+                {submitCredentialsMutation.isPending ? "Saving Credentials..." : "Save & Submit Optional KYC"}
+              </button>
+            </form>
           </div>
         )}
       </main>

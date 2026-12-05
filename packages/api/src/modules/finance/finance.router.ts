@@ -1,4 +1,4 @@
-import { router, protectedProcedure, adminProcedure } from "../../core/trpc";
+import { router, publicProcedure, protectedProcedure, adminProcedure } from "../../core/trpc";
 import { FinanceService } from "./finance.service";
 import {
   submitPaymentEvidenceSchema,
@@ -6,9 +6,22 @@ import {
   adminExecutePayoutSchema,
   adminListPaymentsFilterSchema,
   adminListPayoutsFilterSchema,
+  updatePlatformSettingsSchema,
 } from "./finance.schema";
 
 export const financeRouter = router({
+  getPlatformSettings: publicProcedure.query(async ({ ctx }) => {
+    const service = new FinanceService(ctx.db);
+    return service.getPlatformSettings();
+  }),
+
+  updatePlatformSettings: adminProcedure
+    .input(updatePlatformSettingsSchema)
+    .mutation(async ({ ctx, input }) => {
+      const service = new FinanceService(ctx.db);
+      return service.updatePlatformSettings(ctx.user.id, input);
+    }),
+
   submitEvidence: protectedProcedure
     .input(submitPaymentEvidenceSchema)
     .mutation(async ({ ctx, input }) => {

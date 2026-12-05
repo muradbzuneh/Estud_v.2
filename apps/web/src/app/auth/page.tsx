@@ -11,6 +11,7 @@ function AuthModalWrapper() {
   return (
     <AuthModal
       isOpen={true}
+      embedded={true}
       onClose={() => router.push("/")}
       initialMode="signin"
     />
@@ -19,12 +20,28 @@ function AuthModalWrapper() {
 
 export default function AuthPage() {
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8FAFC] dark:bg-twilight-900 text-slate-900 dark:text-twilight-100 transition-colors duration-200">
+    <div className="min-h-screen flex flex-col bg-[#F5F7FB] text-slate-900">
       <Navbar />
-      <main className="flex-1 flex items-center justify-center p-4">
-        <Suspense fallback={<div className="text-xs text-slate-400">Loading authentication...</div>}>
-          <AuthModalWrapper />
-        </Suspense>
+      <main className="relative flex-1 flex items-center justify-center p-4 sm:p-8 overflow-hidden bg-gradient-to-b from-[#FFF5EB] via-[#F5F7FB] to-[#F5F7FB]">
+        {/* Subtle Warm Ambient Orbs inspired by Bekise Clean Form Design */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 h-80 w-80 rounded-full bg-[#F97316]/12 blur-3xl"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute bottom-10 -left-16 h-64 w-64 rounded-full bg-[#F97316]/10 blur-3xl"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1/3 -right-16 h-56 w-56 rounded-full bg-[#0A2458]/6 blur-3xl"
+        />
+
+        <div className="relative z-10 w-full flex justify-center">
+          <Suspense fallback={<div className="text-xs text-slate-400">Loading authentication...</div>}>
+            <AuthModalWrapper />
+          </Suspense>
+        </div>
       </main>
       <Footer />
     </div>

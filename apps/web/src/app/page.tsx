@@ -7,6 +7,7 @@ import { HeroSection } from "@/components/hero-section";
 import { CategoryDock } from "@/components/category-dock";
 import { FeaturedProducts } from "@/components/featured-products";
 import { HowItWorks } from "@/components/how-it-works";
+import { BekiseServices } from "@/components/bekise-services";
 import { Footer } from "@/components/footer";
 
 export default function HomePage() {
@@ -16,7 +17,9 @@ export default function HomePage() {
 
   useEffect(() => {
     try {
-      const saved = localStorage.getItem("estud_favorites");
+      const saved =
+        localStorage.getItem("bekise_favorites") ||
+        localStorage.getItem("estud_favorites");
       if (saved) {
         const parsed = JSON.parse(saved);
         const count = Object.values(parsed).filter(Boolean).length;
@@ -32,11 +35,11 @@ export default function HomePage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F5F7FB] dark:bg-twilight-900 transition-colors duration-200">
+    <div className="min-h-screen flex flex-col bg-[#F5F7FB]">
       {/* Top Banner (Auto-dismisses smoothly after 5 seconds) */}
       <TopAnnouncementBanner autoHideDuration={5000} />
 
-      {/* Modern Responsive Navbar with exact light/dark brand logos */}
+      {/* Modern Responsive Navbar with Bekise Brand Logo */}
       <Navbar
         onSearch={(q) => setSearchQuery(q)}
         onSelectCategory={(cat) => setSelectedCategory(cat)}
@@ -45,27 +48,24 @@ export default function HomePage() {
 
       {/* Main Content */}
       <main className="flex-1">
-        {/* Full Image Background Hero Section matching Mockup */}
         <HeroSection onSelectCategory={(cat) => setSelectedCategory(cat)} />
 
-        {/* Floating Category Dock with Active Filter State */}
         <CategoryDock
           selectedCategory={selectedCategory}
           onSelectCategory={(catId) => setSelectedCategory(catId)}
         />
 
-        {/* Dynamic & Interactive Featured Student Listings */}
         <FeaturedProducts
           selectedCategory={selectedCategory}
           searchQuery={searchQuery}
           onWishlistToggle={handleWishlistToggle}
         />
 
-        {/* 5% Escrow SafeTrade Breakdown */}
         <HowItWorks />
+
+        <BekiseServices />
       </main>
 
-      {/* Unified Footer */}
       <Footer />
     </div>
   );

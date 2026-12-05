@@ -1,7 +1,7 @@
 import React from "react";
 import { View, Text, StyleSheet, TouchableOpacity, Image } from "react-native";
 import { MapPin, Bell, User, LogIn, ChevronDown, Menu } from "lucide-react-native";
-import { EstudLogo } from "./EstudLogo";
+import { BekiseLogo } from "./BekiseLogo";
 import { useApp } from "../context/AppContext";
 
 interface MobileHeaderProps {
@@ -28,11 +28,10 @@ export function MobileHeader({
   onMenuPress,
 }: MobileHeaderProps) {
   const { colors, t, isLiveConnected } = useApp();
-  const isDark = colors.mode === "dark";
 
   return (
     <View style={[styles.container, { backgroundColor: colors.headerBg, borderBottomColor: colors.border }]}>
-      {/* Left: Clean Menu Button + Official Estud Brand Mark */}
+      {/* Left: Clean Menu Button + Official Bekise Brand Mark */}
       <View style={styles.leftSection}>
         <TouchableOpacity
           onPress={onMenuPress}
@@ -42,7 +41,7 @@ export function MobileHeader({
         >
           <Menu size={19} color={colors.textPrimary} />
         </TouchableOpacity>
-        <EstudLogo size={25} showText={true} variant={isDark ? "dark" : "light"} />
+        <BekiseLogo size={25} showText={true} />
       </View>
 
       {/* Right: Integrated Campus + Live Indicator Pill, Bell & Profile */}
@@ -54,7 +53,7 @@ export function MobileHeader({
             styles.campusPill,
             {
               backgroundColor: colors.cobaltLight,
-              borderColor: isDark ? colors.border : "#DBEAFE",
+              borderColor: "#DBEAFE",
             },
           ]}
         >

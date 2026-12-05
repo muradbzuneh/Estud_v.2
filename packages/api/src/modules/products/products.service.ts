@@ -10,10 +10,12 @@ import {
   categories,
   orders,
   payments,
+  paymentEvidence,
   users,
   transactionDisputes,
   deliveries,
   campuses,
+  notifications,
   eq,
   and,
   or,
@@ -25,13 +27,16 @@ import {
   type EstudDatabase,
 } from "@estud/db";
 import { recordAuditLog } from "../../core/audit";
-import { resolveRealAdminId } from "../../core/admin-resolver";
+import { resolveRealAdminId, resolveRealStudentId } from "../../core/admin-resolver";
+import { filterAndBackupExpiredActivity } from "../../core/activity-retention";
 import { cloudinary } from "../../core/cloudinary";
+import { calculateCustomFee, getPlatformSettings } from "../../core/fee-engine";
 import type { z } from "zod";
 import type {
   listProductsFilterSchema,
   submitListingSchema,
   submitMobileListingSchema,
+  submitPostingFeeSchema,
   adminValuationSchema,
   adminApproveSchema,
   adminListProductsFilterSchema,
@@ -113,11 +118,24 @@ export class ProductsService {
         category: true,
         institution: true,
         campus: true,
+        seller: {
+          columns: { id: true, name: true, image: true },
+          with: {
+            profile: { columns: { fullName: true } },
+            credentials: {
+              columns: { kycStatus: true, telegramHandle: true, whatsappNumber: true },
+            },
+          },
+        },
       },
     });
 
     const safeItems = items.map((item) => ({
       ...item,
+      // Only expose direct seller contact details if seller opted in
+      sellerContactPhone: item.showSellerContact ? item.sellerContactPhone : null,
+      sellerContactHandle: item.showSellerContact ? item.sellerContactHandle : null,
+      sellerContactAddress: item.showSellerContact ? item.sellerContactAddress : null,
       images: (item.images || []).map((img) => ({
         ...img,
         imageUrl: img.imageUrl && img.imageUrl.length > 4000 ? DEFAULT_PRODUCT_PLACEHOLDER : img.imageUrl,
@@ -215,21 +233,39 @@ export class ProductsService {
       }
     }
 
-    // 4. Insert Product
+    const settings = await getPlatformSettings(this.db);
+    const feeCalc = calculateCustomFee(
+      input.price,
+      settings.postingFeeType,
+      Number(settings.postingFeeValue)
+    );
+
+    // 4. Insert Product (Always starts in PENDING_VALUATION; requires Admin online acceptance + posting fee)
     const [newProduct] = await this.db
       .insert(products)
       .values({
         sellerId,
         categoryId: category.id,
         title: input.title,
-        description: input.description || `${input.title} - Listed via Estud Mobile Campus Marketplace`,
+        description: input.description || `${input.title} - Listed via Bekise Mobile Campus Marketplace`,
         condition: input.condition,
         proposedPrice: input.price.toFixed(2),
         approvedItemValue: input.price.toFixed(2),
-        status: input.status,
+        publishedPrice: input.price.toFixed(2),
+        postingFeeType: feeCalc.feeType,
+        postingFeeValue: feeCalc.feeValue.toFixed(2),
+        commissionRate: feeCalc.effectiveRate.toFixed(4),
+        commissionAmount: feeCalc.feeAmount.toFixed(2),
+        status: "PENDING_VALUATION",
         campusId,
         institutionId,
         isExchangeEligible: input.isExchangeEligible,
+        sellerContactPhone: input.sellerContactPhone?.trim() || null,
+        sellerContactHandle: input.sellerContactHandle?.trim() || null,
+        sellerContactAddress: input.sellerContactAddress?.trim() || null,
+        showSellerContact: input.showSellerContact ?? false,
+        allowInAppP2P: input.allowInAppP2P ?? true,
+        termsAcceptedAt: input.termsAccepted ? new Date() : null,
       })
       .returning();
 
@@ -310,10 +346,18 @@ export class ProductsService {
         campus: true,
         educationalMaterial: true,
         seller: {
+          columns: { id: true, name: true, image: true, phoneNumber: true },
           with: {
             profile: {
               with: {
                 institution: true,
+              },
+            },
+            credentials: {
+              columns: {
+                kycStatus: true,
+                telegramHandle: true,
+                whatsappNumber: true,
               },
             },
           },
@@ -325,10 +369,31 @@ export class ProductsService {
       throw new TRPCError({ code: "NOT_FOUND", message: "Product not found." });
     }
 
-    return product;
+    return {
+      ...product,
+      sellerContactPhone: product.showSellerContact
+        ? product.sellerContactPhone || product.seller?.phoneNumber || null
+        : null,
+      sellerContactHandle: product.showSellerContact
+        ? product.sellerContactHandle ||
+          product.seller?.credentials?.telegramHandle ||
+          product.seller?.credentials?.whatsappNumber ||
+          null
+        : null,
+      sellerContactAddress: product.showSellerContact
+        ? product.sellerContactAddress || product.campus?.name || null
+        : null,
+    };
   }
 
   async submitListing(sellerId: string, input: z.infer<typeof submitListingSchema>) {
+    const settings = await getPlatformSettings(this.db);
+    const feeCalc = calculateCustomFee(
+      input.proposedPrice,
+      settings.postingFeeType,
+      Number(settings.postingFeeValue)
+    );
+
     const [newProduct] = await this.db
       .insert(products)
       .values({
@@ -338,12 +403,24 @@ export class ProductsService {
         description: input.description,
         condition: input.condition,
         proposedPrice: input.proposedPrice.toFixed(2),
+        approvedItemValue: input.proposedPrice.toFixed(2),
+        publishedPrice: input.proposedPrice.toFixed(2),
+        postingFeeType: feeCalc.feeType,
+        postingFeeValue: feeCalc.feeValue.toFixed(2),
+        commissionRate: feeCalc.effectiveRate.toFixed(4),
+        commissionAmount: feeCalc.feeAmount.toFixed(2),
         isExchangeEligible: input.isExchangeEligible,
         isEducationalMaterial: input.isEducationalMaterial,
         status: "PENDING_VALUATION",
         locationId: input.locationId,
         institutionId: input.institutionId,
         campusId: input.campusId,
+        sellerContactPhone: input.sellerContactPhone?.trim() || null,
+        sellerContactHandle: input.sellerContactHandle?.trim() || null,
+        sellerContactAddress: input.sellerContactAddress?.trim() || null,
+        showSellerContact: input.showSellerContact ?? false,
+        allowInAppP2P: input.allowInAppP2P ?? true,
+        termsAcceptedAt: input.termsAccepted ? new Date() : null,
       })
       .returning();
 
@@ -401,7 +478,8 @@ export class ProductsService {
   }
 
   /**
-   * Admin establishes valuation & calculates 5% Estud commission (SRS FR-VAL-03, 5.2)
+   * Admin accepts product online & establishes customizable seller posting fee (% or fixed ETB)
+   * Product moves to ACCEPTED_AWAITING_FEE (or APPROVED immediately if posting fee is 0).
    */
   async adminValuate(adminId: string, input: z.infer<typeof adminValuationSchema>) {
     const resolvedAdminId = await resolveRealAdminId(this.db, adminId);
@@ -413,9 +491,16 @@ export class ProductsService {
       throw new TRPCError({ code: "NOT_FOUND", message: "Product not found." });
     }
 
-    const commissionRate = 0.05; // 5%
-    const commissionAmount = Number((input.approvedValue * commissionRate).toFixed(2));
-    const finalPrice = Number((input.approvedValue + commissionAmount).toFixed(2));
+    const settings = await getPlatformSettings(this.db);
+    const feeType = input.feeType ?? settings.postingFeeType;
+    const feeValue =
+      input.feeValue !== undefined ? input.feeValue : Number(settings.postingFeeValue);
+
+    const calc = calculateCustomFee(input.approvedValue, feeType, feeValue);
+    // Buyer pays the approved item value with 0% buyer markup
+    const finalPrice = Number(input.approvedValue.toFixed(2));
+    const isZeroFeePublish = calc.feeAmount <= 0 && input.publishImmediatelyIfZeroFee;
+    const nextStatus = isZeroFeePublish ? "APPROVED" : "ACCEPTED_AWAITING_FEE";
 
     const [valuation] = await this.db
       .insert(valuations)
@@ -424,8 +509,10 @@ export class ProductsService {
         adminId: resolvedAdminId,
         proposedPrice: product.proposedPrice,
         approvedValue: input.approvedValue.toFixed(2),
-        commissionRate: "0.0500",
-        commissionAmount: commissionAmount.toFixed(2),
+        feeType: calc.feeType,
+        feeValue: calc.feeValue.toFixed(2),
+        commissionRate: calc.effectiveRate.toFixed(4),
+        commissionAmount: calc.feeAmount.toFixed(2),
         finalPrice: finalPrice.toFixed(2),
         adminNotes: input.adminNotes,
       })
@@ -435,19 +522,54 @@ export class ProductsService {
       .update(products)
       .set({
         approvedItemValue: input.approvedValue.toFixed(2),
-        commissionAmount: commissionAmount.toFixed(2),
+        postingFeeType: calc.feeType,
+        postingFeeValue: calc.feeValue.toFixed(2),
+        commissionRate: calc.effectiveRate.toFixed(4),
+        commissionAmount: calc.feeAmount.toFixed(2),
         publishedPrice: finalPrice.toFixed(2),
-        status: "VALUED",
+        status: nextStatus,
+        postingFeePaidAt: isZeroFeePublish ? new Date() : product.postingFeePaidAt,
+        updatedAt: new Date(),
       })
       .where(eq(products.id, product.id));
+
+    if (product.sellerId) {
+      try {
+        await this.db.insert(notifications).values({
+          userId: product.sellerId,
+          title: isZeroFeePublish
+            ? "Listing Approved & Live!"
+            : "Product Accepted Online • Posting Fee Due",
+          body: isZeroFeePublish
+            ? `"${product.title}" was accepted with ETB 0.00 posting fee and is now live.`
+            : `"${product.title}" passed online review! Pay the ETB ${calc.feeAmount.toFixed(2)} posting fee in Activity to publish live.`,
+          type: "LISTING",
+          data: {
+            productId: product.id,
+            status: nextStatus,
+            postingFeeAmount: calc.feeAmount,
+            feeType: calc.feeType,
+            feeValue: calc.feeValue,
+          },
+        });
+      } catch {}
+    }
+
+    listCache.clear();
 
     await recordAuditLog({
       db: this.db,
       actorId: resolvedAdminId,
-      action: "PRODUCT_VALUED",
+      action: isZeroFeePublish ? "PRODUCT_ACCEPTED_AND_PUBLISHED" : "PRODUCT_ACCEPTED_AWAITING_FEE",
       targetType: "product",
       targetId: product.id,
-      metadata: { approvedValue: input.approvedValue, commissionAmount, finalPrice },
+      metadata: {
+        approvedValue: input.approvedValue,
+        feeType: calc.feeType,
+        feeValue: calc.feeValue,
+        postingFeeAmount: calc.feeAmount,
+        publishedPrice: finalPrice,
+      },
     });
 
     return valuation;
@@ -455,29 +577,182 @@ export class ProductsService {
 
   async adminApprove(adminId: string, input: z.infer<typeof adminApproveSchema>) {
     const resolvedAdminId = await resolveRealAdminId(this.db, adminId);
+    const product = await this.db.query.products.findFirst({
+      where: eq(products.id, input.productId),
+    });
+
+    if (!product) {
+      throw new TRPCError({ code: "NOT_FOUND", message: "Product not found." });
+    }
+
+    const postingFeeDue = Number(product.commissionAmount || 0);
+    const feeSettled = Boolean(product.postingFeePaidAt) || postingFeeDue <= 0;
+    const nextStatus = feeSettled ? "APPROVED" : "ACCEPTED_AWAITING_FEE";
+
     await this.db
       .update(products)
-      .set({ status: "APPROVED" })
+      .set({ status: nextStatus, updatedAt: new Date() })
       .where(eq(products.id, input.productId));
-
-    listCache.clear();
 
     await this.db.insert(listingApprovals).values({
       productId: input.productId,
       adminId: resolvedAdminId,
       status: "APPROVED",
-      feedbackMessage: input.feedbackMessage,
+      feedbackMessage:
+        input.feedbackMessage ||
+        (feeSettled
+          ? "Approved and published to marketplace."
+          : "Product accepted online. Awaiting seller posting fee payment."),
     });
+
+    if (product.sellerId) {
+      try {
+        await this.db.insert(notifications).values({
+          userId: product.sellerId,
+          title: feeSettled ? "Listing Published Live" : "Accepted Online • Pay Posting Fee",
+          body: feeSettled
+            ? `"${product.title}" is now live in the student marketplace.${input.feedbackMessage ? ` Note: ${input.feedbackMessage}` : ""}`
+            : `"${product.title}" is accepted online! Complete the ETB ${postingFeeDue.toFixed(2)} posting fee to publish.`,
+          type: "LISTING",
+          data: { productId: product.id, status: nextStatus, postingFeeDue },
+        });
+      } catch {}
+    }
+
+    listCache.clear();
 
     await recordAuditLog({
       db: this.db,
       actorId: resolvedAdminId,
-      action: "LISTING_APPROVED",
+      action: feeSettled ? "LISTING_APPROVED" : "LISTING_ACCEPTED_AWAITING_FEE",
       targetType: "product",
       targetId: input.productId,
     });
 
-    return { success: true };
+    return { success: true, status: nextStatus };
+  }
+
+  /**
+   * Seller submits custom posting fee payment proof (Manual Telebirr/CBE receipt or future Chapa/OCR)
+   */
+  async submitPostingFeePayment(
+    sellerId: string,
+    input: z.infer<typeof submitPostingFeeSchema>
+  ) {
+    const resolvedSellerId = await resolveRealStudentId(this.db, sellerId);
+    const product = await this.db.query.products.findFirst({
+      where: eq(products.id, input.productId),
+    });
+
+    if (!product) {
+      throw new TRPCError({ code: "NOT_FOUND", message: "Listing not found." });
+    }
+
+    if (
+      product.status !== "ACCEPTED_AWAITING_FEE" &&
+      product.status !== "VALUED" &&
+      product.status !== "FEE_SUBMITTED"
+    ) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "This listing must be accepted online before paying the posting fee.",
+      });
+    }
+
+    const settings = await getPlatformSettings(this.db);
+    const baseValue = Number(product.approvedItemValue || product.proposedPrice || 0);
+    const feeCalc = calculateCustomFee(
+      baseValue,
+      product.postingFeeType,
+      Number(product.postingFeeValue)
+    );
+    const amountDue = Number(product.commissionAmount || feeCalc.feeAmount);
+
+    const paymentReference = `EST-POST-${Date.now().toString(36).toUpperCase()}`;
+    const receivingAccount =
+      input.channel === "TELEBIRR"
+        ? settings.telebirrAccount
+        : settings.cbeAccount;
+
+    const [payment] = await this.db
+      .insert(payments)
+      .values({
+        productId: product.id,
+        payerId: resolvedSellerId,
+        purpose: "LISTING_POST_FEE",
+        provider: input.provider,
+        paymentReference,
+        amount: amountDue.toFixed(2),
+        channel: input.channel,
+        status: "SUBMITTED",
+        receivingAccountNumber: receivingAccount,
+      })
+      .returning();
+
+    let evidenceUrl = input.screenshotUrl || DEFAULT_PRODUCT_PLACEHOLDER;
+    if (evidenceUrl.startsWith("data:") || evidenceUrl.length > 500) {
+      const uploaded = await this.uploadImagesToCloudinary([evidenceUrl]);
+      evidenceUrl = uploaded[0] || DEFAULT_PRODUCT_PLACEHOLDER;
+    }
+
+    await this.db.insert(paymentEvidence).values({
+      paymentId: payment.id,
+      uploaderId: resolvedSellerId,
+      bankTransactionReference: input.bankTransactionReference.trim(),
+      senderAccountOrPhone: input.senderAccountOrPhone || "Seller Posting Fee",
+      screenshotUrl: evidenceUrl,
+      notes: input.notes || `Posting fee for "${product.title}"`,
+      verificationStatus: "PENDING",
+      ocrExtractedReference: input.ocrExtractedReference || null,
+      ocrExtractedAmount:
+        input.ocrExtractedAmount !== undefined
+          ? input.ocrExtractedAmount.toFixed(2)
+          : null,
+      ocrConfidence:
+        input.ocrConfidence !== undefined ? input.ocrConfidence.toFixed(4) : null,
+      ocrProvider: input.provider === "OCR_AUTO" ? "ocr_auto" : null,
+      verificationMethod: input.provider === "MANUAL_RECEIPT" ? "MANUAL_ADMIN" : input.provider,
+    });
+
+    await this.db
+      .update(products)
+      .set({ status: "FEE_SUBMITTED", updatedAt: new Date() })
+      .where(eq(products.id, product.id));
+
+    if (product.sellerId) {
+      try {
+        await this.db.insert(notifications).values({
+          userId: product.sellerId,
+          title: "Posting Fee Proof Submitted",
+          body: `Your ETB ${amountDue.toFixed(2)} posting fee proof (${input.bankTransactionReference}) for "${product.title}" is queued for Admin confirmation.`,
+          type: "PAYMENT",
+          data: { productId: product.id, paymentId: payment.id, status: "FEE_SUBMITTED" },
+        });
+      } catch {}
+    }
+
+    await recordAuditLog({
+      db: this.db,
+      actorId: resolvedSellerId,
+      action: "POSTING_FEE_SUBMITTED",
+      targetType: "payment",
+      targetId: payment.id,
+      metadata: {
+        productId: product.id,
+        amountDue,
+        channel: input.channel,
+        bankRef: input.bankTransactionReference,
+      },
+    });
+
+    listCache.clear();
+
+    return {
+      success: true,
+      payment,
+      status: "FEE_SUBMITTED",
+      amountDue,
+    };
   }
 
   /**
@@ -493,6 +768,13 @@ export class ProductsService {
           eq(products.status, "PENDING_VALUATION"),
           eq(products.status, "VALUED"),
           eq(products.status, "DRAFT")
+        )
+      );
+    } else if (input.tab === "AWAITING_FEE") {
+      conditions.push(
+        or(
+          eq(products.status, "ACCEPTED_AWAITING_FEE"),
+          eq(products.status, "FEE_SUBMITTED")
         )
       );
     } else if (input.tab === "ARCHIVED") {
@@ -585,6 +867,7 @@ export class ProductsService {
           totalItems: sql<number>`count(*)::int`,
           publishedItems: sql<number>`count(*) filter (where ${products.status} = 'APPROVED')::int`,
           pendingReviewItems: sql<number>`count(*) filter (where ${products.status} in ('PENDING_VALUATION', 'VALUED', 'DRAFT'))::int`,
+          awaitingFeeItems: sql<number>`count(*) filter (where ${products.status} in ('ACCEPTED_AWAITING_FEE', 'FEE_SUBMITTED'))::int`,
           removedItems: sql<number>`count(*) filter (where ${products.status} in ('REJECTED', 'ARCHIVED'))::int`,
         })
         .from(products);
@@ -593,6 +876,7 @@ export class ProductsService {
         totalItems: row?.totalItems ?? 0,
         publishedItems: row?.publishedItems ?? 0,
         pendingReviewItems: row?.pendingReviewItems ?? 0,
+        awaitingFeeItems: row?.awaitingFeeItems ?? 0,
         removedItems: row?.removedItems ?? 0,
       };
     } catch (err) {
@@ -601,6 +885,7 @@ export class ProductsService {
         totalItems: 0,
         publishedItems: 0,
         pendingReviewItems: 0,
+        awaitingFeeItems: 0,
         removedItems: 0,
       };
     }
@@ -717,6 +1002,34 @@ export class ProductsService {
         updatedAt: new Date(),
       })
       .where(eq(products.id, input.productId));
+
+    if (input.status === "APPROVED" || input.status === "REJECTED") {
+      await this.db.insert(listingApprovals).values({
+        productId: input.productId,
+        adminId: resolvedAdminId,
+        status: input.status,
+        feedbackMessage:
+          input.notes ||
+          (input.status === "APPROVED"
+            ? "Approved by Admin"
+            : "Listing declined by Admin review."),
+      });
+
+      if (product.sellerId) {
+        try {
+          await this.db.insert(notifications).values({
+            userId: product.sellerId,
+            title: input.status === "APPROVED" ? "Listing Approved by Admin" : "Listing Rejected by Admin",
+            body:
+              input.status === "APPROVED"
+                ? `"${product.title}" is now live across campus.`
+                : `"${product.title}" was declined: ${input.notes || "Does not meet listing guidelines."}`,
+            type: "LISTING",
+            data: { productId: product.id, status: input.status },
+          });
+        } catch {}
+      }
+    }
 
     listCache.clear();
 
@@ -1119,32 +1432,12 @@ export class ProductsService {
   }
 
   /**
-   * Mobile: List recent listings submitted by a student (including pending Admin activation)
+   * Mobile: List recent listings submitted by a student (retains approved/rejected cards for 7 days, then backs up & removes)
    */
   async listMobileSubmittedListings(sellerId?: string) {
-    let resolvedSellerId = sellerId;
-    if (resolvedSellerId) {
-      const existing = await this.db.query.users.findFirst({
-        where: eq(users.id, resolvedSellerId),
-      });
-      if (!existing) resolvedSellerId = undefined;
-    }
+    const resolvedSellerId = await resolveRealStudentId(this.db, sellerId);
 
-    if (!resolvedSellerId) {
-      const fallbackUser =
-        (await this.db.query.users.findFirst({
-          where: or(
-            ilike(users.email, "%muradbzuneh%"),
-            ilike(users.email, "%student%"),
-            ilike(users.name, "%Murad%")
-          ),
-        })) || (await this.db.query.users.findFirst());
-      resolvedSellerId = fallbackUser?.id;
-    }
-
-    if (!resolvedSellerId) return [];
-
-    return this.db.query.products.findMany({
+    const rows = await this.db.query.products.findMany({
       where: eq(products.sellerId, resolvedSellerId),
       limit: 30,
       orderBy: [desc(products.createdAt)],
@@ -1152,6 +1445,51 @@ export class ProductsService {
         images: true,
         category: true,
         campus: true,
+        approvals: {
+          orderBy: [desc(listingApprovals.approvedAt)],
+          limit: 1,
+        },
+        valuations: {
+          orderBy: [desc(valuations.createdAt)],
+          limit: 1,
+        },
+        payments: {
+          orderBy: [desc(payments.createdAt)],
+          limit: 2,
+          with: { evidence: true },
+        },
+      },
+    });
+
+    return filterAndBackupExpiredActivity({
+      db: this.db,
+      items: rows,
+      actorId: resolvedSellerId,
+      targetType: "product",
+      backupAction: "ACTIVITY_LISTING_BACKED_UP",
+      isDecided: (p) =>
+        p.status === "APPROVED" || p.status === "REJECTED" || p.status === "ARCHIVED",
+      getDecidedAt: (p) =>
+        p.approvals?.[0]?.approvedAt ?? p.updatedAt ?? p.createdAt,
+      buildBackupSnapshot: (p) => ({
+        title: p.title,
+        status: p.status,
+        proposedPrice: p.proposedPrice,
+        approvedItemValue: p.approvedItemValue,
+        feedback: p.approvals?.[0]?.feedbackMessage,
+        createdAt: p.createdAt,
+      }),
+      onExpired: async (expired) => {
+        const rejectedIds = expired
+          .filter((p) => p.status === "REJECTED")
+          .map((p) => p.id);
+        if (rejectedIds.length > 0) {
+          await this.db
+            .update(products)
+            .set({ status: "ARCHIVED", updatedAt: new Date() })
+            .where(inArray(products.id, rejectedIds));
+          listCache.clear();
+        }
       },
     });
   }

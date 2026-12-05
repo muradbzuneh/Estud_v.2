@@ -4,6 +4,7 @@ import { ExchangesService } from "./exchanges.service";
 import {
   proposeExchangeSchema,
   respondExchangeSchema,
+  submitExchangeFeeSchema,
   adminListExchangesFilterSchema,
   adminModerateExchangeSchema,
 } from "./exchanges.schema";
@@ -70,5 +71,12 @@ export const exchangesRouter = router({
     .mutation(async ({ ctx, input }) => {
       const service = new ExchangesService(ctx.db);
       return service.adminModerate(ctx.user.id, input);
+    }),
+
+  submitExchangeFeeProof: publicProcedure
+    .input(submitExchangeFeeSchema)
+    .mutation(async ({ ctx, input }) => {
+      const service = new ExchangesService(ctx.db);
+      return service.submitExchangeFeeProof(ctx.user?.id || "", input);
     }),
 });

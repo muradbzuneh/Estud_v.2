@@ -6,7 +6,14 @@ export const paymentChannels = [
   "CBE_TRANSFER",
   "AWASH_BIRR",
   "BOA_TRANSFER",
+  "CHAPA",
   "OTHER_BANK",
+] as const;
+
+export const paymentPurposes = [
+  "LISTING_POST_FEE",
+  "ORDER_ESCROW",
+  "EXCHANGE_FEE",
 ] as const;
 
 export const submitPaymentEvidenceSchema = z.object({
@@ -35,10 +42,29 @@ export const adminExecutePayoutSchema = z.object({
 
 export const adminListPaymentsFilterSchema = z.object({
   status: z.enum(["ALL", "PENDING", "SUBMITTED", "VERIFIED", "REJECTED", "REFUNDED"]).default("ALL"),
+  purpose: z.enum(["ALL", ...paymentPurposes]).default("ALL"),
   channel: z.enum(paymentChannels).optional(),
   search: z.string().optional(),
   page: z.number().int().min(1).default(1),
   pageSize: z.number().int().min(1).max(100).default(10),
+});
+
+export const updatePlatformSettingsSchema = z.object({
+  postingFeeType: z.enum(["PERCENTAGE", "FIXED"]),
+  postingFeeValue: z.number().min(0),
+  escrowFeeType: z.enum(["PERCENTAGE", "FIXED"]),
+  escrowFeeValue: z.number().min(0),
+  exchangeFeeType: z.enum(["PERCENTAGE", "FIXED"]),
+  exchangeFeeValue: z.number().min(0),
+  escrowTimeoutHours: z.number().int().min(1).max(720),
+  telebirrAccount: z.string().min(3),
+  cbeAccount: z.string().min(3),
+  autoPublishVerifiedSellers: z.boolean().default(false),
+  requireKycForAutoPublish: z.boolean().default(true),
+  requireKycForInAppP2P: z.boolean().default(false),
+  ocrAutoVerifyEnabled: z.boolean().default(false),
+  ocrConfidenceThreshold: z.number().min(0.1).max(1).default(0.85),
+  enabledPaymentProviders: z.array(z.string()).min(1).default(["MANUAL_RECEIPT"]),
 });
 
 export const adminListPayoutsFilterSchema = z.object({

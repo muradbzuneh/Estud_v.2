@@ -1,17 +1,11 @@
- "use client";
+"use client";
 
 import React from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { motion, type Variants } from "framer-motion";
-import {
-  ArrowRight,
-  GraduationCap,
-  ShoppingBag,
-} from "lucide-react";
-
+import { ArrowRight, ShoppingBag, ShieldCheck, Percent, Users } from "lucide-react";
 import { useLanguage } from "./language-context";
-import { HeroShowcase } from "./hero-showcase";
 
 interface HeroSectionProps {
   onSelectCategory?: (category: string) => void;
@@ -19,67 +13,38 @@ interface HeroSectionProps {
 
 const containerVariants: Variants = {
   hidden: {},
-  visible: {
-    transition: {
-      staggerChildren: 0.12,
-    },
-  },
+  visible: { transition: { staggerChildren: 0.12 } },
 };
 
 const itemVariants: Variants = {
-  hidden: {
-    opacity: 0,
-    y: 18,
-  },
-  visible: {
-    opacity: 1,
-    y: 0,
-    transition: {
-      duration: 0.65,
-      ease: [0.22, 1, 0.36, 1],
-    },
-  },
+  hidden: { opacity: 0, y: 18 },
+  visible: { opacity: 1, y: 0, transition: { duration: 0.65, ease: [0.22, 1, 0.36, 1] } },
 };
 
-export function HeroSection({
-  onSelectCategory,
-}: HeroSectionProps) {
+export function HeroSection({ onSelectCategory }: HeroSectionProps) {
   const { t } = useLanguage();
 
-  const scrollToProducts = (
-    e: React.MouseEvent<HTMLAnchorElement>,
-    category?: string
-  ) => {
+  const scrollToProducts = (e: React.MouseEvent<HTMLAnchorElement>, category?: string) => {
     e.preventDefault();
-
-    if (category && onSelectCategory) {
-      onSelectCategory(category);
-    }
-
-    document.getElementById("products")?.scrollIntoView({
-      behavior: "smooth",
-      block: "start",
-    });
+    if (category && onSelectCategory) onSelectCategory(category);
+    document.getElementById("products")?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
   return (
-    <section className="relative isolate min-h-[520px] overflow-hidden bg-[#081C44] text-white sm:min-h-[560px] lg:min-h-[580px]">
-      {/* 60% Visible School Supplies Imagery across all devices with transparent text depth */}
+    <section className="relative isolate min-h-[520px] overflow-hidden bg-[#07152B] text-white sm:min-h-[560px] lg:min-h-[580px]">
+      {/* Background images */}
       <div className="absolute inset-0 -z-20 overflow-hidden">
-        {/* Desktop stationery background */}
         <Image
           src="/images/hero.jpg"
-          alt="Estud Student Marketplace Campus Background"
+          alt="Bekise Student Marketplace"
           fill
           priority
           sizes="100vw"
           className="hidden md:block object-cover object-center"
         />
-
-        {/* Mobile stationery background */}
         <Image
           src="/images/2.jpg"
-          alt="Estud Student Marketplace Campus Background"
+          alt="Bekise Student Marketplace"
           fill
           priority
           sizes="100vw"
@@ -87,99 +52,82 @@ export function HeroSection({
         />
       </div>
 
-      {/* 30% Structural Depth overlay: Deep Royal Navy gradient */}
-      <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#07193D]/88 via-[#0A2458]/72 to-[#051330]/55 pointer-events-none" />
+      {/* Navy overlay */}
+      <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#07152B]/90 via-[#07152B]/70 to-[#07152B]/40 pointer-events-none" />
 
-      {/* 10% Subtle Signature Orange Accent Ribbon */}
-      <div className="pointer-events-none absolute left-0 top-0 h-1 w-full bg-gradient-to-r from-[#F97316] via-[#FB923C] to-transparent opacity-95" />
+      {/* Orange accent line */}
+      <div className="pointer-events-none absolute left-0 top-0 h-1 w-full bg-[#F97316]" />
 
-      {/* Main content */}
+      {/* Content */}
       <div className="mx-auto flex min-h-[520px] max-w-7xl items-center px-5 py-12 sm:min-h-[560px] sm:px-8 lg:min-h-[580px] lg:px-10 lg:py-16">
-        <div className="grid w-full grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-10">
-
-          {/* Left Column: Clean Typography & Actions */}
-          <motion.div
-            variants={containerVariants}
-            initial="hidden"
-            animate="visible"
-            className="relative z-10 mx-auto w-full max-w-2xl text-center lg:col-span-6 lg:mx-0 lg:text-left"
+        <motion.div
+          variants={containerVariants}
+          initial="hidden"
+          animate="visible"
+          className="relative z-10 mx-auto w-full max-w-2xl text-center lg:mx-0 lg:text-left"
+        >
+          <motion.h1
+            variants={itemVariants}
+            className="text-3xl font-extrabold leading-[1.12] tracking-[-0.035em] sm:text-5xl lg:text-[3.25rem] xl:text-[3.6rem]"
           >
-            {/* Minimalist verification pill */}
-            <motion.div
-              variants={itemVariants}
-              className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 text-xs sm:text-sm font-medium text-white/95 backdrop-blur-sm shadow-xs"
+            <span className="block">{t("hero.title1")}</span>
+            <span className="block">{t("hero.title2")}</span>
+            <span className="block text-[#F97316]">{t("hero.title3")}</span>
+          </motion.h1>
+
+          <motion.p
+            variants={itemVariants}
+            className="mx-auto mt-5 max-w-lg text-sm leading-6 text-slate-200 sm:text-base sm:leading-7 lg:mx-0"
+          >
+            {t("hero.subtitle")}
+          </motion.p>
+
+          <motion.div
+            variants={itemVariants}
+            className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row lg:justify-start"
+          >
+            <a
+              href="#products"
+              onClick={scrollToProducts}
+              className="group inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-full bg-[#F97316] hover:bg-[#EA580C] px-7 text-sm font-bold text-white shadow-lg shadow-orange-500/30 transition-all hover:scale-[1.02] active:scale-[0.98] sm:w-auto cursor-pointer"
             >
-              <GraduationCap className="h-4 w-4 text-[#FB923C]" />
-              <span>{t("hero.badge")}</span>
-            </motion.div>
+              {t("hero.btnExplore")}
+              <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+            </a>
 
-            {/* Heading */}
-            <motion.h1
-              variants={itemVariants}
-              className="text-3xl font-extrabold leading-[1.12] tracking-[-0.035em] sm:text-5xl lg:text-[3.25rem] xl:text-[3.6rem]"
+            <Link
+              href="/sell"
+              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border border-emerald-400/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-7 text-sm font-semibold text-white backdrop-blur-md transition-all hover:scale-[1.02] active:scale-[0.98] sm:w-auto"
             >
-              <span className="block">
-                {t("hero.title1")}
-              </span>
-
-              <span className="block">
-                {t("hero.title2")}
-              </span>
-
-              {/* 10% Signature Orange Focal Accent */}
-              <span className="block text-[#FB923C]">
-                {t("hero.title3")}
-              </span>
-            </motion.h1>
-
-            {/* Description */}
-            <motion.p
-              variants={itemVariants}
-              className="mx-auto mt-5 max-w-lg text-sm leading-6 text-slate-200 sm:text-base sm:leading-7 lg:mx-0 font-normal"
-            >
-              {t("hero.subtitle")}
-            </motion.p>
-
-            {/* Actions */}
-            <motion.div
-              variants={itemVariants}
-              className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row lg:justify-start"
-            >
-              <a
-                href="#products"
-                onClick={scrollToProducts}
-                className="group inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-full bg-[#F97316] hover:bg-[#EA580C] px-7 text-sm font-bold text-white shadow-lg shadow-orange-500/30 transition-all hover:scale-[1.02] active:scale-[0.98] sm:w-auto cursor-pointer"
-              >
-                {t("hero.btnExplore")}
-                <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
-              </a>
-
-              <Link
-                href="/sell"
-                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border border-white/25 bg-white/10 hover:bg-white/15 px-7 text-sm font-semibold text-white backdrop-blur-md transition-all hover:scale-[1.02] active:scale-[0.98] sm:w-auto"
-              >
-                <ShoppingBag className="h-4 w-4 text-[#FB923C]" />
-                {t("hero.btnSell")}
-              </Link>
-            </motion.div>
+              <ShoppingBag className="h-4 w-4 text-emerald-400" />
+              {t("hero.btnSell")}
+            </Link>
           </motion.div>
 
-          {/* Right Column: Interactive Campus Hero Showcase Carousel */}
           <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.15 }}
-            className="relative z-10 w-full lg:col-span-6"
+            variants={itemVariants}
+            className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-3 text-xs font-medium text-slate-300 lg:justify-start"
           >
-            <HeroShowcase />
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-[#F97316]" />
+              <span>{t("hero.trustVerified")}</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <Percent className="h-4 w-4 text-[#F97316]" />
+              <span>{t("hero.trustFee")}</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <Users className="h-4 w-4 text-[#F97316]" />
+              <span>{t("hero.trustCommunity")}</span>
+            </div>
           </motion.div>
-        </div>
+        </motion.div>
       </div>
 
-      {/* Bottom seamless transition into Category Dock */}
+      {/* Bottom fade */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#F5F7FB] dark:from-twilight-900 to-transparent"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#F5F7FB] to-transparent"
       />
     </section>
   );

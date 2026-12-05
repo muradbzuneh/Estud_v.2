@@ -5,6 +5,7 @@ import {
   accounts,
   verifications,
   profiles,
+  userCredentials,
   institutions,
   campuses,
   locations,
@@ -50,6 +51,10 @@ export const usersRelations = relations(users, ({ one, many }) => ({
     fields: [users.id],
     references: [profiles.userId],
   }),
+  credentials: one(userCredentials, {
+    fields: [users.id],
+    references: [userCredentials.userId],
+  }),
   sessions: many(sessions),
   accounts: many(accounts),
   products: many(products),
@@ -80,6 +85,17 @@ export const profilesRelations = relations(profiles, ({ one }) => ({
   defaultLocation: one(locations, {
     fields: [profiles.defaultLocationId],
     references: [locations.id],
+  }),
+}));
+
+export const userCredentialsRelations = relations(userCredentials, ({ one }) => ({
+  user: one(users, {
+    fields: [userCredentials.userId],
+    references: [users.id],
+  }),
+  reviewedByAdmin: one(users, {
+    fields: [userCredentials.reviewedByAdminId],
+    references: [users.id],
   }),
 }));
 
@@ -156,6 +172,7 @@ export const productsRelations = relations(products, ({ one, many }) => ({
     references: [educationalMaterials.productId],
   }),
   orders: many(orders),
+  payments: many(payments),
   reports: many(productReports),
 }));
 
@@ -330,6 +347,10 @@ export const exchangeItemsRelations = relations(exchangeItems, ({ one }) => ({
 
 // Finance Relations
 export const paymentsRelations = relations(payments, ({ one, many }) => ({
+  product: one(products, {
+    fields: [payments.productId],
+    references: [products.id],
+  }),
   order: one(orders, {
     fields: [payments.orderId],
     references: [orders.id],
@@ -337,6 +358,10 @@ export const paymentsRelations = relations(payments, ({ one, many }) => ({
   exchange: one(exchanges, {
     fields: [payments.exchangeId],
     references: [exchanges.id],
+  }),
+  payer: one(users, {
+    fields: [payments.payerId],
+    references: [users.id],
   }),
   confirmedByAdmin: one(users, {
     fields: [payments.confirmedByAdminId],

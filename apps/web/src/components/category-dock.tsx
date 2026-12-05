@@ -45,7 +45,7 @@ export function CategoryDock({ selectedCategory, onSelectCategory }: CategoryDoc
       transition={{ duration: 0.4, delay: 0.2 }}
       className="relative z-20 -mt-6 mx-auto max-w-7xl px-4 sm:px-6"
     >
-      <div className="flex items-center justify-start md:justify-between gap-2 overflow-x-auto rounded-2xl border border-slate-200/80 dark:border-twilight-700 bg-white/95 dark:bg-twilight-800/95 p-2 shadow-md backdrop-blur-md no-scrollbar transition-colors duration-200">
+      <div className="flex items-center justify-start md:justify-between gap-2 overflow-x-auto rounded-2xl border border-slate-200/80 bg-white/95 p-2 shadow-md backdrop-blur-md no-scrollbar">
         {CATEGORIES.map((cat, index) => {
           const Icon = cat.icon;
           const isSelected = selectedCategory === cat.id;
@@ -61,15 +61,11 @@ export function CategoryDock({ selectedCategory, onSelectCategory }: CategoryDoc
               transition={{ duration: 0.25, delay: index * 0.03 }}
               className={`flex h-9 shrink-0 items-center gap-2 rounded-xl px-3.5 text-xs font-semibold transition-colors duration-200 cursor-pointer ${
                 isSelected
-                  ? "border border-[#F97316] bg-[#F97316] text-white shadow-sm shadow-orange-500/25"
-                  : "border border-transparent bg-[#EFF6FF]/75 dark:bg-twilight-750/60 text-slate-700 dark:text-twilight-200 hover:border-brand-200 dark:hover:border-twilight-600 hover:bg-[#EFF6FF] dark:hover:bg-twilight-750"
+                  ? "bg-[#F97316] text-white shadow-sm shadow-orange-500/25"
+                  : "bg-slate-50 text-slate-700 hover:bg-slate-100 hover:text-[#F97316]"
               }`}
             >
-              <Icon
-                className={`h-3.5 w-3.5 transition-transform duration-200 ${
-                  isSelected ? "text-white" : "text-brand-600 dark:text-brand-400"
-                }`}
-              />
+              <Icon className={`h-3.5 w-3.5 ${isSelected ? "text-white" : "text-slate-400"}`} />
               <span className="whitespace-nowrap">{t(cat.nameKey)}</span>
             </motion.button>
           );

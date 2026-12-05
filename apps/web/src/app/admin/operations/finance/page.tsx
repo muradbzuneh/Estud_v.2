@@ -117,7 +117,7 @@ export default function AdminFinancePage() {
           <div>
             <h1 className="text-xl font-bold tracking-tight">Financial Management & Payouts</h1>
             <p className="text-xs text-muted-foreground">
-              Release seller funds for delivered items and audit Estud's 5% platform commission
+              Release P2P SafeTrade payouts and audit posting fee &amp; escrow fee revenue
             </p>
           </div>
         </div>
@@ -174,9 +174,11 @@ export default function AdminFinancePage() {
                 <div className="h-8 w-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
                   <DollarSign className="h-4 w-4" />
                 </div>
-                <span className="text-2xl font-bold tracking-tight">ETB 9,810</span>
+                <span className="text-2xl font-bold tracking-tight">
+                  ETB {(summaryQuery.data?.revenue?.totalEarned ?? 0).toLocaleString()}
+                </span>
               </div>
-              <p className="text-xs text-muted-foreground font-medium pl-10">5% Platform Revenue</p>
+              <p className="text-xs text-muted-foreground font-medium pl-10">Total Fee Revenue</p>
             </div>
             <div className="flex items-center gap-1 text-xs font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded-full">
               <TrendingUp className="h-3 w-3" />
@@ -256,7 +258,7 @@ export default function AdminFinancePage() {
                     <p className="text-[11px] text-muted-foreground">{payout.seller.phone}</p>
                   </div>
                 </TableCell>
-                <TableCell className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                <TableCell className="text-xs font-bold text-emerald-600">
                   ETB {payout.payableAmount}
                 </TableCell>
                 <TableCell className="text-xs text-muted-foreground">{payout.deliveredAt}</TableCell>
@@ -312,7 +314,7 @@ export default function AdminFinancePage() {
                 </div>
                 <div className="flex justify-between border-t border-border pt-1 font-bold text-sm">
                   <span>Payable Amount:</span>
-                  <span className="text-emerald-600 dark:text-emerald-400">
+                  <span className="text-emerald-600">
                     ETB {selectedPayoutOrder.payableAmount}
                   </span>
                 </div>

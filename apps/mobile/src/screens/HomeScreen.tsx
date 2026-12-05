@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import * as Animatable from "react-native-animatable";
-import { ShieldCheck, PlusCircle, Download, ArrowUpRight, WifiOff, RefreshCw } from "lucide-react-native";
+import { ShieldCheck, PlusCircle, Download, ArrowUpRight, WifiOff, RefreshCw, X, ShoppingBag, Repeat, SearchCheck } from "lucide-react-native";
 import Toast from "react-native-toast-message";
 import { toastConfig } from "../components/ToastConfig";
 
@@ -62,6 +62,10 @@ export function HomeScreen() {
     syncError,
     language,
     isUpdateAvailable,
+    isUpdateAlertDismissed,
+    dismissUpdateAlert,
+    dismissedBroadcastIds,
+    dismissBroadcast,
     serverRelease,
     setUpdateModalVisible,
     unreadNotificationsCount,
@@ -89,17 +93,26 @@ export function HomeScreen() {
     const matchesSearch =
       !searchQuery.trim() ||
       item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (item.description || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
       item.location.toLowerCase().includes(searchQuery.toLowerCase());
 
     return matchesCategory && matchesSearch;
   });
 
   const activeOrdersCount = orders.filter((o) => o.status !== "completed").length;
-  const isDark = colors.mode === "dark";
+
+  // Official update alerts only surface when the app is NOT up to date and not dismissed by the user
+  const activeBroadcast = (broadcasts || []).find((b) => {
+    if (dismissedBroadcastIds[b.id]) return false;
+    const isUpdateNotice =
+      b.priority === "UPDATE" || b.id.startsWith("bc-update-");
+    if (isUpdateNotice && !isUpdateAvailable) return false;
+    return true;
+  });
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.headerBg }]}>
-      <StatusBar style={isDark ? "light" : "dark"} />
+      <StatusBar style="dark" />
 
       {/* Persistent Top Mobile Header */}
       <MobileHeader
@@ -129,15 +142,15 @@ export function HomeScreen() {
               />
             }
           >
-            {/* In-App Update Alert Notification Banner */}
-            {isUpdateAvailable && serverRelease && (
+            {/* Official Update Alert Banner (appears only when app is out of date, and user can dismiss it) */}
+            {isUpdateAvailable && !isUpdateAlertDismissed && serverRelease && (
               <Animatable.View
                 animation="bounceIn"
                 duration={500}
                 style={[
                   styles.updateAlertBanner,
                   {
-                    backgroundColor: isDark ? "#1E293B" : "#EFF6FF",
+                    backgroundColor: "#EFF6FF",
                     borderColor: colors.primary,
                   },
                 ]}
@@ -153,31 +166,41 @@ export function HomeScreen() {
                         : `New Update Available (${serverRelease.version})`}
                     </Text>
                     <Text style={[styles.updateAlertSub, { color: colors.textSecondary }]} numberOfLines={1}>
-                      {serverRelease.title || "LiveSync & Device Photo Upload"}
+                      {serverRelease.title || "New features & improvements ready"}
                     </Text>
                   </View>
                 </View>
-                <TouchableOpacity
-                  onPress={() => setUpdateModalVisible(true)}
-                  style={[styles.updateAlertBtn, { backgroundColor: colors.primary }]}
-                >
-                  <Text style={styles.updateAlertBtnText}>
-                    {language === "am" ? "አዘምን" : "Update"}
-                  </Text>
-                </TouchableOpacity>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  <TouchableOpacity
+                    onPress={() => setUpdateModalVisible(true)}
+                    style={[styles.updateAlertBtn, { backgroundColor: colors.primary }]}
+                  >
+                    <Text style={styles.updateAlertBtnText}>
+                      {language === "am" ? "አዘምን" : "Update"}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={dismissUpdateAlert}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    accessibilityLabel="Dismiss update alert"
+                    style={{ padding: 4 }}
+                  >
+                    <X size={15} color={colors.textSecondary} />
+                  </TouchableOpacity>
+                </View>
               </Animatable.View>
             )}
 
-            {/* Live Campus Breaking News & Admin Announcements */}
-            {broadcasts && broadcasts.length > 0 && (
+            {/* Live Campus Breaking News & Admin Announcements (dismissible) */}
+            {activeBroadcast && (
               <Animatable.View
                 animation="fadeInDown"
                 duration={400}
                 style={[
                   styles.newsCard,
                   {
-                    backgroundColor: isDark ? colors.cardElevated : "#F0FDF4",
-                    borderColor: isDark ? colors.border : "#BBF7D0",
+                    backgroundColor: "#F0FDF4",
+                    borderColor: "#BBF7D0",
                   },
                 ]}
               >
@@ -188,37 +211,46 @@ export function HomeScreen() {
                       {language === "am" ? "የካምፓስ ዜና" : "Campus Alert"}
                     </Text>
                   </View>
-                  <View
-                    style={[
-                      styles.priorityPill,
-                      {
-                        backgroundColor:
-                          broadcasts[0].priority === "URGENT"
-                            ? "rgba(239, 68, 68, 0.15)"
-                            : "rgba(16, 185, 129, 0.15)",
-                      },
-                    ]}
-                  >
-                    <Text
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                    <View
                       style={[
-                        styles.priorityPillText,
+                        styles.priorityPill,
                         {
-                          color:
-                            broadcasts[0].priority === "URGENT"
-                              ? "#EF4444"
-                              : "#10B981",
+                          backgroundColor:
+                            activeBroadcast.priority === "URGENT"
+                              ? "rgba(239, 68, 68, 0.15)"
+                              : "rgba(16, 185, 129, 0.15)",
                         },
                       ]}
                     >
-                      {broadcasts[0].priority}
-                    </Text>
+                      <Text
+                        style={[
+                          styles.priorityPillText,
+                          {
+                            color:
+                              activeBroadcast.priority === "URGENT"
+                                ? "#EF4444"
+                                : "#10B981",
+                          },
+                        ]}
+                      >
+                        {activeBroadcast.priority}
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      onPress={() => dismissBroadcast(activeBroadcast.id)}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      accessibilityLabel="Dismiss alert"
+                    >
+                      <X size={14} color={colors.textSecondary} />
+                    </TouchableOpacity>
                   </View>
                 </View>
                 <Text style={[styles.newsCardTitle, { color: colors.textPrimary }]} numberOfLines={1}>
-                  {broadcasts[0].title}
+                  {activeBroadcast.title}
                 </Text>
                 <Text style={[styles.newsCardMessage, { color: colors.textSecondary }]} numberOfLines={2}>
-                  {broadcasts[0].message}
+                  {activeBroadcast.message}
                 </Text>
               </Animatable.View>
             )}
@@ -229,8 +261,8 @@ export function HomeScreen() {
                 style={[
                   styles.updateAlertBanner,
                   {
-                    backgroundColor: isDark ? "rgba(239, 68, 68, 0.14)" : "#FEF2F2",
-                    borderColor: isDark ? "rgba(239, 68, 68, 0.35)" : "#FECACA",
+                    backgroundColor: "#FEF2F2",
+                    borderColor: "#FECACA",
                     marginTop: 10,
                     marginBottom: 0,
                   },
@@ -245,7 +277,7 @@ export function HomeScreen() {
                       {language === "am" ? "ሰርቨር አልተገኘም" : "Live Server Offline"}
                     </Text>
                     <Text style={[styles.updateAlertSub, { color: colors.textSecondary }]} numberOfLines={1}>
-                      {syncError || "Could not connect to Estud API"}
+                      {syncError || "Could not connect to Bekise API"}
                     </Text>
                   </View>
                 </View>
@@ -284,23 +316,23 @@ export function HomeScreen() {
                 style={[
                   styles.quickActionCard,
                   {
-                    backgroundColor: isDark ? "rgba(249, 115, 22, 0.14)" : "#FFF7ED",
-                    borderColor: isDark ? "rgba(249, 115, 22, 0.35)" : "#FED7AA",
+                    backgroundColor: "#ECFDF5",
+                    borderColor: "#A7F3D0",
                   },
                 ]}
               >
-                <View style={[styles.quickActionIcon, { backgroundColor: "#F97316" }]}>
+                <View style={[styles.quickActionIcon, { backgroundColor: "#059669" }]}>
                   <PlusCircle size={15} color="#FFFFFF" />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text numberOfLines={1} style={[styles.quickActionTitle, { color: colors.textPrimary }]}>
                     {language === "am" ? "ዕቃ ሽጥ" : "Sell Item"}
                   </Text>
-                  <Text numberOfLines={1} style={[styles.quickActionSub, { color: "#EA580C" }]}>
-                    {language === "am" ? "0% ኮሚሽን" : "0% Seller Fee"}
+                  <Text numberOfLines={1} style={[styles.quickActionSub, { color: "#059669" }]}>
+                    {language === "am" ? "ዕቃ ይለጥፉ" : "Post & Trade"}
                   </Text>
                 </View>
-                <ArrowUpRight size={14} color="#F97316" />
+                <ArrowUpRight size={14} color="#059669" />
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -309,8 +341,8 @@ export function HomeScreen() {
                 style={[
                   styles.quickActionCard,
                   {
-                    backgroundColor: isDark ? "#0F2958" : "#0A2458",
-                    borderColor: isDark ? "rgba(96, 165, 250, 0.25)" : "#153D8A",
+                    backgroundColor: "#0A2458",
+                    borderColor: "#153D8A",
                   },
                 ]}
               >
@@ -366,6 +398,86 @@ export function HomeScreen() {
                   </Text>
                 </View>
               </View>
+            </View>
+
+            {/* Bekise Services Section (Sell, Exchange, Lost & Found) */}
+            <View
+              style={[
+                styles.servicesCard,
+                {
+                  backgroundColor: colors.card,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              <Text style={[styles.servicesHeading, { color: colors.textPrimary }]}>
+                {language === "am" ? "የቤኪሴ አገልግሎቶች" : "Bekise Services"}
+              </Text>
+              <Text style={[styles.servicesSub, { color: colors.textSecondary }]}>
+                {language === "am"
+                  ? "ለዩኒቨርሲቲ ተማሪዎች ዕቃ መሸጥ፣ መለዋወጥ እና የጠፉ ንብረቶችን ማግኘት"
+                  : "Sell campus items, swap gear with peers, or recover lost essentials"}
+              </Text>
+
+              <TouchableOpacity
+                onPress={() => setActiveTab("sell")}
+                activeOpacity={0.82}
+                style={[styles.serviceRow, { backgroundColor: "#F3F5F9" }]}
+              >
+                <View style={[styles.serviceIconBox, { backgroundColor: "#059669" }]}>
+                  <ShoppingBag size={15} color="#FFFFFF" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.serviceTitle, { color: colors.textPrimary }]}>
+                    {language === "am" ? "ዕቃ መሸጥ" : "Sell Items"}
+                  </Text>
+                  <Text style={[styles.serviceDesc, { color: colors.textSecondary }]}>
+                    {language === "am"
+                      ? "መጽሐፍት፣ ላፕቶፖች እና የዶርም ዕቃዎችን ለጥፈው በቀላል ክፍያ ይሽጡ።"
+                      : "Post books, tech, and dorm gear in minutes with 0% buyer markup."}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={() => setActiveTab("explore")}
+                activeOpacity={0.82}
+                style={[styles.serviceRow, { backgroundColor: "#F3F5F9" }]}
+              >
+                <View style={[styles.serviceIconBox, { backgroundColor: "#2563EB" }]}>
+                  <Repeat size={15} color="#FFFFFF" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.serviceTitle, { color: colors.textPrimary }]}>
+                    {language === "am" ? "የዕቃ ልውውጥ" : "Item Exchange"}
+                  </Text>
+                  <Text style={[styles.serviceDesc, { color: colors.textSecondary }]}>
+                    {language === "am"
+                      ? "ከተማሪዎች ጋር ዕቃ ይለዋወጡ ወይም ልዩነት ካለ በብር ያካክሱ።"
+                      : "Trade study gear or gadgets with fellow students and balance with cash."}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={() => setLostFoundModalVisible(true)}
+                activeOpacity={0.82}
+                style={[styles.serviceRow, { backgroundColor: "#F3F5F9", marginBottom: 0 }]}
+              >
+                <View style={[styles.serviceIconBox, { backgroundColor: "#07152B" }]}>
+                  <SearchCheck size={15} color="#FFFFFF" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.serviceTitle, { color: colors.textPrimary }]}>
+                    {language === "am" ? "የጠፉና የተገኙ" : "Lost & Found"}
+                  </Text>
+                  <Text style={[styles.serviceDesc, { color: colors.textSecondary }]}>
+                    {language === "am"
+                      ? "የጠፉ ዕቃዎችን ያመልክቱ ወይም የተገኙትን በካምፓስ ማዕከል ይመልሱ።"
+                      : "Report lost IDs or devices and verify claims at campus hubs."}
+                  </Text>
+                </View>
+              </TouchableOpacity>
             </View>
           </ScrollView>
         )}
@@ -528,7 +640,6 @@ const styles = StyleSheet.create({
   newsCardMessage: {
     fontSize: 11,
     lineHeight: 15,
-    marginHorizontal: 8,
   },
   updateAlertBanner: {
     marginHorizontal: 16,
@@ -631,5 +742,48 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
     fontSize: 11,
     fontWeight: "800",
+  },
+  servicesCard: {
+    marginHorizontal: 14,
+    marginTop: 12,
+    borderRadius: 22,
+    borderWidth: 1,
+    padding: 16,
+  },
+  servicesHeading: {
+    fontSize: 15,
+    fontWeight: "800",
+    letterSpacing: -0.2,
+  },
+  servicesSub: {
+    fontSize: 11,
+    lineHeight: 16,
+    marginTop: 3,
+    marginBottom: 12,
+  },
+  serviceRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 11,
+    padding: 12,
+    borderRadius: 16,
+    marginBottom: 8,
+  },
+  serviceIconBox: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 1,
+  },
+  serviceTitle: {
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  serviceDesc: {
+    fontSize: 11,
+    lineHeight: 15,
+    marginTop: 2,
   },
 });

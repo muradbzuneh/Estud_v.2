@@ -135,18 +135,7 @@ const INITIAL_FALLBACK_ITEMS: LostFoundItem[] = [
   },
 ];
 
-const CAMPUSES = [
-  "All Campuses",
-  "AAU 4 Kilo (Science)",
-  "AAU 5 Kilo (AAiT)",
-  "AAU 6 Kilo (Main Campus)",
-  "AAU Tikur Anbessa (Medical)",
-  "ASTU Adama",
-  "Hawassa University",
-  "Jimma University",
-  "Mekelle University",
-  "Bahir Dar University",
-];
+const DEFAULT_CAMPUSES = ["All Campuses"];
 
 const CATEGORIES = [
   "All Categories",
@@ -160,6 +149,21 @@ const CATEGORIES = [
 ];
 
 export default function LostFoundPage() {
+  const institutionsQuery = trpc.auth.listInstitutions.useQuery();
+  const CAMPUSES = React.useMemo(() => {
+    const insts = institutionsQuery.data ?? [];
+    const list = [...DEFAULT_CAMPUSES];
+    for (const inst of insts) {
+      if (inst.campuses && inst.campuses.length > 0) {
+        for (const c of inst.campuses) {
+          list.push(`${inst.shortCode} – ${c.name}`);
+        }
+      } else {
+        list.push(`${inst.shortCode} – ${inst.name}`);
+      }
+    }
+    return list;
+  }, [institutionsQuery.data]);
   const [activeTab, setActiveTab] = useState<"ALL" | "LOST" | "FOUND">("ALL");
   const [selectedCampus, setSelectedCampus] = useState("All Campuses");
   const [selectedCategory, setSelectedCategory] = useState("All Categories");
@@ -189,61 +193,45 @@ export default function LostFoundPage() {
   const [claimProof, setClaimProof] = useState("");
   const [claimantContact, setClaimantContact] = useState("");
 
-  // Local state to store items (merged with tRPC query data)
-  const [items, setItems] = useState<LostFoundItem[]>(INITIAL_FALLBACK_ITEMS);
+  const listQuery = trpc.lostFound.list.useQuery({ limit: 40 });
+  const items: LostFoundItem[] = (listQuery.data || []).map((r: any) => ({
+    id: r.id,
+    reportNumber: r.reportNumber,
+    type: r.type,
+    title: r.title,
+    description: r.description,
+    category: r.category,
+    campus: r.campus?.name || "Campus Hub",
+    locationDetail: r.location?.name || "",
+    approximateDate: r.approximateDate || "Recent",
+    status: r.status,
+    reporterName: "Verified Student",
+    imageUrl: r.images?.[0]?.imageUrl,
+  }));
 
   // tRPC mutation
   const createReportMutation = trpc.lostFound.createReport.useMutation({
     onSuccess: (res) => {
-      showToast(`Report submitted successfully! Case ID: ${res.reportNumber}`);
+      showToast(`Submitted for Admin approval (${res.reportNumber}). It will go live once verified!`);
       setIsReportModalOpen(false);
       resetReportForm();
+      listQuery.refetch();
     },
-    onError: () => {
-      // Graceful local insertion
-      const newItem: LostFoundItem = {
-        id: "lf-" + Date.now(),
-        reportNumber: `EST-LF-${Date.now().toString(36).toUpperCase()}`,
-        type: reportType,
-        title: formTitle,
-        description: formDescription,
-        category: formCategory,
-        campus: formCampus,
-        locationDetail: formLocation || "Campus Safe Hub",
-        approximateDate: formDate,
-        status: "OPEN",
-        reporterName: "You (Verified Student)",
-        contactPhone: formContactPhone,
-        imageUrl: formImageUrl || undefined,
-      };
-      setItems((prev) => [newItem, ...prev]);
-      showToast(`Report filed with Campus Desk! Case ID: ${newItem.reportNumber}`);
-      setIsReportModalOpen(false);
-      resetReportForm();
+    onError: (err) => {
+      showToast(`Failed to submit report: ${err.message}`);
     },
   });
 
   const submitClaimMutation = trpc.lostFound.submitClaim.useMutation({
     onSuccess: () => {
-      showToast("Ownership proof submitted to Campus Hub! A rep will verify.");
+      showToast("Ownership proof submitted to Campus Hub! Admin will verify.");
       setIsClaimModalOpen(false);
       setClaimProof("");
       setClaimantContact("");
+      listQuery.refetch();
     },
-    onError: () => {
-      if (selectedItemToClaim) {
-        setItems((prev) =>
-          prev.map((item) =>
-            item.id === selectedItemToClaim.id
-              ? { ...item, status: "CLAIM_SUBMITTED" }
-              : item
-          )
-        );
-      }
-      showToast("Ownership proof submitted to Campus Hub! A rep will verify.");
-      setIsClaimModalOpen(false);
-      setClaimProof("");
-      setClaimantContact("");
+    onError: (err) => {
+      showToast(`Failed to submit claim: ${err.message}`);
     },
   });
 
@@ -317,7 +305,7 @@ export default function LostFoundPage() {
   const recoveredCount = items.filter((i) => i.status === "VERIFIED_RECOVERED").length;
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8FAFC] dark:bg-twilight-900 transition-colors duration-200">
+    <div className="min-h-screen flex flex-col bg-[#F8FAFC] transition-colors duration-200">
       <Navbar />
 
       {/* Toast alert banner */}
@@ -333,19 +321,14 @@ export default function LostFoundPage() {
 
       <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8 space-y-8">
         {/* Open-Source Inspired Clean Campus Notice Board Hero */}
-        <div className="relative overflow-hidden rounded-3xl bg-white dark:bg-twilight-800 border border-slate-200/80 dark:border-twilight-700 p-6 sm:p-8 md:p-10 shadow-xs">
+        <div className="relative overflow-hidden rounded-3xl bg-white border border-slate-200/80 p-6 sm:p-8 md:p-10 shadow-xs">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-8">
             <div className="max-w-2xl space-y-3.5">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                <span>Verified Campus Handover Desks</span>
-              </div>
-
-              <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+              <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight text-slate-900">
                 Campus Lost &amp; Found Board
               </h1>
 
-              <p className="text-sm text-slate-600 dark:text-twilight-300 leading-relaxed">
+              <p className="text-sm text-slate-600 leading-relaxed">
                 Misplaced your student ID, calculator, keys, or study gear? Found an item on campus?
                 Turn it in or file a report. Items turned into campus library desks and security gates are safe and ready for owner verification.
               </p>
@@ -362,7 +345,7 @@ export default function LostFoundPage() {
 
                 <button
                   onClick={() => handleOpenReportModal("LOST")}
-                  className="flex items-center gap-2 px-5 py-2.5 rounded-xl border border-slate-300 dark:border-twilight-600 bg-transparent hover:bg-slate-100 dark:hover:bg-twilight-750 text-slate-900 dark:text-white font-semibold text-xs transition-all cursor-pointer active:scale-98"
+                  className="flex items-center gap-2 px-5 py-2.5 rounded-xl border border-slate-300 bg-transparent hover:bg-slate-100 text-slate-900 font-semibold text-xs transition-all cursor-pointer active:scale-98"
                 >
                   <Search className="w-4 h-4 text-amber-500" />
                   <span>I Lost Something (Report Missing)</span>
@@ -372,33 +355,33 @@ export default function LostFoundPage() {
 
             {/* Clean Stats Overview Cards (Shadcn style) */}
             <div className="grid grid-cols-3 lg:grid-cols-1 gap-3 shrink-0 lg:w-64">
-              <div className="flex flex-col p-3 rounded-2xl bg-slate-50 dark:bg-twilight-750 border border-slate-200/60 dark:border-twilight-700">
-                <span className="text-xs text-slate-500 dark:text-twilight-400 font-medium">At Campus Hub</span>
-                <span className="text-xl font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">{foundCount} Items</span>
+              <div className="flex flex-col p-3 rounded-2xl bg-slate-50 border border-slate-200/60">
+                <span className="text-xs text-slate-500 font-medium">At Campus Hub</span>
+                <span className="text-xl font-bold text-emerald-600 mt-0.5">{foundCount} Items</span>
               </div>
-              <div className="flex flex-col p-3 rounded-2xl bg-slate-50 dark:bg-twilight-750 border border-slate-200/60 dark:border-twilight-700">
-                <span className="text-xs text-slate-500 dark:text-twilight-400 font-medium">Reported Lost</span>
-                <span className="text-xl font-bold text-amber-600 dark:text-amber-400 mt-0.5">{lostCount} Items</span>
+              <div className="flex flex-col p-3 rounded-2xl bg-slate-50 border border-slate-200/60">
+                <span className="text-xs text-slate-500 font-medium">Reported Lost</span>
+                <span className="text-xl font-bold text-amber-600 mt-0.5">{lostCount} Items</span>
               </div>
-              <div className="flex flex-col p-3 rounded-2xl bg-slate-50 dark:bg-twilight-750 border border-slate-200/60 dark:border-twilight-700">
-                <span className="text-xs text-slate-500 dark:text-twilight-400 font-medium">Reunited</span>
-                <span className="text-xl font-bold text-blue-600 dark:text-blue-400 mt-0.5">{recoveredCount} Returned</span>
+              <div className="flex flex-col p-3 rounded-2xl bg-slate-50 border border-slate-200/60">
+                <span className="text-xs text-slate-500 font-medium">Reunited</span>
+                <span className="text-xl font-bold text-blue-600 mt-0.5">{recoveredCount} Returned</span>
               </div>
             </div>
           </div>
         </div>
 
         {/* Filter, Search & Tabs Bar */}
-        <div className="bg-white dark:bg-twilight-800 rounded-3xl p-4 sm:p-6 shadow-sm border border-slate-200/80 dark:border-twilight-700 space-y-4">
+        <div className="bg-white rounded-3xl p-4 sm:p-6 shadow-sm border border-slate-200/80 space-y-4">
           <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
             {/* Type Filter Pills */}
-            <div className="inline-flex p-1.5 rounded-2xl bg-slate-100 dark:bg-twilight-900 border border-slate-200 dark:border-twilight-700 self-start">
+            <div className="inline-flex p-1.5 rounded-2xl bg-slate-100 border border-slate-200 self-start">
               <button
                 onClick={() => setActiveTab("ALL")}
                 className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                   activeTab === "ALL"
-                    ? "bg-white dark:bg-twilight-800 text-slate-900 dark:text-white shadow-sm"
-                    : "text-slate-600 dark:text-twilight-400 hover:text-slate-900 dark:hover:text-white"
+                    ? "bg-white text-slate-900 shadow-sm"
+                    : "text-slate-600 hover:text-slate-900"
                 }`}
               >
                 All Reports ({items.length})
@@ -408,7 +391,7 @@ export default function LostFoundPage() {
                 className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                   activeTab === "FOUND"
                     ? "bg-emerald-500 text-white shadow-sm"
-                    : "text-slate-600 dark:text-twilight-400 hover:text-emerald-500"
+                    : "text-slate-600 hover:text-emerald-500"
                 }`}
               >
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
@@ -419,7 +402,7 @@ export default function LostFoundPage() {
                 className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                   activeTab === "LOST"
                     ? "bg-amber-500 text-white shadow-sm"
-                    : "text-slate-600 dark:text-twilight-400 hover:text-amber-500"
+                    : "text-slate-600 hover:text-amber-500"
                 }`}
               >
                 <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
@@ -435,20 +418,20 @@ export default function LostFoundPage() {
                 placeholder="Search lost IDs, calculators, keys, location..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-twilight-900 border border-slate-200 dark:border-twilight-700 text-xs font-medium text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
             </div>
           </div>
 
           {/* Secondary Filters: Campus & Category */}
-          <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-100 dark:border-twilight-700 text-xs">
+          <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-100 text-xs">
             <div className="flex items-center gap-2">
               <Building2 className="w-3.5 h-3.5 text-slate-400" />
-              <span className="font-semibold text-slate-600 dark:text-twilight-300">Campus:</span>
+              <span className="font-semibold text-slate-600">Campus:</span>
               <select
                 value={selectedCampus}
                 onChange={(e) => setSelectedCampus(e.target.value)}
-                className="h-9 px-3 rounded-xl bg-slate-50 dark:bg-twilight-900 border border-slate-200 dark:border-twilight-700 text-xs font-medium text-slate-800 dark:text-twilight-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="h-9 px-3 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
               >
                 {CAMPUSES.map((c) => (
                   <option key={c} value={c}>
@@ -460,11 +443,11 @@ export default function LostFoundPage() {
 
             <div className="flex items-center gap-2">
               <Tag className="w-3.5 h-3.5 text-slate-400" />
-              <span className="font-semibold text-slate-600 dark:text-twilight-300">Category:</span>
+              <span className="font-semibold text-slate-600">Category:</span>
               <select
                 value={selectedCategory}
                 onChange={(e) => setSelectedCategory(e.target.value)}
-                className="h-9 px-3 rounded-xl bg-slate-50 dark:bg-twilight-900 border border-slate-200 dark:border-twilight-700 text-xs font-medium text-slate-800 dark:text-twilight-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="h-9 px-3 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
               >
                 {CATEGORIES.map((cat) => (
                   <option key={cat} value={cat}>
@@ -482,14 +465,14 @@ export default function LostFoundPage() {
 
         {/* Items Grid */}
         {filteredItems.length === 0 ? (
-          <div className="rounded-3xl bg-white dark:bg-twilight-800 border border-dashed border-slate-300 dark:border-twilight-700 p-12 text-center space-y-4">
-            <div className="w-16 h-16 rounded-full bg-slate-100 dark:bg-twilight-900 flex items-center justify-center mx-auto text-slate-400">
+          <div className="rounded-3xl bg-white border border-dashed border-slate-300 p-12 text-center space-y-4">
+            <div className="w-16 h-16 rounded-full bg-slate-100 flex items-center justify-center mx-auto text-slate-400">
               <Search className="w-8 h-8" />
             </div>
-            <h3 className="text-base font-bold text-slate-800 dark:text-twilight-100">
+            <h3 className="text-base font-bold text-slate-800">
               No Lost or Found Reports Matching Filter
             </h3>
-            <p className="text-xs text-slate-500 dark:text-twilight-400 max-w-sm mx-auto">
+            <p className="text-xs text-slate-500 max-w-sm mx-auto">
               Try selecting a different campus or clearing your search keywords.
             </p>
             <button
@@ -499,7 +482,7 @@ export default function LostFoundPage() {
                 setSelectedCategory("All Categories");
                 setSearchQuery("");
               }}
-              className="px-5 py-2 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-bold text-xs"
+              className="px-5 py-2 rounded-xl bg-slate-900 text-white font-bold text-xs"
             >
               Reset Filters
             </button>
@@ -509,10 +492,10 @@ export default function LostFoundPage() {
             {filteredItems.map((item) => (
               <div
                 key={item.id}
-                className="group flex flex-col rounded-3xl bg-white dark:bg-twilight-800 border border-slate-200/80 dark:border-twilight-700 shadow-sm hover:shadow-xl transition-all duration-300 overflow-hidden"
+                className="group flex flex-col rounded-3xl bg-white border border-slate-200/80 shadow-sm hover:shadow-xl transition-all duration-300 overflow-hidden"
               >
                 {/* Photo or Header Banner */}
-                <div className="relative h-44 w-full bg-slate-100 dark:bg-twilight-900 overflow-hidden">
+                <div className="relative h-44 w-full bg-slate-100 overflow-hidden">
                   {item.imageUrl ? (
                     <img
                       src={item.imageUrl}
@@ -520,7 +503,7 @@ export default function LostFoundPage() {
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                     />
                   ) : (
-                    <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 dark:text-twilight-500 p-4 text-center">
+                    <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 p-4 text-center">
                       <Tag className="w-10 h-10 mb-2 opacity-50" />
                       <span className="text-xs font-semibold">{item.category}</span>
                     </div>
@@ -557,32 +540,32 @@ export default function LostFoundPage() {
                 {/* Body Content */}
                 <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
                   <div className="space-y-2">
-                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-600">
                       <Tag className="w-3 h-3" />
                       <span>{item.category}</span>
                     </div>
 
-                    <h3 className="text-base font-bold text-slate-900 dark:text-white line-clamp-2">
+                    <h3 className="text-base font-bold text-slate-900 line-clamp-2">
                       {item.title}
                     </h3>
 
-                    <p className="text-xs text-slate-600 dark:text-twilight-300 line-clamp-3 leading-relaxed">
+                    <p className="text-xs text-slate-600 line-clamp-3 leading-relaxed">
                       {item.description}
                     </p>
                   </div>
 
                   {/* Campus & Location Info */}
-                  <div className="space-y-1.5 pt-3 border-t border-slate-100 dark:border-twilight-700 text-xs">
-                    <div className="flex items-center gap-1.5 text-slate-700 dark:text-twilight-200 font-semibold">
+                  <div className="space-y-1.5 pt-3 border-t border-slate-100 text-xs">
+                    <div className="flex items-center gap-1.5 text-slate-700 font-semibold">
                       <MapPin className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                       <span className="truncate">{item.campus}</span>
                     </div>
 
-                    <div className="text-[11px] text-slate-500 dark:text-twilight-400 pl-5">
+                    <div className="text-[11px] text-slate-500 pl-5">
                       Spot: {item.locationDetail}
                     </div>
 
-                    <div className="flex items-center justify-between text-[11px] text-slate-400 dark:text-twilight-500 pt-1">
+                    <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1">
                       <span className="flex items-center gap-1">
                         <Clock className="w-3 h-3" />
                         {item.approximateDate}
@@ -595,7 +578,7 @@ export default function LostFoundPage() {
                   <div className="pt-2">
                     {item.type === "FOUND" ? (
                       item.status === "VERIFIED_RECOVERED" ? (
-                        <div className="w-full py-2 rounded-xl bg-slate-100 dark:bg-twilight-900 text-muted-foreground text-xs font-medium text-center">
+                        <div className="w-full py-2 rounded-xl bg-slate-100 text-muted-foreground text-xs font-medium text-center">
                           Returned to Owner ✓
                         </div>
                       ) : (
@@ -615,7 +598,7 @@ export default function LostFoundPage() {
                         onClick={() => {
                           showToast(`Contact info: ${item.contactPhone || "+251911223344"}. Also notify campus security desk.`);
                         }}
-                        className="w-full py-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400 font-medium text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer active:scale-98"
+                        className="w-full py-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 font-medium text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer active:scale-98"
                       >
                         <Phone className="w-4 h-4" />
                         <span>I Found This • Contact Student</span>
@@ -631,45 +614,40 @@ export default function LostFoundPage() {
 
       {/* MODAL 1: Report Lost / Found Item */}
       {isReportModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-twilight-800 rounded-3xl border border-slate-200 dark:border-twilight-700 max-w-lg w-full p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-slate-100 dark:border-twilight-700 pb-4">
-              <div>
-                <h3 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  {reportType === "FOUND" ? (
-                    <>
-                      <PlusCircle className="w-5 h-5 text-emerald-500" />
-                      <span>Report a Found Item (Turn In)</span>
-                    </>
-                  ) : (
-                    <>
-                      <Search className="w-5 h-5 text-amber-500" />
-                      <span>Report a Lost Item (Missing Notice)</span>
-                    </>
-                  )}
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-twilight-400 mt-0.5">
-                  Audited by Campus Reps • Protected by SafeTrade Escrow
-                </p>
+        <div className="fixed inset-0 z-50 bg-[#0A2458]/40 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="relative bg-white rounded-[28px] border border-slate-100 max-w-lg w-full p-6 sm:p-8 shadow-[0_24px_64px_-16px_rgba(15,23,42,0.18)] animate-in zoom-in-95 duration-200 max-h-[92vh] overflow-y-auto">
+            <button
+              type="button"
+              onClick={() => setIsReportModalOpen(false)}
+              aria-label="Close"
+              className="absolute right-5 top-5 flex h-8 w-8 items-center justify-center rounded-full bg-[#F3F5F9] text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 transition cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <div className="text-center space-y-1.5 pb-4">
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#F97316]">
+                <ShieldCheck className="w-4 h-4" />
+                <span>Campus Lost &amp; Found Desk</span>
               </div>
-              <button
-                onClick={() => setIsReportModalOpen(false)}
-                className="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-twilight-700 text-slate-400"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <h3 className="text-xl font-bold text-slate-900">
+                {reportType === "FOUND" ? "Report a Found Item" : "Report a Lost Item"}
+              </h3>
+              <p className="text-xs text-slate-400">
+                Audited by Campus Reps &bull; Protected by SafeTrade
+              </p>
             </div>
 
-            <form onSubmit={handleReportSubmit} className="space-y-4 pt-4">
+            <form onSubmit={handleReportSubmit} className="space-y-4">
               {/* Type Switcher */}
-              <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 dark:bg-twilight-900 rounded-2xl">
+              <div className="grid grid-cols-2 gap-2 p-1.5 bg-[#F3F5F9] rounded-full">
                 <button
                   type="button"
                   onClick={() => setReportType("FOUND")}
-                  className={`py-2 text-xs font-bold rounded-xl transition-all cursor-pointer ${
+                  className={`py-2 text-xs font-bold rounded-full transition-all cursor-pointer ${
                     reportType === "FOUND"
-                      ? "bg-emerald-500 text-white shadow-sm"
-                      : "text-slate-600 dark:text-twilight-400"
+                      ? "bg-[#F97316] text-white shadow-xs shadow-orange-500/25"
+                      : "text-slate-600 hover:text-slate-900"
                   }`}
                 >
                   I Found An Item
@@ -677,10 +655,10 @@ export default function LostFoundPage() {
                 <button
                   type="button"
                   onClick={() => setReportType("LOST")}
-                  className={`py-2 text-xs font-bold rounded-xl transition-all cursor-pointer ${
+                  className={`py-2 text-xs font-bold rounded-full transition-all cursor-pointer ${
                     reportType === "LOST"
-                      ? "bg-amber-500 text-white shadow-sm"
-                      : "text-slate-600 dark:text-twilight-400"
+                      ? "bg-[#F97316] text-white shadow-xs shadow-orange-500/25"
+                      : "text-slate-600 hover:text-slate-900"
                   }`}
                 >
                   I Lost An Item
@@ -688,30 +666,30 @@ export default function LostFoundPage() {
               </div>
 
               {/* Title */}
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-slate-700 dark:text-twilight-200">
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-semibold text-slate-700">
                   Item Title *
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="e.g. AAU Student ID Card (Natnael T.), Casio Calculator, Dorm Key..."
+                  placeholder="e.g. AAU Student ID Card, Casio Calculator, Dorm Key..."
                   value={formTitle}
                   onChange={(e) => setFormTitle(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-twilight-900 border border-slate-200 dark:border-twilight-700 text-xs font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full h-11 px-4 rounded-full bg-[#F3F5F9] border border-transparent text-xs text-slate-900 placeholder:text-slate-400 transition-all focus:bg-white focus:border-[#F97316]/60 focus:ring-4 focus:ring-[#F97316]/10 focus:outline-none"
                 />
               </div>
 
               {/* Category & Campus */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-700 dark:text-twilight-200">
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-semibold text-slate-700">
                     Category *
                   </label>
                   <select
                     value={formCategory}
                     onChange={(e) => setFormCategory(e.target.value)}
-                    className="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-twilight-900 border border-slate-200 dark:border-twilight-700 text-xs font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    className="w-full h-11 px-4 rounded-full bg-[#F3F5F9] border border-transparent text-xs text-slate-900 transition-all focus:bg-white focus:border-[#F97316]/60 focus:ring-4 focus:ring-[#F97316]/10 focus:outline-none cursor-pointer"
                   >
                     {CATEGORIES.filter((c) => c !== "All Categories").map((c) => (
                       <option key={c} value={c}>
@@ -721,14 +699,14 @@ export default function LostFoundPage() {
                   </select>
                 </div>
 
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-700 dark:text-twilight-200">
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-semibold text-slate-700">
                     University / Campus *
                   </label>
                   <select
                     value={formCampus}
                     onChange={(e) => setFormCampus(e.target.value)}
-                    className="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-twilight-900 border border-slate-200 dark:border-twilight-700 text-xs font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    className="w-full h-11 px-4 rounded-full bg-[#F3F5F9] border border-transparent text-xs text-slate-900 transition-all focus:bg-white focus:border-[#F97316]/60 focus:ring-4 focus:ring-[#F97316]/10 focus:outline-none cursor-pointer"
                   >
                     {CAMPUSES.filter((c) => c !== "All Campuses").map((c) => (
                       <option key={c} value={c}>
@@ -741,38 +719,38 @@ export default function LostFoundPage() {
 
               {/* Exact Location & Date */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-700 dark:text-twilight-200">
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-semibold text-slate-700">
                     {reportType === "FOUND" ? "Where was it found? *" : "Where was it last seen? *"}
                   </label>
                   <input
                     type="text"
                     required
-                    placeholder="e.g. Science Library 2nd floor, Gate 1 benches"
+                    placeholder="e.g. Science Library 2nd floor"
                     value={formLocation}
                     onChange={(e) => setFormLocation(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-twilight-900 border border-slate-200 dark:border-twilight-700 text-xs font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    className="w-full h-11 px-4 rounded-full bg-[#F3F5F9] border border-transparent text-xs text-slate-900 placeholder:text-slate-400 transition-all focus:bg-white focus:border-[#F97316]/60 focus:ring-4 focus:ring-[#F97316]/10 focus:outline-none"
                   />
                 </div>
 
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-700 dark:text-twilight-200">
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-semibold text-slate-700">
                     Date / Time *
                   </label>
                   <input
                     type="text"
                     required
-                    placeholder="e.g. Today 11:00 AM, Yesterday afternoon"
+                    placeholder="e.g. Today 11:00 AM"
                     value={formDate}
                     onChange={(e) => setFormDate(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-twilight-900 border border-slate-200 dark:border-twilight-700 text-xs font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    className="w-full h-11 px-4 rounded-full bg-[#F3F5F9] border border-transparent text-xs text-slate-900 placeholder:text-slate-400 transition-all focus:bg-white focus:border-[#F97316]/60 focus:ring-4 focus:ring-[#F97316]/10 focus:outline-none"
                   />
                 </div>
               </div>
 
               {/* Description */}
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-slate-700 dark:text-twilight-200">
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-semibold text-slate-700">
                   Detailed Description *
                 </label>
                 <textarea
@@ -781,33 +759,33 @@ export default function LostFoundPage() {
                   placeholder="Describe color, brand, model, condition, stickers or marks..."
                   value={formDescription}
                   onChange={(e) => setFormDescription(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-twilight-900 border border-slate-200 dark:border-twilight-700 text-xs font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full px-4 py-3 rounded-2xl bg-[#F3F5F9] border border-transparent text-xs text-slate-900 placeholder:text-slate-400 transition-all focus:bg-white focus:border-[#F97316]/60 focus:ring-4 focus:ring-[#F97316]/10 focus:outline-none"
                 />
               </div>
 
               {/* Secret Mark / Private proof for found items */}
               {reportType === "FOUND" && (
-                <div className="space-y-1 p-3 rounded-2xl bg-amber-500/10 border border-amber-500/20">
-                  <label className="text-xs font-bold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+                <div className="space-y-1.5 p-4 rounded-2xl bg-[#F3F5F9] border border-orange-200/70">
+                  <label className="text-[11px] font-bold text-[#F97316] flex items-center gap-1.5">
                     <ShieldCheck className="w-3.5 h-3.5" />
-                    <span>Secret Ownership Test Mark (Keep Hidden from Public)</span>
+                    <span>Secret Ownership Test Mark (Hidden from Public)</span>
                   </label>
                   <input
                     type="text"
-                    placeholder="e.g. Wallpaper photo is a football player, ID ends with 2941"
+                    placeholder="e.g. Wallpaper photo, ID ends with 2941"
                     value={formSecretMark}
                     onChange={(e) => setFormSecretMark(e.target.value)}
-                    className="w-full px-3.5 py-2 rounded-xl bg-white dark:bg-twilight-900 border border-amber-500/30 text-xs font-medium text-slate-900 dark:text-white focus:outline-none"
+                    className="w-full h-11 px-4 rounded-full bg-white border border-slate-200/70 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#F97316]/60 focus:ring-4 focus:ring-[#F97316]/10 focus:outline-none"
                   />
-                  <p className="text-[10px] text-amber-700 dark:text-amber-400">
-                    This will only be shown to campus reps to verify claimants when returning the item.
+                  <p className="text-[10px] text-slate-500 pl-1">
+                    Only shown to campus reps to verify claimants when returning the item.
                   </p>
                 </div>
               )}
 
               {/* Photo Upload Widget */}
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-slate-700 dark:text-twilight-200">
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-semibold text-slate-700">
                   Attach Photo
                 </label>
                 <ImageUploader
@@ -816,14 +794,11 @@ export default function LostFoundPage() {
                   value={formImageUrl ? [formImageUrl] : []}
                   onChange={(urls) => setFormImageUrl(urls[0] || "")}
                 />
-                {formImageUrl && (
-                  <p className="text-[10px] text-emerald-600 font-medium">✓ Photo attached</p>
-                )}
               </div>
 
               {/* Contact Phone */}
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-slate-700 dark:text-twilight-200">
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-semibold text-slate-700">
                   Your Phone Number (Optional for Desk Follow-up)
                 </label>
                 <input
@@ -831,27 +806,23 @@ export default function LostFoundPage() {
                   placeholder="+2519..."
                   value={formContactPhone}
                   onChange={(e) => setFormContactPhone(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-twilight-900 border border-slate-200 dark:border-twilight-700 text-xs font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full h-11 px-4 rounded-full bg-[#F3F5F9] border border-transparent text-xs text-slate-900 placeholder:text-slate-400 transition-all focus:bg-white focus:border-[#F97316]/60 focus:ring-4 focus:ring-[#F97316]/10 focus:outline-none"
                 />
               </div>
 
               {/* Submit Buttons */}
-              <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100 dark:border-twilight-700">
+              <div className="flex items-center justify-end gap-3 pt-2">
                 <button
                   type="button"
                   onClick={() => setIsReportModalOpen(false)}
-                  className="px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-600 dark:text-twilight-400 hover:bg-slate-100 dark:hover:bg-twilight-700 cursor-pointer"
+                  className="px-5 py-2.5 rounded-full text-xs font-semibold text-slate-600 hover:bg-[#F3F5F9] transition cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={createReportMutation.isPending}
-                  className={`px-6 py-2.5 rounded-xl text-white font-bold text-xs shadow-lg transition-all cursor-pointer ${
-                    reportType === "FOUND"
-                      ? "bg-emerald-500 hover:bg-emerald-600 shadow-emerald-500/25"
-                      : "bg-amber-500 hover:bg-amber-600 shadow-amber-500/25"
-                  }`}
+                  className="px-7 py-3 rounded-full bg-[#F97316] hover:bg-[#EA580C] text-white font-bold text-xs shadow-md shadow-orange-500/25 transition-all cursor-pointer disabled:opacity-50"
                 >
                   {createReportMutation.isPending ? "Submitting..." : "Submit to Campus Desk"}
                 </button>
@@ -863,37 +834,36 @@ export default function LostFoundPage() {
 
       {/* MODAL 2: Claim Found Item Modal */}
       {isClaimModalOpen && selectedItemToClaim && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-twilight-800 rounded-3xl border border-slate-200 dark:border-twilight-700 max-w-md w-full p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between border-b border-slate-100 dark:border-twilight-700 pb-3">
-              <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  <ShieldCheck className="w-5 h-5 text-emerald-500" />
-                  <span>Submit Ownership Claim</span>
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-twilight-400">
-                  Case ID: {selectedItemToClaim.reportNumber}
-                </p>
+        <div className="fixed inset-0 z-50 bg-[#0A2458]/40 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="relative bg-white rounded-[28px] border border-slate-100 max-w-md w-full p-6 sm:p-8 shadow-[0_24px_64px_-16px_rgba(15,23,42,0.18)] animate-in zoom-in-95 duration-200">
+            <button
+              type="button"
+              onClick={() => setIsClaimModalOpen(false)}
+              aria-label="Close"
+              className="absolute right-5 top-5 flex h-8 w-8 items-center justify-center rounded-full bg-[#F3F5F9] text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 transition cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <div className="text-center space-y-1 pb-4">
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#F97316]">
+                <ShieldCheck className="w-4 h-4" />
+                <span>Case ID: {selectedItemToClaim.reportNumber}</span>
               </div>
-              <button
-                onClick={() => setIsClaimModalOpen(false)}
-                className="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-twilight-700 text-slate-400"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <h3 className="text-xl font-bold text-slate-900">Submit Ownership Claim</h3>
             </div>
 
-            <form onSubmit={handleClaimSubmit} className="space-y-4 pt-3">
-              <div className="p-3 rounded-2xl bg-slate-50 dark:bg-twilight-900 border border-slate-200 dark:border-twilight-700 text-xs space-y-1">
-                <span className="text-slate-400 font-medium">Claiming:</span>
-                <p className="font-bold text-slate-800 dark:text-white">{selectedItemToClaim.title}</p>
-                <p className="text-slate-500 dark:text-twilight-400 text-[11px]">
+            <form onSubmit={handleClaimSubmit} className="space-y-4">
+              <div className="p-4 rounded-2xl bg-[#F3F5F9] border border-slate-200/40 text-xs space-y-1">
+                <span className="text-slate-400 font-medium">Claiming Item</span>
+                <p className="font-bold text-slate-900">{selectedItemToClaim.title}</p>
+                <p className="text-slate-500 text-[11px]">
                   Held at: {selectedItemToClaim.campus} ({selectedItemToClaim.locationDetail})
                 </p>
               </div>
 
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-slate-700 dark:text-twilight-200">
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-semibold text-slate-700">
                   Private Proof of Ownership *
                 </label>
                 <textarea
@@ -902,12 +872,12 @@ export default function LostFoundPage() {
                   placeholder="Provide identifying proof that only the real owner knows"
                   value={claimProof}
                   onChange={(e) => setClaimProof(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-twilight-900 border border-slate-200 dark:border-twilight-700 text-xs font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full px-4 py-3 rounded-2xl bg-[#F3F5F9] border border-transparent text-xs text-slate-900 placeholder:text-slate-400 transition-all focus:bg-white focus:border-[#F97316]/60 focus:ring-4 focus:ring-[#F97316]/10 focus:outline-none"
                 />
               </div>
 
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-slate-700 dark:text-twilight-200">
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-semibold text-slate-700">
                   Your Phone / Telegram *
                 </label>
                 <input
@@ -916,7 +886,7 @@ export default function LostFoundPage() {
                   placeholder="+2519... or @username"
                   value={claimantContact}
                   onChange={(e) => setClaimantContact(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-twilight-900 border border-slate-200 dark:border-twilight-700 text-xs font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full h-11 px-4 rounded-full bg-[#F3F5F9] border border-transparent text-xs text-slate-900 placeholder:text-slate-400 transition-all focus:bg-white focus:border-[#F97316]/60 focus:ring-4 focus:ring-[#F97316]/10 focus:outline-none"
                 />
               </div>
 
@@ -924,16 +894,16 @@ export default function LostFoundPage() {
                 <button
                   type="button"
                   onClick={() => setIsClaimModalOpen(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-twilight-400"
+                  className="px-5 py-2.5 rounded-full text-xs font-semibold text-slate-600 hover:bg-[#F3F5F9] transition cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submitClaimMutation.isPending}
-                  className="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs shadow-md shadow-emerald-500/20 cursor-pointer"
+                  className="px-6 py-3 rounded-full bg-[#F97316] hover:bg-[#EA580C] text-white font-bold text-xs shadow-md shadow-orange-500/25 transition-all cursor-pointer disabled:opacity-50"
                 >
-                  {submitClaimMutation.isPending ? "Submitting..." : "Submit Claim for Verification"}
+                  {submitClaimMutation.isPending ? "Submitting..." : "Submit Claim"}
                 </button>
               </div>
             </form>

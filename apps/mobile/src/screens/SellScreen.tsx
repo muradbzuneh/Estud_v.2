@@ -1,1062 +1,1180 @@
-import React, { useState } from "react";
+import React, { useMemo, useRef, useState, type ComponentRef } from "react";
 import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  TextInput,
+  ActivityIndicator,
   Image,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
   Switch,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
-import * as Animatable from "react-native-animatable";
+import { SafeAreaView } from "react-native-safe-area-context";
 import {
-  Camera,
-  Plus,
-  Trash2,
-  CheckCircle2,
-  ShieldCheck,
-  Building2,
-  Tag,
-  Repeat,
-  Sparkles,
+  ArrowLeft,
   ArrowRight,
-  Upload,
+  Camera,
+  Check,
+  CheckCircle2,
+  Compass,
+  FolderOpen,
   Image as ImageIcon,
-  Loader2,
-  Clock,
+  LogIn,
+  Package,
+  Plus,
+  PlusCircle,
+  ShieldCheck,
+  Store,
+  XCircle,
 } from "lucide-react-native";
-import { useApp, ETHIOPIAN_CAMPUSES } from "../context/AppContext";
-import { showErrorToast, showSuccessToast, showInfoToast } from "../utils/toast";
+import * as Animatable from "react-native-animatable";
+import { useApp } from "../context/AppContext";
+import type { MobileProductItem } from "../components/MobileProductCard";
 import { pickImageFromDevice, takePhotoWithCamera } from "../utils/imagePicker";
-
-const SAMPLE_PHOTO_PRESETS = [
-  "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205480/estud/products/i1rk4m8ywq8mccyfzuv1.jpg",
-  "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205483/estud/products/vmgc9gbcyr8x8w2sej01.jpg",
-  "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205482/estud/products/gm1mw2kvp0cdxfh0e6ib.jpg",
-  "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205485/estud/products/epqmnjm8x3mmsx90yx6f.jpg",
-  "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205488/estud/products/d0oj33bk0mas5z7m8kws.jpg",
-];
+import { showErrorToast, showSuccessToast } from "../utils/toast";
 
 const CATEGORY_OPTIONS = [
-  { id: "laptops", label: "Laptops" },
-  { id: "phones", label: "Phones" },
-  { id: "books", label: "Books" },
+  { id: "laptops", label: "Laptops & PCs" },
+  { id: "phones", label: "Phones & Audio" },
+  { id: "books", label: "Books & Notes" },
   { id: "fashion", label: "Fashion" },
-  { id: "sports", label: "Dorm" },
-];
+  { id: "sports", label: "Sports & Dorm" },
+] as const;
 
-const CONDITION_OPTIONS = [
-  "Brand New",
-  "Like New",
-  "Good",
-  "Fair",
-];
+const CONDITION_OPTIONS = ["Brand New", "Like New", "Good", "Fair"] as const;
+
+type FormStep = 1 | 2;
 
 export function SellScreen() {
-  const { isAuthenticated, setAuthModalVisible, addProduct, currentCampus, setActiveTab, colors, t, language } = useApp();
+  const {
+    isAuthenticated,
+    setAuthModalVisible,
+    addProduct,
+    currentCampus,
+    campuses,
+    setActiveTab,
+    platformSettings,
+    colors,
+  } = useApp();
 
-  const [title, setTitle] = useState("");
-  const [category, setCategory] = useState("laptops");
-  const [campus, setCampus] = useState(currentCampus);
-  const [condition, setCondition] = useState(CONDITION_OPTIONS[1]);
-  const [price, setPrice] = useState("");
-  const [isBarterOpen, setIsBarterOpen] = useState(false);
-  const [barterPreference, setBarterPreference] = useState("");
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+
+  const [step, setStep] = useState<FormStep>(1);
+
+  // Step 1: Item details
   const [photos, setPhotos] = useState<string[]>([]);
-  const [coverIndex, setCoverIndex] = useState<number>(0);
-  const [submittedProduct, setSubmittedProduct] = useState<any | null>(null);
+  const [coverIndex, setCoverIndex] = useState(0);
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [category, setCategory] = useState<string>(CATEGORY_OPTIONS[0].id);
+  const [condition, setCondition] = useState<string>("Like New");
+  const [price, setPrice] = useState("");
+  const [allowBarter, setAllowBarter] = useState(false);
+
+  // Step 2: Campus, address & visibility preferences
+  const [campus, setCampus] = useState(currentCampus || campuses[0] || "Sidist Kilo");
+  const [sellerContactAddress, setSellerContactAddress] = useState("");
+  const [showSellerContact, setShowSellerContact] = useState(true);
+  const [allowInAppP2P, setAllowInAppP2P] = useState(true);
+  const [contactPhone, setContactPhone] = useState("");
+  const [contactHandle, setContactHandle] = useState("");
+  const [termsAccepted, setTermsAccepted] = useState(false);
+
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submittedProduct, setSubmittedProduct] = useState<{
+    title: string;
+    price: number;
+    campus: string;
+    address?: string;
+  } | null>(null);
 
-  const numericPrice = parseFloat(price.replace(/[^0-9.]/g, "")) || 0;
-  const buyerEscrowFee = Math.round(numericPrice * 0.05);
-  const isDark = colors.mode === "dark";
+  const campusChoices = useMemo(() => {
+    const list = campuses.length > 0 ? campuses : [currentCampus || "Sidist Kilo"];
+    return Array.from(new Set(list));
+  }, [campuses, currentCampus]);
 
-  // Pick photo from device gallery (files/photos)
+  const numericPrice = Number(price) || 0;
+  const feeType = platformSettings?.postingFeeType === "FIXED" ? "FIXED" : "PERCENTAGE";
+  const feeValue = Number(platformSettings?.postingFeeValue ?? 5);
+
+  const estimatedPostingFee = useMemo(() => {
+    if (numericPrice <= 0) return 0;
+    return feeType === "FIXED"
+      ? Number(feeValue.toFixed(2))
+      : Number(((numericPrice * feeValue) / 100).toFixed(2));
+  }, [numericPrice, feeType, feeValue]);
+
+  const postingFeeLabel = useMemo(() => {
+    if (feeType === "FIXED") {
+      return `${feeValue} ETB flat`;
+    }
+    return `${feeValue}%`;
+  }, [feeType, feeValue]);
+
+  const scrollToTop = () => {
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
+  };
+
   const handlePickFromDevice = async () => {
     if (photos.length >= 5) {
-      showErrorToast(
-        language === "am" ? "የፎቶ ገደብ" : "Photo Limit",
-        "You can upload up to 5 photos max."
-      );
+      showErrorToast("Limit Reached", "You can upload up to 5 photos per listing.");
       return;
     }
-    const uri = await pickImageFromDevice();
-    if (uri) {
-      setPhotos([...photos, uri]);
-      showSuccessToast(
-        language === "am" ? "ፎቶ ከመሳሪያዎ ተጨምሯል" : "Photo Added from Device",
-        `Listing now has ${photos.length + 1} photos`
-      );
+    try {
+      const uri = await pickImageFromDevice();
+      if (uri) {
+        setPhotos((prev) => [...prev, uri]);
+      }
+    } catch {
+      showErrorToast("Photo Error", "Could not select image from gallery.");
     }
   };
 
-  // Capture photo with device camera
   const handleCameraSnap = async () => {
     if (photos.length >= 5) {
-      showErrorToast(
-        language === "am" ? "የፎቶ ገደብ" : "Photo Limit",
-        "You can upload up to 5 photos max."
-      );
+      showErrorToast("Limit Reached", "You can upload up to 5 photos per listing.");
       return;
     }
-    const uri = await takePhotoWithCamera();
-    if (uri) {
-      setPhotos([...photos, uri]);
-      showSuccessToast(
-        language === "am" ? "ካሜራ ፎቶ ተጨምሯል" : "Camera Photo Captured",
-        `Listing now has ${photos.length + 1} photos`
-      );
+    try {
+      const uri = await takePhotoWithCamera();
+      if (uri) {
+        setPhotos((prev) => [...prev, uri]);
+      }
+    } catch {
+      showErrorToast("Camera Error", "Could not open camera.");
     }
-  };
-
-  // Quick preset sample photo
-  const handleAddSamplePreset = () => {
-    if (photos.length >= 5) {
-      showErrorToast(
-        language === "am" ? "የፎቶ ገደብ" : "Photo Limit",
-        "You can upload up to 5 photos max."
-      );
-      return;
-    }
-    const nextPhoto = SAMPLE_PHOTO_PRESETS[photos.length % SAMPLE_PHOTO_PRESETS.length];
-    setPhotos([...photos, nextPhoto]);
-    showSuccessToast(
-      language === "am" ? "የሙከራ ፎቶ ተጨምሯል" : "Sample Photo Added",
-      `Listing has ${photos.length + 1} photos`
-    );
   };
 
   const handleRemovePhoto = (index: number) => {
-    setPhotos(photos.filter((_, i) => i !== index));
-    if (coverIndex === index) {
-      setCoverIndex(0);
-    } else if (coverIndex > index) {
-      setCoverIndex(coverIndex - 1);
+    setPhotos((prev) => {
+      const next = prev.filter((_, i) => i !== index);
+      if (coverIndex >= next.length) {
+        setCoverIndex(Math.max(0, next.length - 1));
+      } else if (index < coverIndex) {
+        setCoverIndex((c) => Math.max(0, c - 1));
+      }
+      return next;
+    });
+  };
+
+  const validateStep1 = () => {
+    if (photos.length === 0) {
+      showErrorToast("Photos Required", "Add at least 1 photo of your item.");
+      return false;
     }
+    if (title.trim().length < 3) {
+      showErrorToast("Title Too Short", "Enter a clear item title (at least 3 characters).");
+      return false;
+    }
+    if (description.trim().length < 6) {
+      showErrorToast("Description Needed", "Add a brief item description (at least 6 characters).");
+      return false;
+    }
+    if (numericPrice <= 0) {
+      showErrorToast("Valid Price Required", "Enter an asking price greater than 0 ETB.");
+      return false;
+    }
+    return true;
+  };
+
+  const handleNextStep = () => {
+    if (!validateStep1()) return;
+    setStep(2);
+    scrollToTop();
+  };
+
+  const handleBackStep = () => {
+    setStep(1);
+    scrollToTop();
+  };
+
+  const resetForm = () => {
+    setStep(1);
+    setPhotos([]);
+    setCoverIndex(0);
+    setTitle("");
+    setDescription("");
+    setCategory(CATEGORY_OPTIONS[0].id);
+    setCondition("Like New");
+    setPrice("");
+    setAllowBarter(false);
+    setCampus(currentCampus || campuses[0] || "Sidist Kilo");
+    setSellerContactAddress("");
+    setShowSellerContact(true);
+    setAllowInAppP2P(true);
+    setContactPhone("");
+    setContactHandle("");
+    setTermsAccepted(false);
+    setSubmittedProduct(null);
   };
 
   const handleSubmit = async () => {
-    if (!isAuthenticated) {
-      setAuthModalVisible(true);
+    if (!validateStep1()) {
+      setStep(1);
       return;
     }
-    if (photos.length === 0) {
+
+    // Dynamic validation based on user preference switches
+    if (!showSellerContact && !allowInAppP2P) {
       showErrorToast(
-        language === "am" ? "ፎቶ ያስፈልጋል" : "Photo Required",
-        language === "am"
-          ? "እባክዎ ከመሳሪያዎ ወይም በካሜራ ቢያንስ 1 የዕቃዎን ፎቶ ያያይዙ"
-          : "Please upload at least one photo of your item from your device or camera."
+        "Visibility Required",
+        "Enable at least one option: Direct Contact or In-App P2P Escrow."
       );
       return;
     }
-    if (!title.trim() || title.trim().length < 3) {
-      showErrorToast(
-        language === "am" ? "የዕቃው ስም ይጎድላል" : "Missing Title",
-        language === "am"
-          ? "እባክዎ ትክክለኛ የዕቃ ስም ያስገቡ (ቢያንስ 3 ፊደላት)"
-          : "Please enter a descriptive item title (at least 3 characters)"
-      );
-      return;
+
+    if (showSellerContact) {
+      if (!contactPhone.trim() && !contactHandle.trim()) {
+        showErrorToast(
+          "Contact Required",
+          "Direct contact is enabled — provide a phone number or Telegram/WhatsApp handle."
+        );
+        return;
+      }
+      if (!sellerContactAddress.trim() && !campus.trim()) {
+        showErrorToast(
+          "Address Required",
+          "Select a campus or enter your meetup address so buyers know where to meet."
+        );
+        return;
+      }
     }
-    if (numericPrice <= 0) {
+
+    if (!termsAccepted) {
       showErrorToast(
-        language === "am" ? "ዋጋ ያስገቡ" : "Invalid Price",
-        "Please enter a valid asking price in ETB"
+        "Accept Terms",
+        "Please accept the Bekise Terms & Listing Policy before submitting."
       );
       return;
     }
 
     setIsSubmitting(true);
-
-    const chosenCover = photos[coverIndex] || photos[0];
-    const newProd = {
-      title: title.trim(),
-      category,
-      condition,
-      price: numericPrice,
-      originalPrice: Math.round(numericPrice * 1.25),
-      location: campus,
-      imageUrl: chosenCover,
-      badge: "New" as const,
-    };
-
     try {
-      await addProduct(newProd);
-      setSubmittedProduct(newProd);
-      // Cleanly reset form inputs immediately only after server confirms receipt
-      setTitle("");
-      setPrice("");
-      setPhotos([]);
-      setCoverIndex(0);
-      setBarterPreference("");
-      setIsBarterOpen(false);
-    } catch (err: any) {
-      console.warn("[SellScreen] Submit stayed on form due to error:", err?.message || err);
+      const orderedPhotos = [
+        photos[coverIndex] || photos[0],
+        ...photos.filter((_, i) => i !== coverIndex),
+      ].filter(Boolean);
+
+      const cleanPhone = showSellerContact ? contactPhone.trim() || undefined : undefined;
+      const cleanHandle = showSellerContact ? contactHandle.trim() || undefined : undefined;
+      const cleanAddress = sellerContactAddress.trim() || undefined;
+      const selectedCampus = campus.trim() || currentCampus || "Sidist Kilo";
+
+      const payload: Omit<MobileProductItem, "id" | "rating" | "reviewCount"> & {
+        description?: string;
+        contactPhone?: string;
+        sellerContactPhone?: string;
+        sellerContactHandle?: string;
+        sellerContactAddress?: string;
+        showSellerContact?: boolean;
+        allowInAppP2P?: boolean;
+        termsAccepted?: boolean;
+      } = {
+        title: title.trim(),
+        price: numericPrice,
+        category,
+        location: selectedCampus,
+        condition,
+        imageUrl: orderedPhotos[0],
+        isExchangeEligible: allowBarter,
+        description: description.trim(),
+        contactPhone: cleanPhone,
+        sellerContactPhone: cleanPhone,
+        sellerContactHandle: cleanHandle,
+        sellerContactAddress: cleanAddress,
+        showSellerContact,
+        allowInAppP2P,
+        termsAccepted: true,
+      };
+
+      await addProduct(payload);
+      showSuccessToast("Listing Submitted!", "Your item is queued for admin approval.");
+      setSubmittedProduct({
+        title: title.trim(),
+        price: numericPrice,
+        campus: selectedCampus,
+        address: cleanAddress,
+      });
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Could not submit your listing. Please try again.";
+      showErrorToast("Submission Failed", message);
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const handleResetForm = () => {
-    setTitle("");
-    setPrice("");
-    setPhotos([]);
-    setBarterPreference("");
-    setIsBarterOpen(false);
-    setSubmittedProduct(null);
-  };
-
   if (!isAuthenticated) {
     return (
-      <View style={[styles.authRequiredContainer, { backgroundColor: colors.background }]}>
-        <Animatable.View
-          animation="fadeInUp"
-          duration={500}
-          style={[styles.authRequiredCard, { backgroundColor: colors.card, borderColor: colors.border }]}
-        >
-          <View style={[styles.authIconCircle, { backgroundColor: colors.primaryLight }]}>
-            <ShieldCheck size={38} color={colors.primary} />
-          </View>
-          <Text style={[styles.authRequiredTitle, { color: colors.textPrimary }]}>
-            {language === "am" ? "የተረጋገጠ የተማሪ መለያ ያስፈልጋል" : "Verified Student Account Required"}
-          </Text>
-          <Text style={[styles.authRequiredSub, { color: colors.textSecondary }]}>
-            {language === "am"
-              ? "የካምፓስ ገበያውን ደህንነትና የገዢዎችን ዋስትና ለመጠበቅ ዕቃዎችን ለመሸጥና ለመለጠፍ የተረጋገጠ የተማሪ መለያ መግባት አለበት።"
-              : "To protect student buyers and ensure safety, you must sign in with a verified student account to list items."}
-          </Text>
-          <TouchableOpacity
-            onPress={() => setAuthModalVisible(true)}
-            activeOpacity={0.88}
-            style={[styles.actionBtnPrimary, { backgroundColor: colors.primary, marginTop: 16 }]}
+      <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]} edges={["top"]}>
+        <View style={styles.authRequiredContainer}>
+          <Animatable.View
+            animation="fadeInUp"
+            duration={350}
+            style={[
+              styles.authRequiredCard,
+              { backgroundColor: colors.card, borderColor: colors.border },
+            ]}
           >
-            <Text style={styles.actionBtnPrimaryText}>
-              {language === "am" ? "ይግቡ ወይም ይመዝገቡ" : "Sign In to List Items"}
+            <View style={[styles.authIconCircle, { backgroundColor: `${colors.primary}18` }]}>
+              <Store size={34} color={colors.primary} />
+            </View>
+            <Text style={[styles.authRequiredTitle, { color: colors.textPrimary }]}>
+              Sign In to Sell on Campus
             </Text>
-            <ArrowRight size={16} color="#FFFFFF" />
-          </TouchableOpacity>
-        </Animatable.View>
-      </View>
+            <Text style={[styles.authRequiredSub, { color: colors.textMuted }]}>
+              Post items with zero buyer markup and choose direct contact or in-app P2P escrow.
+            </Text>
+            <TouchableOpacity
+              onPress={() => setAuthModalVisible(true)}
+              style={[styles.actionBtnPrimary, { backgroundColor: colors.primary }]}
+              activeOpacity={0.85}
+            >
+              <LogIn size={18} color="#FFFFFF" />
+              <Text style={styles.actionBtnPrimaryText}>Sign In / Join Bekise</Text>
+            </TouchableOpacity>
+          </Animatable.View>
+        </View>
+      </SafeAreaView>
     );
   }
 
   if (submittedProduct) {
     return (
-      <ScrollView contentContainerStyle={[styles.successContainer, { backgroundColor: colors.background }]}>
-        <Animatable.View animation="zoomIn" duration={450} style={[styles.successIconCircle, { backgroundColor: "rgba(249, 115, 22, 0.14)" }]}>
-          <Clock size={48} color="#F97316" />
-        </Animatable.View>
-        <Text style={[styles.successTitle, { color: colors.textPrimary }]}>
-          {language === "am" ? "ለአድሚን ግምገማ ቀርቧል!" : "Submitted for Admin Review!"}
-        </Text>
-        <Text style={[styles.successSubtitle, { color: colors.textSecondary }]}>
-          {language === "am"
-            ? `ዕቃዎ "${submittedProduct.title}" ወደ አድሚን ግምገማ ገብቷል። ጥራቱና ዋጋው ተረጋግጦ ሲፈቀድ በ${campus} ገበያ ላይ ወዲያውኑ ይታያል።`
-            : `Your item "${submittedProduct.title}" is queued for Admin review. Once approved, it will appear live across ${campus}.`}
-        </Text>
+      <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]} edges={["top"]}>
+        <View style={styles.successContainer}>
+          <Animatable.View
+            animation="bounceIn"
+            duration={500}
+            style={[styles.successIconBox, { backgroundColor: "#10B98118" }]}
+          >
+            <CheckCircle2 size={56} color="#10B981" />
+          </Animatable.View>
+          <Text style={[styles.successTitle, { color: colors.textPrimary }]}>Listing Submitted</Text>
+          <Text style={[styles.successSub, { color: colors.textMuted }]}>
+            Your listing is under quick admin verification before going live on campus.
+          </Text>
 
-        <Animatable.View
-          animation="fadeInUp"
-          duration={500}
-          style={[styles.liveSummaryBox, { backgroundColor: colors.card, borderColor: colors.border }]}
-        >
-          <Image source={{ uri: submittedProduct.imageUrl }} style={styles.liveSummaryImage} />
-          <View style={styles.liveSummaryInfo}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 4 }}>
-              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: "#F97316" }} />
-              <Text style={{ fontSize: 11, fontWeight: "700", color: "#F97316", textTransform: "uppercase" }}>
-                Pending Admin Approval
-              </Text>
-            </View>
-            <Text style={[styles.liveSummaryTitle, { color: colors.textPrimary }]}>{submittedProduct.title}</Text>
-            <Text style={[styles.liveSummaryPrice, { color: colors.primary }]}>
-              ETB {submittedProduct.price.toLocaleString()}
+          <View
+            style={[
+              styles.liveSummaryBox,
+              { backgroundColor: colors.card, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[styles.summaryItemTitle, { color: colors.textPrimary }]}>
+              {submittedProduct.title}
             </Text>
-            <View style={styles.sellerFeeHighlight}>
-              <Text style={styles.sellerFeeHighlightText}>0% Seller Fee - 100% Payout Upon Handover Release</Text>
-            </View>
+            <Text style={[styles.summaryMetaText, { color: colors.cobalt }]}>
+              {submittedProduct.price.toLocaleString()} ETB • 0% Buyer Markup
+            </Text>
+            <Text style={[styles.summaryMetaSub, { color: colors.textMuted }]}>
+              Campus: {submittedProduct.campus}
+              {submittedProduct.address ? ` • ${submittedProduct.address}` : ""}
+            </Text>
           </View>
-        </Animatable.View>
 
-        <TouchableOpacity
-          onPress={() => {
-            handleResetForm();
-            setActiveTab("home");
-          }}
-          activeOpacity={0.88}
-          style={[styles.actionBtnPrimary, { backgroundColor: colors.primary }]}
-        >
-          <Text style={styles.actionBtnPrimaryText}>
-            {language === "am" ? "ወደ መነሻ ገጽ ተመለስ" : "Return to Home Feed"}
-          </Text>
-          <ArrowRight size={15} color="#FFFFFF" />
-        </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => {
+              resetForm();
+              setActiveTab("home");
+            }}
+            style={[styles.actionBtnPrimary, { backgroundColor: colors.cobalt }]}
+            activeOpacity={0.85}
+          >
+            <Compass size={18} color="#FFFFFF" />
+            <Text style={styles.actionBtnPrimaryText}>Browse Campus Market</Text>
+          </TouchableOpacity>
 
-        <TouchableOpacity
-          onPress={handleResetForm}
-          activeOpacity={0.8}
-          style={[styles.actionBtnSecondary, { backgroundColor: isDark ? colors.cardElevated : "#F1F5F9" }]}
-        >
-          <Text style={[styles.actionBtnSecondaryText, { color: colors.textSecondary }]}>
-            {language === "am" ? "ሌላ ዕቃ ለመሸጥ ይለጥፉ" : "List Another Item"}
-          </Text>
-        </TouchableOpacity>
-      </ScrollView>
+          <TouchableOpacity
+            onPress={resetForm}
+            style={[
+              styles.actionBtnSecondary,
+              { backgroundColor: colors.card, borderColor: colors.border },
+            ]}
+            activeOpacity={0.85}
+          >
+            <PlusCircle size={18} color={colors.textPrimary} />
+            <Text style={[styles.actionBtnSecondaryText, { color: colors.textPrimary }]}>
+              Post Another Item
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
     );
   }
 
   return (
-    <ScrollView
-      showsVerticalScrollIndicator={false}
-      contentContainerStyle={[styles.container, { backgroundColor: colors.background }]}
-    >
-      <Text style={[styles.screenTitle, { color: colors.textPrimary }]}>{t.sellTitle}</Text>
-      <Text style={[styles.screenSubtitle, { color: colors.textSecondary }]}>{t.sellSubtitle}</Text>
-
-      {/* Step 1: Photos */}
-      <Animatable.View
-        animation="fadeInUp"
-        duration={450}
-        style={[styles.cardSection, { backgroundColor: colors.card, borderColor: colors.border }]}
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]} edges={["top"]}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
-        <View style={styles.sectionHeader}>
-          <View style={[styles.stepBadge, { backgroundColor: colors.primaryLight, borderColor: colors.primary }]}>
-            <Text style={[styles.stepBadgeText, { color: colors.primary }]}>1</Text>
+        {/* Top Header + Continuous 2-Step Indicator */}
+        <View style={[styles.headerBar, { borderBottomColor: colors.border, backgroundColor: colors.headerBg }]}>
+          <View style={styles.headerTopRow}>
+            <View>
+              <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>Sell an Item</Text>
+              <Text style={[styles.headerSub, { color: colors.textMuted }]}>
+                Step {step} of 2 • {step === 1 ? "Item Details" : "Visibility & Contact"}
+              </Text>
+            </View>
           </View>
-          <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
-            {t.step1Photo} ({photos.length}/5)
-          </Text>
+
+          <View style={styles.stepTabsRow}>
+            <TouchableOpacity
+              onPress={() => {
+                setStep(1);
+                scrollToTop();
+              }}
+              style={[
+                styles.stepPill,
+                {
+                  backgroundColor: step === 1 ? "#059669" : colors.background,
+                  borderColor: step === 1 ? "#059669" : colors.border,
+                },
+              ]}
+              activeOpacity={0.85}
+            >
+              {step > 1 ? (
+                <Check size={15} color="#059669" />
+              ) : (
+                <Package size={15} color="#FFFFFF" />
+              )}
+              <Text
+                style={[
+                  styles.stepPillText,
+                  { color: step === 1 ? "#FFFFFF" : colors.textPrimary },
+                ]}
+              >
+                1. Item Details
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={handleNextStep}
+              style={[
+                styles.stepPill,
+                {
+                  backgroundColor: step === 2 ? "#059669" : colors.background,
+                  borderColor: step === 2 ? "#059669" : colors.border,
+                },
+              ]}
+              activeOpacity={0.85}
+            >
+              <ShieldCheck size={15} color={step === 2 ? "#FFFFFF" : colors.textMuted} />
+              <Text
+                style={[
+                  styles.stepPillText,
+                  { color: step === 2 ? "#FFFFFF" : colors.textMuted },
+                ]}
+              >
+                2. Visibility & Contact
+              </Text>
+            </TouchableOpacity>
+          </View>
         </View>
 
-        {photos.length === 0 ? (
-          <View style={[styles.photoEmptyDropZone, { backgroundColor: isDark ? colors.cardElevated : "#F8FAFC", borderColor: colors.border }]}>
-            <View style={[styles.photoEmptyIconCircle, { backgroundColor: colors.primaryLight }]}>
-              <Upload size={22} color={colors.primary} />
-            </View>
-            <Text style={[styles.photoEmptyTitle, { color: colors.textPrimary }]}>
-              {language === "am" ? "የዕቃ ፎቶ ያያይዙ" : "Upload Photos"}
-            </Text>
-            <Text style={[styles.photoEmptySub, { color: colors.textSecondary }]}>
-              {language === "am" ? "1 እስከ 5 ፎቶዎች" : "1 to 5 photos"}
-            </Text>
-            <View style={styles.uploadActionsRow}>
-              <TouchableOpacity
-                onPress={handlePickFromDevice}
-                activeOpacity={0.85}
-                style={[styles.uploadActionButton, { backgroundColor: colors.primaryLight, borderColor: colors.primary }]}
-              >
-                <Upload size={14} color={colors.primary} />
-                <Text style={[styles.uploadActionText, { color: colors.primary }]}>
-                  {language === "am" ? "መሳሪያ" : "Device"}
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={handleCameraSnap}
-                activeOpacity={0.85}
-                style={[styles.uploadActionButton, { backgroundColor: isDark ? colors.cardElevated : "#F1F5F9", borderColor: colors.border }]}
-              >
-                <Camera size={14} color={colors.textPrimary} />
-                <Text style={[styles.uploadActionText, { color: colors.textPrimary }]}>
-                  {language === "am" ? "ካሜራ" : "Camera"}
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        ) : (
-          <>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.photosScroll}>
-              {photos.map((uri, idx) => {
-                const isCover = idx === coverIndex;
-                return (
-                  <TouchableOpacity
-                    key={idx}
-                    activeOpacity={0.88}
-                    onPress={() => setCoverIndex(idx)}
+        <ScrollView
+          ref={scrollRef}
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          {step === 1 ? (
+            <Animatable.View animation="fadeIn" duration={220} style={styles.stepBody}>
+              {/* Photos */}
+              <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                <View style={styles.sectionHeaderRow}>
+                  <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Item Photos</Text>
+                  <Text style={[styles.sectionHint, { color: colors.textMuted }]}>
+                    {photos.length}/5 added
+                  </Text>
+                </View>
+
+                {photos.length === 0 ? (
+                  <View
                     style={[
-                      styles.photoThumbWrapper,
-                      { borderColor: isCover ? colors.primary : colors.border },
-                      isCover && { borderWidth: 2.5 },
+                      styles.emptyPhotoBox,
+                      { borderColor: colors.border, backgroundColor: colors.background },
                     ]}
                   >
-                    <Image source={{ uri }} style={styles.photoThumb} />
-                    <TouchableOpacity
-                      onPress={() => handleRemovePhoto(idx)}
-                      style={styles.removePhotoBtn}
-                    >
-                      <Trash2 size={12} color="#FFFFFF" />
-                    </TouchableOpacity>
-                    {isCover ? (
-                      <View style={[styles.primaryCoverBadge, { backgroundColor: colors.primary }]}>
-                        <Text style={styles.primaryCoverBadgeText}>★ Cover</Text>
-                      </View>
-                    ) : (
+                    <ImageIcon size={32} color={colors.cobalt} />
+                    <Text style={[styles.emptyPhotoText, { color: colors.textMuted }]}>
+                      Add clear photos (tap a photo later to set Cover)
+                    </Text>
+                    <View style={styles.photoBtnRow}>
                       <TouchableOpacity
-                        onPress={() => setCoverIndex(idx)}
-                        style={styles.makeCoverBadge}
+                        onPress={handlePickFromDevice}
+                        style={[styles.photoActionBtn, { backgroundColor: colors.cobalt }]}
+                        activeOpacity={0.85}
                       >
-                        <Text style={styles.makeCoverBadgeText}>Set Cover</Text>
+                        <FolderOpen size={16} color="#FFFFFF" />
+                        <Text style={styles.photoActionText}>Gallery</Text>
                       </TouchableOpacity>
-                    )}
-                  </TouchableOpacity>
-                );
-              })}
+                      <TouchableOpacity
+                        onPress={handleCameraSnap}
+                        style={[styles.photoActionBtn, { backgroundColor: colors.primary }]}
+                        activeOpacity={0.85}
+                      >
+                        <Camera size={16} color="#FFFFFF" />
+                        <Text style={styles.photoActionText}>Camera</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                ) : (
+                  <View>
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={styles.photoStrip}
+                    >
+                      {photos.map((uri, idx) => (
+                        <TouchableOpacity
+                          key={`${uri}-${idx}`}
+                          onPress={() => setCoverIndex(idx)}
+                          style={[
+                            styles.photoThumbWrap,
+                            {
+                              borderColor: coverIndex === idx ? colors.primary : colors.border,
+                            },
+                          ]}
+                          activeOpacity={0.85}
+                        >
+                          <Image source={{ uri }} style={styles.photoThumb} />
+                          {coverIndex === idx && (
+                            <View style={[styles.coverBadge, { backgroundColor: colors.primary }]}>
+                              <Text style={styles.coverBadgeText}>Cover</Text>
+                            </View>
+                          )}
+                          <TouchableOpacity
+                            onPress={() => handleRemovePhoto(idx)}
+                            style={styles.removePhotoBtn}
+                          >
+                            <XCircle size={20} color="#EF4444" />
+                          </TouchableOpacity>
+                        </TouchableOpacity>
+                      ))}
 
-              {/* Inline Add Photo (+) button always visible beside thumbnails */}
-              {photos.length < 5 && (
-                <TouchableOpacity
-                  onPress={handlePickFromDevice}
-                  activeOpacity={0.8}
+                      {photos.length < 5 && (
+                        <TouchableOpacity
+                          onPress={handlePickFromDevice}
+                          style={[
+                            styles.addMoreTile,
+                            { borderColor: colors.border, backgroundColor: colors.background },
+                          ]}
+                        >
+                          <Plus size={24} color={colors.cobalt} />
+                          <Text style={[styles.addMoreLabel, { color: colors.textMuted }]}>Add</Text>
+                        </TouchableOpacity>
+                      )}
+                    </ScrollView>
+                  </View>
+                )}
+              </View>
+
+              {/* Title & Description */}
+              <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Basic Details</Text>
+
+                <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>Item Title *</Text>
+                <TextInput
+                  value={title}
+                  onChangeText={setTitle}
+                  placeholder="e.g. HP EliteBook 840 G6 Core i5"
+                  placeholderTextColor={colors.textMuted}
                   style={[
-                    styles.addPhotoInlineTile,
+                    styles.spaciousInput,
+                    { backgroundColor: colors.inputBg, borderColor: colors.border, color: colors.textPrimary },
+                  ]}
+                />
+
+                <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>Description *</Text>
+                <TextInput
+                  value={description}
+                  onChangeText={setDescription}
+                  placeholder="Condition, battery life, included charger/accessories, defects..."
+                  placeholderTextColor={colors.textMuted}
+                  multiline
+                  numberOfLines={4}
+                  textAlignVertical="top"
+                  style={[
+                    styles.spaciousInput,
+                    styles.multilineInput,
+                    { backgroundColor: colors.inputBg, borderColor: colors.border, color: colors.textPrimary },
+                  ]}
+                />
+
+                <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>Category</Text>
+                <View style={styles.chipsWrap}>
+                  {CATEGORY_OPTIONS.map((item) => {
+                    const active = category === item.id;
+                    return (
+                      <TouchableOpacity
+                        key={item.id}
+                        onPress={() => setCategory(item.id)}
+                        style={[
+                          styles.chipBtn,
+                          {
+                            backgroundColor: active ? colors.cobalt : colors.background,
+                            borderColor: active ? colors.cobalt : colors.border,
+                          },
+                        ]}
+                      >
+                        <Text style={[styles.chipText, { color: active ? "#FFFFFF" : colors.textPrimary }]}>
+                          {item.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>Condition</Text>
+                <View style={styles.chipsWrap}>
+                  {CONDITION_OPTIONS.map((cond) => {
+                    const active = condition === cond;
+                    return (
+                      <TouchableOpacity
+                        key={cond}
+                        onPress={() => setCondition(cond)}
+                        style={[
+                          styles.chipBtn,
+                          {
+                            backgroundColor: active ? colors.primary : colors.background,
+                            borderColor: active ? colors.primary : colors.border,
+                          },
+                        ]}
+                      >
+                        <Text style={[styles.chipText, { color: active ? "#FFFFFF" : colors.textPrimary }]}>
+                          {cond}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+
+              {/* Pricing & Barter */}
+              <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Pricing</Text>
+                <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>Asking Price (ETB) *</Text>
+                <TextInput
+                  value={price}
+                  onChangeText={(txt) => setPrice(txt.replace(/[^0-9.]/g, ""))}
+                  placeholder="e.g. 24500"
+                  placeholderTextColor={colors.textMuted}
+                  keyboardType="numeric"
+                  style={[
+                    styles.spaciousInput,
+                    { backgroundColor: colors.inputBg, borderColor: colors.border, color: colors.textPrimary },
+                  ]}
+                />
+
+                <View style={[styles.feeNoticeBox, { backgroundColor: colors.background, borderColor: colors.border }]}>
+                  <View style={styles.feeRow}>
+                    <Text style={[styles.feeLabel, { color: colors.textMuted }]}>Buyer Pays</Text>
+                    <Text style={[styles.feeValue, { color: colors.textPrimary }]}>
+                      {numericPrice > 0 ? `${numericPrice.toLocaleString()} ETB (0% markup)` : "—"}
+                    </Text>
+                  </View>
+                  <View style={styles.feeRow}>
+                    <Text style={[styles.feeLabel, { color: colors.textMuted }]}>
+                      Seller Posting Fee ({postingFeeLabel})
+                    </Text>
+                    <Text style={[styles.feeValue, { color: colors.primary }]}>
+                      {numericPrice > 0 ? `${estimatedPostingFee.toLocaleString()} ETB` : "—"}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.switchRow}>
+                  <View style={{ flex: 1, paddingRight: 12 }}>
+                    <Text style={[styles.switchTitle, { color: colors.textPrimary }]}>
+                      Open to Barter / Exchange
+                    </Text>
+                    <Text style={[styles.switchSub, { color: colors.textMuted }]}>
+                      Let campus buyers propose item swaps with optional cash top-up.
+                    </Text>
+                  </View>
+                  <Switch
+                    value={allowBarter}
+                    onValueChange={setAllowBarter}
+                    trackColor={{ false: colors.border, true: colors.primary }}
+                    thumbColor="#FFFFFF"
+                  />
+                </View>
+              </View>
+
+              <TouchableOpacity
+                onPress={handleNextStep}
+                style={[styles.submitBtn, { backgroundColor: "#059669" }]}
+                activeOpacity={0.85}
+              >
+                <Text style={styles.submitBtnText}>Save &amp; Continue</Text>
+                <ArrowRight size={18} color="#FFFFFF" />
+              </TouchableOpacity>
+            </Animatable.View>
+          ) : (
+            <Animatable.View animation="fadeIn" duration={220} style={styles.stepBody}>
+              {/* Campus & Meetup Spot */}
+              <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                <Text style={[styles.fieldLabel, { color: colors.textMuted, marginTop: 0 }]}>Campus *</Text>
+                <View style={styles.chipsWrap}>
+                  {campusChoices.map((c) => {
+                    const active = campus === c;
+                    return (
+                      <TouchableOpacity
+                        key={c}
+                        onPress={() => setCampus(c)}
+                        style={[
+                          styles.chipBtn,
+                          {
+                            backgroundColor: active ? "#059669" : colors.background,
+                            borderColor: active ? "#059669" : colors.border,
+                          },
+                        ]}
+                      >
+                        <Text style={[styles.chipText, { color: active ? "#FFFFFF" : colors.textPrimary }]}>
+                          {c}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>
+                  Meetup Spot{showSellerContact ? " *" : " (Optional)"}
+                </Text>
+                <TextInput
+                  value={sellerContactAddress}
+                  onChangeText={setSellerContactAddress}
+                  placeholder="e.g. 4 Kilo Main Gate, Dorm Block 4"
+                  placeholderTextColor={colors.textMuted}
+                  multiline
+                  numberOfLines={2}
+                  textAlignVertical="top"
+                  style={[
+                    styles.spaciousInput,
+                    styles.addressInput,
+                    { backgroundColor: colors.inputBg, borderColor: colors.border, color: colors.textPrimary },
+                  ]}
+                />
+              </View>
+
+              {/* Visibility Preferences & Contact */}
+              <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                <View style={styles.switchRow}>
+                  <View style={{ flex: 1, paddingRight: 12 }}>
+                    <Text style={[styles.switchTitle, { color: colors.textPrimary }]}>
+                      Show My Contact Directly
+                    </Text>
+                  </View>
+                  <Switch
+                    value={showSellerContact}
+                    onValueChange={setShowSellerContact}
+                    trackColor={{ false: colors.border, true: "#059669" }}
+                    thumbColor="#FFFFFF"
+                  />
+                </View>
+
+                {showSellerContact && (
+                  <View style={styles.contactFieldsBox}>
+                    <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>
+                      Phone Number *
+                    </Text>
+                    <TextInput
+                      value={contactPhone}
+                      onChangeText={setContactPhone}
+                      placeholder="+251 9XX XXX XXX"
+                      placeholderTextColor={colors.textMuted}
+                      keyboardType="phone-pad"
+                      style={[
+                        styles.spaciousContactInput,
+                        { backgroundColor: colors.inputBg, borderColor: colors.border, color: colors.textPrimary },
+                      ]}
+                    />
+
+                    <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>
+                      Telegram / WhatsApp (Optional)
+                    </Text>
+                    <TextInput
+                      value={contactHandle}
+                      onChangeText={setContactHandle}
+                      placeholder="@username"
+                      placeholderTextColor={colors.textMuted}
+                      autoCapitalize="none"
+                      style={[
+                        styles.spaciousContactInput,
+                        { backgroundColor: colors.inputBg, borderColor: colors.border, color: colors.textPrimary },
+                      ]}
+                    />
+                  </View>
+                )}
+
+                <View style={[styles.switchRow, { marginTop: 12 }]}>
+                  <View style={{ flex: 1, paddingRight: 12 }}>
+                    <Text style={[styles.switchTitle, { color: colors.textPrimary }]}>
+                      Allow In-App P2P Escrow
+                    </Text>
+                  </View>
+                  <Switch
+                    value={allowInAppP2P}
+                    onValueChange={setAllowInAppP2P}
+                    trackColor={{ false: colors.border, true: "#059669" }}
+                    thumbColor="#FFFFFF"
+                  />
+                </View>
+
+                <View style={[styles.switchRow, { marginTop: 12 }]}>
+                  <View style={{ flex: 1, paddingRight: 12 }}>
+                    <Text style={[styles.switchTitle, { color: colors.textPrimary }]}>
+                      Accept Terms &amp; Listing Policy *
+                    </Text>
+                  </View>
+                  <Switch
+                    value={termsAccepted}
+                    onValueChange={setTermsAccepted}
+                    trackColor={{ false: colors.border, true: "#059669" }}
+                    thumbColor="#FFFFFF"
+                  />
+                </View>
+              </View>
+
+              {/* Step 2 Navigation Buttons */}
+              <View style={styles.step2ActionsRow}>
+                <TouchableOpacity
+                  onPress={handleBackStep}
+                  disabled={isSubmitting}
+                  style={[
+                    styles.backBtn,
+                    { backgroundColor: colors.card, borderColor: colors.border },
+                  ]}
+                  activeOpacity={0.85}
+                >
+                  <ArrowLeft size={18} color={colors.textPrimary} />
+                  <Text style={[styles.backBtnText, { color: colors.textPrimary }]}>Back</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  onPress={handleSubmit}
+                  disabled={isSubmitting}
+                  style={[
+                    styles.submitBtn,
                     {
-                      backgroundColor: isDark ? colors.cardElevated : "#F1F5F9",
-                      borderColor: colors.primary,
+                      flex: 1,
+                      marginTop: 0,
+                      backgroundColor: isSubmitting ? colors.textMuted : "#059669",
                     },
                   ]}
+                  activeOpacity={0.85}
                 >
-                  <Plus size={24} color={colors.primary} />
-                  <Text style={[styles.addPhotoInlineText, { color: colors.primary }]}>
-                    {language === "am" ? "+ አክል" : "+ Add"}
-                  </Text>
+                  {isSubmitting ? (
+                    <ActivityIndicator color="#FFFFFF" size="small" />
+                  ) : (
+                    <>
+                      <CheckCircle2 size={18} color="#FFFFFF" />
+                      <Text style={styles.submitBtnText}>Submit Listing</Text>
+                    </>
+                  )}
                 </TouchableOpacity>
-              )}
-            </ScrollView>
-
-            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 8 }}>
-              <Text style={{ fontSize: 11, color: colors.textSecondary }}>
-                {language === "am"
-                  ? "★ ዋና ሽፋን (Cover) ለማድረግ ፎቶውን ይጫኑ"
-                  : "Tap any photo to select it as the main Cover"}
-              </Text>
-              {photos.length < 5 && (
-                <TouchableOpacity onPress={handleCameraSnap} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                  <Camera size={13} color={colors.primary} />
-                  <Text style={{ fontSize: 11, fontWeight: "700", color: colors.primary }}>
-                    {language === "am" ? "ካሜራ አንሳ" : "Take Photo"}
-                  </Text>
-                </TouchableOpacity>
-              )}
-            </View>
-          </>
-        )}
-      </Animatable.View>
-
-      {/* Step 2: Item Details */}
-      <Animatable.View
-        animation="fadeInUp"
-        duration={500}
-        style={[styles.cardSection, { backgroundColor: colors.card, borderColor: colors.border }]}
-      >
-        <View style={styles.sectionHeader}>
-          <View style={[styles.stepBadge, { backgroundColor: colors.primaryLight, borderColor: colors.primary }]}>
-            <Text style={[styles.stepBadgeText, { color: colors.primary }]}>2</Text>
-          </View>
-          <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>{t.step2Specs}</Text>
-        </View>
-
-        {/* Title */}
-        <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>{t.itemTitleLabel}</Text>
-        <TextInput
-          value={title}
-          onChangeText={setTitle}
-          placeholder={language === "am" ? "ለምሳሌ፡ ላፕቶፕ ወይም መጽሐፍ" : "e.g. Dell Laptop or Textbook"}
-          placeholderTextColor={colors.textMuted}
-          style={[styles.inputField, { backgroundColor: colors.inputBg, borderColor: colors.border, color: colors.textPrimary }]}
-        />
-
-        {/* Category */}
-        <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>{t.categoryLabel}</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRowScroll}>
-          {CATEGORY_OPTIONS.map((c) => (
-            <TouchableOpacity
-              key={c.id}
-              onPress={() => setCategory(c.id)}
-              style={[
-                styles.chipPill,
-                {
-                  backgroundColor: category === c.id ? colors.primaryLight : colors.inputBg,
-                  borderColor: category === c.id ? colors.primary : colors.border,
-                },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.chipPillText,
-                  { color: category === c.id ? colors.primary : colors.textSecondary },
-                  category === c.id && { fontWeight: "800" },
-                ]}
-              >
-                {c.label}
-              </Text>
-            </TouchableOpacity>
-          ))}
+              </View>
+            </Animatable.View>
+          )}
         </ScrollView>
-
-        {/* Campus Hub */}
-        <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>{t.campusHubLabel}</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRowScroll}>
-          {ETHIOPIAN_CAMPUSES.map((c) => (
-            <TouchableOpacity
-              key={c}
-              onPress={() => setCampus(c)}
-              style={[
-                styles.chipPill,
-                {
-                  backgroundColor: campus === c ? colors.primaryLight : colors.inputBg,
-                  borderColor: campus === c ? colors.primary : colors.border,
-                },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.chipPillText,
-                  { color: campus === c ? colors.primary : colors.textSecondary },
-                  campus === c && { fontWeight: "800" },
-                ]}
-              >
-                {c}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-
-        {/* Condition */}
-        <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>{t.conditionLabel}</Text>
-        <View style={styles.conditionRow}>
-          {CONDITION_OPTIONS.map((cond) => (
-            <TouchableOpacity
-              key={cond}
-              onPress={() => setCondition(cond)}
-              style={[
-                styles.conditionChip,
-                {
-                  backgroundColor: condition === cond ? colors.primaryLight : colors.inputBg,
-                  borderColor: condition === cond ? colors.primary : colors.border,
-                },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.conditionChipText,
-                  { color: condition === cond ? colors.primary : colors.textSecondary },
-                  condition === cond && { fontWeight: "800" },
-                ]}
-              >
-                {cond}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-      </Animatable.View>
-
-      {/* Step 3: Pricing */}
-      <Animatable.View
-        animation="fadeInUp"
-        duration={550}
-        style={[styles.cardSection, { backgroundColor: colors.card, borderColor: colors.border }]}
-      >
-        <View style={styles.sectionHeader}>
-          <View style={[styles.stepBadge, { backgroundColor: colors.primaryLight, borderColor: colors.primary }]}>
-            <Text style={[styles.stepBadgeText, { color: colors.primary }]}>3</Text>
-          </View>
-          <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>{t.step3Pricing}</Text>
-        </View>
-
-        <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>{t.askingPriceLabel}</Text>
-        <TextInput
-          value={price}
-          onChangeText={setPrice}
-          placeholder="2500"
-          placeholderTextColor={colors.textMuted}
-          keyboardType="numeric"
-          style={[styles.priceInputField, { backgroundColor: colors.inputBg, borderColor: colors.primary, color: colors.primary }]}
-        />
-
-        {/* Clean Payout Box */}
-        <View style={[styles.payoutBox, { backgroundColor: isDark ? colors.cardElevated : "#F8FAFC", borderColor: colors.border }]}>
-          <View style={styles.payoutRow}>
-            <Text style={[styles.payoutLabel, { color: colors.textSecondary }]}>{t.guaranteedPayoutLabel}</Text>
-            <Text style={[styles.payoutHighlightValue, { color: colors.accent }]}>ETB {numericPrice.toLocaleString()}</Text>
-          </View>
-          <Text style={{ fontSize: 11, color: "#10B981", fontWeight: "700", marginTop: 4 }}>
-            ✓ 0% Seller Fee &bull; 100% Payout
-          </Text>
-        </View>
-      </Animatable.View>
-
-      {/* Step 4: Barter Option */}
-      <Animatable.View
-        animation="fadeInUp"
-        duration={600}
-        style={[styles.cardSection, { backgroundColor: colors.card, borderColor: colors.border }]}
-      >
-        <View style={styles.barterHeaderRow}>
-          <View style={styles.sectionHeader}>
-            <View style={[styles.stepBadge, { backgroundColor: colors.primaryLight, borderColor: colors.primary }]}>
-              <Text style={[styles.stepBadgeText, { color: colors.primary }]}>4</Text>
-            </View>
-            <View>
-              <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>{t.step4Barter}</Text>
-              <Text style={[styles.sectionSub, { color: colors.textSecondary }]}>{t.barterToggleLabel}</Text>
-            </View>
-          </View>
-          <Switch
-            value={isBarterOpen}
-            onValueChange={setIsBarterOpen}
-            trackColor={{ false: colors.border, true: colors.primaryLight }}
-            thumbColor={isBarterOpen ? colors.primary : "#CBD5E1"}
-          />
-        </View>
-
-        {isBarterOpen && (
-          <View style={styles.barterInputBox}>
-            <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>
-              {language === "am" ? "የልውውጥ ምርጫ (አማራጭ)" : "Trade Item (Optional)"}
-            </Text>
-            <TextInput
-              value={barterPreference}
-              onChangeText={setBarterPreference}
-              placeholder={language === "am" ? "ለምሳሌ፡ iPad ወይም ስልክ" : "e.g. iPad, iPhone, or Calculator"}
-              placeholderTextColor={colors.textMuted}
-              style={[styles.inputField, { backgroundColor: colors.inputBg, borderColor: colors.border, color: colors.textPrimary }]}
-            />
-          </View>
-        )}
-      </Animatable.View>
-
-      {/* Submit Button */}
-      <TouchableOpacity
-        onPress={handleSubmit}
-        activeOpacity={0.88}
-        style={[styles.submitBtn, { backgroundColor: colors.primary }]}
-      >
-        <ShieldCheck size={18} color="#FFFFFF" />
-        <Text style={styles.submitBtnText}>{t.submitListingBtn}</Text>
-      </TouchableOpacity>
-    </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  container: { flex: 1 },
+  headerBar: {
     paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 28,
+    paddingTop: 10,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
   },
-  feeBanner: {
+  headerTopRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    backgroundColor: "#FEF3C7",
-    borderWidth: 1,
-    borderColor: "#FDE68A",
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 14,
-    marginBottom: 12,
+    justifyContent: "space-between",
+    marginBottom: 10,
   },
-  feeBannerText: {
-    fontSize: 11,
-    fontWeight: "800",
-    color: "#B45309",
+  headerTitle: { fontSize: 20, fontWeight: "800" },
+  headerSub: { fontSize: 12, marginTop: 2, fontWeight: "500" },
+  badgeZeroMarkup: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  badgeZeroText: { fontSize: 11, fontWeight: "700" },
+  stepTabsRow: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  stepPill: {
     flex: 1,
-  },
-  screenTitle: {
-    fontSize: 22,
-    fontWeight: "900",
-    letterSpacing: -0.4,
-  },
-  screenSubtitle: {
-    fontSize: 12,
-    marginTop: 3,
-    marginBottom: 16,
-    lineHeight: 17,
-  },
-  cardSection: {
-    borderRadius: 20,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 9,
+    borderRadius: 999,
     borderWidth: 1,
+  },
+  stepPillText: { fontSize: 12.5, fontWeight: "700" },
+  scrollContent: {
     padding: 16,
-    marginBottom: 16,
-    shadowColor: "#0F172A",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    elevation: 2,
+    paddingBottom: 40,
   },
-  sectionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginBottom: 12,
-  },
-  stepBadge: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
+  stepBody: { gap: 14 },
+  sectionCard: {
+    borderRadius: 18,
     borderWidth: 1,
-    alignItems: "center",
-    justifyContent: "center",
+    padding: 15,
   },
-  stepBadgeText: {
-    fontSize: 11,
-    fontWeight: "800",
-  },
-  sectionTitle: {
-    fontSize: 14,
-    fontWeight: "800",
-  },
-  sectionSub: {
-    fontSize: 10,
-    marginTop: 2,
-    maxWidth: "88%",
-  },
-  photosScroll: {
+  sectionHeaderRow: {
     flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 10,
   },
-  photoThumbWrapper: {
-    position: "relative",
-    width: 78,
-    height: 78,
-    borderRadius: 14,
-    overflow: "hidden",
-    marginRight: 10,
+  sectionTitle: { fontSize: 15.5, fontWeight: "700", marginBottom: 4 },
+  sectionSubText: { fontSize: 12.5, marginBottom: 8, lineHeight: 18 },
+  sectionHint: { fontSize: 12, fontWeight: "600" },
+  emptyPhotoBox: {
     borderWidth: 1,
-  },
-  primaryCoverBadge: {
-    position: "absolute",
-    bottom: 4,
-    left: 4,
-    backgroundColor: "#F97316",
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  primaryCoverBadgeText: {
-    color: "#FFFFFF",
-    fontSize: 9,
-    fontWeight: "900",
-  },
-  makeCoverBadge: {
-    position: "absolute",
-    bottom: 4,
-    left: 4,
-    backgroundColor: "rgba(15, 23, 42, 0.75)",
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  makeCoverBadgeText: {
-    color: "#E2E8F0",
-    fontSize: 8,
-    fontWeight: "700",
-  },
-  addPhotoInlineTile: {
-    width: 78,
-    height: 78,
-    borderRadius: 14,
-    borderWidth: 1.5,
     borderStyle: "dashed",
+    borderRadius: 14,
+    padding: 18,
     alignItems: "center",
-    justifyContent: "center",
-    marginRight: 10,
-    gap: 4,
+    gap: 10,
   },
-  addPhotoInlineText: {
-    fontSize: 10,
-    fontWeight: "800",
-  },
-  photoEmptyDropZone: {
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-    borderRadius: 16,
-    padding: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginVertical: 8,
-  },
-  photoEmptyIconCircle: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 8,
-  },
-  photoEmptyTitle: {
-    fontSize: 13,
-    fontWeight: '800',
-    marginBottom: 2,
-  },
-  photoEmptySub: {
-    fontSize: 11,
-    marginBottom: 12,
-  },
-  uploadActionsRow: {
-    flexDirection: "row",
-    gap: 8,
-    marginTop: 12,
-  },
-  uploadActionButton: {
-    flex: 1,
+  emptyPhotoText: { fontSize: 12.5, textAlign: "center" },
+  photoBtnRow: { flexDirection: "row", gap: 10, marginTop: 4 },
+  photoActionBtn: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
     gap: 6,
-    paddingVertical: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
     borderRadius: 12,
-    borderWidth: 1,
   },
-  uploadActionText: {
-    fontSize: 12,
-    fontWeight: "800",
+  photoActionText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
+  photoStrip: { gap: 10, paddingVertical: 4 },
+  photoThumbWrap: {
+    width: 92,
+    height: 92,
+    borderRadius: 14,
+    borderWidth: 2,
+    overflow: "hidden",
+    position: "relative",
   },
-  photoThumb: {
-    width: "100%",
-    height: "100%",
+  photoThumb: { width: "100%", height: "100%" },
+  coverBadge: {
+    position: "absolute",
+    left: 5,
+    bottom: 5,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
   },
+  coverBadgeText: { color: "#FFFFFF", fontSize: 10, fontWeight: "700" },
   removePhotoBtn: {
     position: "absolute",
-    top: 4,
-    right: 4,
-    backgroundColor: "rgba(239, 68, 68, 0.9)",
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
+    top: 3,
+    right: 3,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 12,
   },
-  addPhotoBtn: {
-    width: 78,
-    height: 78,
+  addMoreTile: {
+    width: 92,
+    height: 92,
     borderRadius: 14,
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderStyle: "dashed",
     alignItems: "center",
     justifyContent: "center",
-    gap: 4,
+    gap: 2,
   },
-  addPhotoText: {
-    fontSize: 10,
-    fontWeight: "700",
-  },
+  addMoreLabel: { fontSize: 11, fontWeight: "600" },
   fieldLabel: {
-    fontSize: 11,
-    fontWeight: "700",
-    marginBottom: 6,
-    marginTop: 8,
-  },
-  inputField: {
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 13,
-  },
-  priceInputField: {
-    borderWidth: 1.5,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 18,
-    fontWeight: "900",
-  },
-  chipRowScroll: {
-    flexDirection: "row",
-    marginBottom: 6,
-  },
-  chipPill: {
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 12,
-    marginRight: 8,
-  },
-  chipPillText: {
-    fontSize: 11,
+    fontSize: 12.5,
     fontWeight: "600",
+    marginTop: 10,
+    marginBottom: 6,
   },
-  conditionRow: {
+  spaciousInput: {
+    minHeight: 46,
+    borderWidth: 0,
+    borderRadius: 23,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    fontSize: 14,
+  },
+  multilineInput: {
+    minHeight: 96,
+    borderRadius: 18,
+    paddingTop: 12,
+  },
+  addressInput: {
+    minHeight: 68,
+    borderRadius: 18,
+    paddingTop: 12,
+  },
+  spaciousContactInput: {
+    minHeight: 48,
+    borderWidth: 0,
+    borderRadius: 24,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    fontSize: 14.5,
+    width: "100%",
+  },
+  chipsWrap: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 6,
+    gap: 8,
+    marginTop: 2,
   },
-  conditionChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 10,
+  chipBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
     borderWidth: 1,
   },
-  conditionChipText: {
-    fontSize: 11,
-    fontWeight: "600",
-  },
-  payoutBox: {
+  chipText: { fontSize: 12.5, fontWeight: "600" },
+  feeNoticeBox: {
+    marginTop: 12,
     borderWidth: 1,
     borderRadius: 14,
     padding: 12,
-    marginTop: 12,
     gap: 6,
   },
-  payoutRow: {
+  feeRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
+    gap: 12,
   },
-  payoutLabel: {
-    fontSize: 11,
-  },
-  payoutValue: {
-    fontSize: 11,
-    fontWeight: "700",
-  },
-  payoutHighlightRow: {
-    borderTopWidth: 1,
-    paddingTop: 8,
-    marginTop: 4,
-  },
-  payoutHighlightLabel: {
-    fontSize: 12,
-    fontWeight: "800",
-  },
-  payoutHighlightValue: {
-    fontSize: 15,
-    fontWeight: "900",
-    color: "#10B981", // Green payout
-  },
-  barterHeaderRow: {
+  feeLabel: { fontSize: 12.5, fontWeight: "500" },
+  feeValue: { fontSize: 13, fontWeight: "700", flexShrink: 1, textAlign: "right" },
+  switchRow: {
     flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "center",
-  },
-  barterInputBox: {
+    justifyContent: "space-between",
     marginTop: 10,
   },
+  switchTitle: { fontSize: 14, fontWeight: "700" },
+  switchSub: { fontSize: 12, marginTop: 2, lineHeight: 17 },
+  prefCard: {
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 12,
+  },
+  contactFieldsBox: {
+    marginTop: 8,
+    paddingTop: 6,
+    gap: 2,
+  },
+  hiddenContactNote: {
+    fontSize: 12,
+    fontStyle: "italic",
+    marginTop: 8,
+  },
+  step2ActionsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginTop: 4,
+  },
+  backBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  backBtnText: { fontSize: 14, fontWeight: "700" },
   submitBtn: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
     paddingVertical: 14,
-    borderRadius: 18,
-    shadowColor: "#000000",
+    borderRadius: 999,
+    shadowColor: "#F97316",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.25,
     shadowRadius: 8,
     elevation: 4,
     marginTop: 8,
   },
-  submitBtnText: {
-    color: "#FFFFFF",
-    fontSize: 14,
-    fontWeight: "800",
-  },
+  submitBtnText: { color: "#FFFFFF", fontSize: 15, fontWeight: "800" },
   successContainer: {
-    alignItems: "center",
-    paddingHorizontal: 20,
-    paddingVertical: 40,
-  },
-  successIconCircle: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: "#ECFDF5",
+    flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 16,
+    padding: 24,
+    gap: 12,
   },
-  successTitle: {
-    fontSize: 22,
-    fontWeight: "900",
+  successIconBox: {
+    width: 84,
+    height: 84,
+    borderRadius: 42,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  successSubtitle: {
-    fontSize: 12,
-    textAlign: "center",
-    marginTop: 4,
-    lineHeight: 18,
-    marginBottom: 20,
-  },
+  successTitle: { fontSize: 22, fontWeight: "800", textAlign: "center" },
+  successSub: { fontSize: 13.5, textAlign: "center", lineHeight: 20, marginBottom: 6 },
   liveSummaryBox: {
     width: "100%",
-    flexDirection: "row",
-    borderWidth: 1,
     borderRadius: 16,
-    padding: 12,
-    alignItems: "center",
-    gap: 12,
-    marginBottom: 24,
+    borderWidth: 1,
+    padding: 16,
+    gap: 4,
+    marginBottom: 8,
   },
-  liveSummaryImage: {
-    width: 64,
-    height: 64,
-    borderRadius: 12,
-  },
-  liveSummaryInfo: {
-    flex: 1,
-  },
-  liveSummaryTitle: {
-    fontSize: 13,
-    fontWeight: "800",
-  },
-  liveSummaryPrice: {
-    fontSize: 15,
-    fontWeight: "900",
-    marginTop: 2,
-  },
-  sellerFeeHighlight: {
-    backgroundColor: "#ECFDF5",
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-    alignSelf: "flex-start",
-    marginTop: 4,
-  },
-  sellerFeeHighlightText: {
-    fontSize: 9,
-    fontWeight: "800",
-    color: "#059669",
-  },
+  summaryItemTitle: { fontSize: 16, fontWeight: "700" },
+  summaryMetaText: { fontSize: 14, fontWeight: "700" },
+  summaryMetaSub: { fontSize: 12.5, marginTop: 2 },
   actionBtnPrimary: {
+    width: "100%",
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-    width: "100%",
     paddingVertical: 14,
-    borderRadius: 18,
-    marginBottom: 10,
+    borderRadius: 16,
   },
-  actionBtnPrimaryText: {
-    color: "#FFFFFF",
-    fontSize: 14,
-    fontWeight: "800",
-  },
+  actionBtnPrimaryText: { color: "#FFFFFF", fontSize: 14.5, fontWeight: "700" },
   actionBtnSecondary: {
     width: "100%",
-    paddingVertical: 13,
-    borderRadius: 18,
+    flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingVertical: 13,
+    borderRadius: 16,
+    borderWidth: 1,
   },
-  actionBtnSecondaryText: {
-    fontSize: 13,
-    fontWeight: "700",
-  },
+  actionBtnSecondaryText: { fontSize: 14, fontWeight: "700" },
   authRequiredContainer: {
     flex: 1,
-    paddingHorizontal: 20,
-    paddingVertical: 50,
     justifyContent: "center",
+    padding: 24,
   },
   authRequiredCard: {
-    borderRadius: 24,
+    borderRadius: 22,
     borderWidth: 1,
     padding: 24,
     alignItems: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
-    elevation: 4,
+    gap: 12,
   },
   authIconCircle: {
     width: 68,
@@ -1064,18 +1182,7 @@ const styles = StyleSheet.create({
     borderRadius: 34,
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 16,
   },
-  authRequiredTitle: {
-    fontSize: 18,
-    fontWeight: "800",
-    textAlign: "center",
-    marginBottom: 8,
-  },
-  authRequiredSub: {
-    fontSize: 13,
-    textAlign: "center",
-    lineHeight: 19,
-    marginBottom: 16,
-  },
+  authRequiredTitle: { fontSize: 19, fontWeight: "800", textAlign: "center" },
+  authRequiredSub: { fontSize: 13.5, textAlign: "center", lineHeight: 20, marginBottom: 6 },
 });

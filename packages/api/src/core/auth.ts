@@ -84,13 +84,13 @@ export const auth = betterAuth({
       }
       try {
         await resend.emails.send({
-          from: "Estud Security <no-reply@estud.et>",
+          from: "Bekise Security <no-reply@bekise.et>",
           to: data.user.email,
-          subject: "Reset your Estud Password",
+          subject: "Reset your Bekise Password",
           html: `
             <div style="font-family: sans-serif; padding: 20px;">
               <h2>Reset Your Password</h2>
-              <p>Click the link below to securely reset your Estud student account password:</p>
+              <p>Click the link below to securely reset your Bekise student account password:</p>
               <p><a href="${data.url}" style="background: #16a34a; color: #fff; padding: 10px 20px; border-radius: 6px; text-decoration: none;">Reset Password</a></p>
               <p style="color: #666; font-size: 12px; margin-top: 30px;">If you did not request this, please ignore this email.</p>
             </div>
@@ -119,12 +119,12 @@ export const auth = betterAuth({
       }
       try {
         await resend.emails.send({
-          from: "Estud Marketplace <verify@estud.et>",
+          from: "Bekise Marketplace <verify@bekise.et>",
           to: data.user.email,
-          subject: "Verify your Estud Student Account",
+          subject: "Verify your Bekise Student Account",
           html: `
             <div style="font-family: sans-serif; padding: 20px;">
-              <h2>Welcome to Estud Ethiopia!</h2>
+              <h2>Welcome to Bekise Ethiopia!</h2>
               <p>Please confirm your email address by clicking the link below:</p>
               <p><a href="${data.url}" style="background: #16a34a; color: #fff; padding: 10px 20px; border-radius: 6px; text-decoration: none;">Verify My Account</a></p>
             </div>

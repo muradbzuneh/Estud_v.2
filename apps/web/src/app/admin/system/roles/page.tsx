@@ -43,6 +43,9 @@ export default function AdminRolesPage() {
   const [statusModalUser, setStatusModalUser] = React.useState<any | null>(null);
   const [suspendReason, setSuspendReason] = React.useState("");
 
+  const [kycModalUser, setKycModalUser] = React.useState<any | null>(null);
+  const [kycRejectReason, setKycRejectReason] = React.useState("");
+
   const usersQuery = trpc.auth.adminListUsers.useQuery({
     role: roleFilter,
     search: search || undefined,
@@ -61,6 +64,14 @@ export default function AdminRolesPage() {
     onSuccess: () => {
       setStatusModalUser(null);
       setSuspendReason("");
+      usersQuery.refetch();
+    },
+  });
+
+  const reviewKycMutation = trpc.auth.adminReviewCredentials.useMutation({
+    onSuccess: () => {
+      setKycModalUser(null);
+      setKycRejectReason("");
       usersQuery.refetch();
     },
   });
@@ -133,24 +144,53 @@ export default function AdminRolesPage() {
     switch (role) {
       case "admin":
         return (
-          <Badge className="bg-red-500/10 text-red-600 border border-red-200 dark:border-red-900 gap-1 font-semibold">
+          <Badge className="bg-red-500/10 text-red-600 border border-red-200 gap-1 font-semibold">
             <Lock className="w-3 h-3" /> Admin
           </Badge>
         );
       case "campus_rep":
         return (
-          <Badge className="bg-purple-500/10 text-purple-600 border border-purple-200 dark:border-purple-900 gap-1 font-semibold">
+          <Badge className="bg-purple-500/10 text-purple-600 border border-purple-200 gap-1 font-semibold">
             <ShieldCheck className="w-3 h-3" /> Campus Rep
           </Badge>
         );
       case "student":
         return (
-          <Badge className="bg-blue-500/10 text-blue-600 border border-blue-200 dark:border-blue-900 gap-1 font-semibold">
+          <Badge className="bg-blue-500/10 text-blue-600 border border-blue-200 gap-1 font-semibold">
             <GraduationCap className="w-3 h-3" /> Student
           </Badge>
         );
       default:
         return <Badge variant="outline">{role}</Badge>;
+    }
+  };
+
+  const getKycBadge = (kycStatus?: string) => {
+    switch (kycStatus) {
+      case "VERIFIED":
+        return (
+          <Badge className="bg-emerald-500/10 text-emerald-600 border border-emerald-500/20 gap-1 font-semibold">
+            <CheckCircle2 className="w-3 h-3" /> Verified KYC
+          </Badge>
+        );
+      case "PENDING":
+        return (
+          <Badge className="bg-amber-500/10 text-amber-600 border border-amber-500/20 gap-1 font-semibold">
+            KYC Pending
+          </Badge>
+        );
+      case "REJECTED":
+        return (
+          <Badge className="bg-rose-500/10 text-rose-600 border border-rose-500/20 gap-1 font-semibold">
+            <XCircle className="w-3 h-3" /> KYC Rejected
+          </Badge>
+        );
+      default:
+        return (
+          <Badge variant="outline" className="text-muted-foreground text-[11px]">
+            Unverified
+          </Badge>
+        );
     }
   };
 
@@ -267,6 +307,7 @@ export default function AdminRolesPage() {
               <TableHead>Contact & Phone</TableHead>
               <TableHead>Institution & Campus</TableHead>
               <TableHead>Assigned Role</TableHead>
+              <TableHead>Credentials (KYC)</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Registered</TableHead>
               <TableHead className="text-right">Actions</TableHead>
@@ -305,13 +346,14 @@ export default function AdminRolesPage() {
                   </div>
                 </TableCell>
                 <TableCell>{getRoleBadge(user.role)}</TableCell>
+                <TableCell>{getKycBadge(user.credentials?.kycStatus)}</TableCell>
                 <TableCell>
                   {user.isActive ? (
-                    <Badge className="bg-emerald-500/10 text-emerald-600 border-emerald-200 dark:border-emerald-900 gap-1">
+                    <Badge className="bg-emerald-500/10 text-emerald-600 border-emerald-200 gap-1">
                       <CheckCircle2 className="w-3 h-3" /> Active
                     </Badge>
                   ) : (
-                    <Badge className="bg-rose-500/10 text-rose-600 border-rose-200 dark:border-rose-900 gap-1">
+                    <Badge className="bg-rose-500/10 text-rose-600 border-rose-200 gap-1">
                       <XCircle className="w-3 h-3" /> Suspended
                     </Badge>
                   )}
@@ -325,6 +367,17 @@ export default function AdminRolesPage() {
                 </TableCell>
                 <TableCell className="text-right">
                   <div className="flex items-center justify-end gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setKycModalUser(user);
+                        setKycRejectReason(user.credentials?.rejectionReason || "");
+                      }}
+                      className="text-xs h-8"
+                    >
+                      KYC
+                    </Button>
                     <Button
                       variant="outline"
                       size="sm"
@@ -416,6 +469,100 @@ export default function AdminRolesPage() {
               >
                 {updateRoleMutation.isPending ? "Updating..." : "Save Role"}
               </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* KYC Credentials Review Modal */}
+      {kycModalUser && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-background rounded-xl border border-border max-w-lg w-full p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-200 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-foreground flex items-center gap-2">
+                <ShieldCheck className="w-5 h-5 text-primary" /> Trader Credentials — {kycModalUser.name}
+              </h3>
+              {getKycBadge(kycModalUser.credentials?.kycStatus)}
+            </div>
+
+            <div className="p-4 rounded-xl border border-border bg-muted/30 space-y-2 text-xs">
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Student ID:</span>
+                <span className="font-mono font-semibold">{kycModalUser.credentials?.studentIdNumber || "Not submitted"}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">National ID:</span>
+                <span className="font-mono font-semibold">{kycModalUser.credentials?.nationalIdNumber || "Not submitted"}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Telegram / WhatsApp:</span>
+                <span className="font-semibold">
+                  {kycModalUser.credentials?.telegramHandle || "-"} / {kycModalUser.credentials?.whatsappNumber || "-"}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Payout Channel / Account:</span>
+                <span className="font-semibold">
+                  {kycModalUser.credentials?.payoutChannel || "-"} · {kycModalUser.credentials?.payoutAccountNumber || "-"}
+                </span>
+              </div>
+              {kycModalUser.credentials?.idDocumentUrl && (
+                <div className="pt-2 border-t border-border">
+                  <a
+                    href={kycModalUser.credentials.idDocumentUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-primary font-semibold underline"
+                  >
+                    View Uploaded ID Document
+                  </a>
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-muted-foreground">
+                Rejection Reason (required if rejecting)
+              </label>
+              <Input
+                placeholder="e.g. Blurry ID image or mismatching student name..."
+                value={kycRejectReason}
+                onChange={(e) => setKycRejectReason(e.target.value)}
+              />
+            </div>
+
+            <div className="flex justify-between items-center pt-2">
+              <Button variant="outline" size="sm" onClick={() => setKycModalUser(null)}>
+                Cancel
+              </Button>
+              <div className="flex gap-2">
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  disabled={reviewKycMutation.isPending}
+                  onClick={() =>
+                    reviewKycMutation.mutate({
+                      userId: kycModalUser.id,
+                      decision: "REJECTED",
+                      rejectionReason: kycRejectReason || "Credentials did not pass verification.",
+                    })
+                  }
+                >
+                  Reject KYC
+                </Button>
+                <Button
+                  size="sm"
+                  disabled={reviewKycMutation.isPending}
+                  onClick={() =>
+                    reviewKycMutation.mutate({
+                      userId: kycModalUser.id,
+                      decision: "VERIFIED",
+                    })
+                  }
+                >
+                  Approve Verified Badge
+                </Button>
+              </div>
             </div>
           </div>
         </div>

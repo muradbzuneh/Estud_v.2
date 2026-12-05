@@ -23,7 +23,7 @@ import {
   ChevronDown,
   CheckCircle2,
 } from "lucide-react";
-import { EstudLogo } from "@/components/estud-logo";
+import { BekiseLogo } from "@/components/bekise-logo";
 import { cn } from "@/lib/utils";
 
 interface NavItem {
@@ -92,10 +92,10 @@ export function AdminSidebar({ isOpen = false, onClose }: AdminSidebarProps) {
       )}
     >
       <div className="flex flex-col h-full overflow-hidden">
-        {/* Brand Header with Official Estud Logo */}
+        {/* Brand Header with Official Bekise Logo */}
         <div className="h-16 flex items-center justify-between px-6 border-b border-border">
           <Link href="/" className="flex items-center gap-2 group">
-            <EstudLogo size={28} showText={true} />
+            <BekiseLogo size={28} showText={true} />
           </Link>
           {onClose && (
             <button

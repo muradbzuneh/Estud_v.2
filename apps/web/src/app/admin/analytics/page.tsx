@@ -206,7 +206,7 @@ export default function AdminAnalyticsPage() {
             <ShieldCheck className="w-4 h-4 text-emerald-600" /> Escrow Balance & Weekly Seller Payout Velocity
           </CardTitle>
           <p className="text-xs text-muted-foreground">
-            Funds held securely in Estud platform accounts vs. disbursed to sellers upon delivery confirmation
+            Funds held securely in Bekise platform accounts vs. disbursed to sellers upon delivery confirmation
           </p>
         </CardHeader>
         <CardContent>

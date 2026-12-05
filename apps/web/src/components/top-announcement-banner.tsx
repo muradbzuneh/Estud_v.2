@@ -1,11 +1,11 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { ShieldCheck, X, Sparkles, CheckCircle2 } from "lucide-react";
+import { ShieldCheck, X } from "lucide-react";
 import { useLanguage } from "./language-context";
 
 interface TopAnnouncementBannerProps {
-  autoHideDuration?: number; // duration in ms, default 5000 (5 seconds)
+  autoHideDuration?: number;
 }
 
 export function TopAnnouncementBanner({
@@ -18,10 +18,8 @@ export function TopAnnouncementBanner({
   useEffect(() => {
     const timer = setTimeout(() => {
       setIsVisible(false);
-      // Wait for exit transition to remove from DOM
       setTimeout(() => setIsDismissed(true), 400);
     }, autoHideDuration);
-
     return () => clearTimeout(timer);
   }, [autoHideDuration]);
 
@@ -29,19 +27,16 @@ export function TopAnnouncementBanner({
 
   return (
     <div
-      className={`relative z-50 w-full bg-[#081C44] dark:bg-twilight-950 text-white transition-all duration-400 ease-in-out ${
+      className={`relative z-50 w-full bg-[#07152B] text-white transition-all duration-400 ease-in-out ${
         isVisible ? "max-h-12 opacity-100 translate-y-0" : "max-h-0 opacity-0 -translate-y-full overflow-hidden"
       }`}
     >
-      <div className="mx-auto flex h-10 max-w-7xl items-center justify-between px-4 sm:px-6 text-xs">
+      <div className="mx-auto flex h-10 max-w-7xl items-center px-4 sm:px-6 text-xs">
         <div className="flex items-center gap-2 mx-auto">
-          <span className="flex items-center gap-1 font-semibold text-[#FB923C]">
-            <ShieldCheck className="h-3.5 w-3.5" /> SafeTrade Escrow
-          </span>
-          <span className="hidden sm:inline text-slate-500">•</span>
-          <span className="text-slate-200">
-            {t("banner.text")}
-          </span>
+          <ShieldCheck className="h-3.5 w-3.5 text-[#F97316] shrink-0" />
+          <span className="font-semibold text-[#F97316]">SafeTrade Escrow</span>
+          <span className="hidden sm:inline text-slate-600">•</span>
+          <span className="text-slate-300">{t("banner.text")}</span>
         </div>
 
         <button
@@ -49,8 +44,8 @@ export function TopAnnouncementBanner({
             setIsVisible(false);
             setTimeout(() => setIsDismissed(true), 400);
           }}
-          aria-label="Dismiss banner"
-          className="absolute right-4 p-1 rounded-full text-slate-400 hover:text-white hover:bg-slate-800 transition"
+          aria-label="Dismiss"
+          className="absolute right-4 p-1 rounded-full text-slate-400 hover:text-white transition"
         >
           <X className="h-3.5 w-3.5" />
         </button>

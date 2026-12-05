@@ -13,6 +13,21 @@ export const listProductsFilterSchema = z.object({
   cursor: z.number().default(0),
 });
 
+export const feeTypeSchema = z.enum(["PERCENTAGE", "FIXED"]);
+
+export const productStatusEnumSchema = z.enum([
+  "DRAFT",
+  "PENDING_VALUATION",
+  "VALUED",
+  "ACCEPTED_AWAITING_FEE",
+  "FEE_SUBMITTED",
+  "APPROVED",
+  "REJECTED",
+  "SOLD",
+  "PAUSED",
+  "ARCHIVED",
+]);
+
 export const submitMobileListingSchema = z.object({
   title: z.string().min(2, "Title must be at least 2 characters"),
   description: z.string().optional(),
@@ -25,7 +40,39 @@ export const submitMobileListingSchema = z.object({
   isExchangeEligible: z.boolean().default(false),
   sellerName: z.string().optional(),
   sellerId: z.string().optional(),
+  sellerContactPhone: z.string().optional(),
+  sellerContactHandle: z.string().optional(),
+  sellerContactAddress: z.string().optional(),
+  showSellerContact: z.boolean().default(false),
+  allowInAppP2P: z.boolean().default(true),
+  termsAccepted: z.boolean().default(true),
   status: z.enum(["APPROVED", "PENDING_VALUATION"]).default("PENDING_VALUATION"),
+}).superRefine((data, ctx) => {
+  if (!data.showSellerContact && !data.allowInAppP2P) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "Enable either direct seller contact or In-App P2P SafeTrade.",
+      path: ["allowInAppP2P"],
+    });
+  }
+  if (data.showSellerContact) {
+    const hasPhone = Boolean(data.sellerContactPhone?.trim());
+    const hasHandle = Boolean(data.sellerContactHandle?.trim());
+    if (!hasPhone && !hasHandle) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Provide a phone number or Telegram/WhatsApp handle when contact visibility is enabled.",
+        path: ["sellerContactPhone"],
+      });
+    }
+    if (!data.sellerContactAddress?.trim() && !data.campus?.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Provide a campus or meetup address when contact visibility is enabled.",
+        path: ["sellerContactAddress"],
+      });
+    }
+  }
 });
 
 export const submitListingSchema = z.object({
@@ -40,6 +87,12 @@ export const submitListingSchema = z.object({
   institutionId: z.string().uuid().optional(),
   campusId: z.string().uuid().optional(),
   images: z.array(z.string().url()).min(1),
+  sellerContactPhone: z.string().optional(),
+  sellerContactHandle: z.string().optional(),
+  sellerContactAddress: z.string().optional(),
+  showSellerContact: z.boolean().default(false),
+  allowInAppP2P: z.boolean().default(true),
+  termsAccepted: z.boolean().default(true),
   attributes: z
     .array(z.object({ name: z.string(), value: z.string() }))
     .optional(),
@@ -54,12 +107,64 @@ export const submitListingSchema = z.object({
       ownershipEvidenceUrl: z.string().url().optional(),
     })
     .optional(),
+}).superRefine((data, ctx) => {
+  if (!data.showSellerContact && !data.allowInAppP2P) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "Enable either direct seller contact or In-App P2P SafeTrade.",
+      path: ["allowInAppP2P"],
+    });
+  }
+  if (data.showSellerContact) {
+    const hasPhone = Boolean(data.sellerContactPhone?.trim());
+    const hasHandle = Boolean(data.sellerContactHandle?.trim());
+    if (!hasPhone && !hasHandle) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Provide a phone number or Telegram/WhatsApp handle when contact visibility is enabled.",
+        path: ["sellerContactPhone"],
+      });
+    }
+    if (!data.sellerContactAddress?.trim() && !data.campusId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Provide your campus or meetup address when contact visibility is enabled.",
+        path: ["sellerContactAddress"],
+      });
+    }
+  }
 });
 
 export const adminValuationSchema = z.object({
   productId: z.string().uuid(),
   approvedValue: z.number().positive(),
+  feeType: feeTypeSchema.optional(),
+  feeValue: z.number().min(0).optional(),
   adminNotes: z.string().optional(),
+  publishImmediatelyIfZeroFee: z.boolean().default(true),
+});
+
+export const submitPostingFeeSchema = z.object({
+  productId: z.string().uuid(),
+  channel: z.enum([
+    "TELEBIRR",
+    "CBE_BIRR",
+    "CBE_TRANSFER",
+    "AWASH_BIRR",
+    "BOA_TRANSFER",
+    "CHAPA",
+    "OTHER_BANK",
+  ]),
+  bankTransactionReference: z.string().min(2, "Enter your payment transaction reference"),
+  screenshotUrl: z.string().optional(),
+  senderAccountOrPhone: z.string().optional(),
+  notes: z.string().optional(),
+  provider: z
+    .enum(["MANUAL_RECEIPT", "CHAPA", "TELEBIRR_API", "CBE_API", "OCR_AUTO"])
+    .default("MANUAL_RECEIPT"),
+  ocrExtractedReference: z.string().optional(),
+  ocrExtractedAmount: z.number().optional(),
+  ocrConfidence: z.number().optional(),
 });
 
 export const adminApproveSchema = z.object({
@@ -68,19 +173,8 @@ export const adminApproveSchema = z.object({
 });
 
 export const adminListProductsFilterSchema = z.object({
-  tab: z.enum(["ALL", "PENDING_REVIEW", "ARCHIVED", "PUBLISHED"]).default("ALL"),
-  status: z
-    .enum([
-      "DRAFT",
-      "PENDING_VALUATION",
-      "VALUED",
-      "APPROVED",
-      "REJECTED",
-      "SOLD",
-      "PAUSED",
-      "ARCHIVED",
-    ])
-    .optional(),
+  tab: z.enum(["ALL", "PENDING_REVIEW", "AWAITING_FEE", "ARCHIVED", "PUBLISHED"]).default("ALL"),
+  status: productStatusEnumSchema.optional(),
   categoryId: z.string().uuid().optional(),
   condition: z.enum(["NEW", "LIKE_NEW", "GOOD", "FAIR"]).optional(),
   search: z.string().optional(),
@@ -91,16 +185,7 @@ export const adminListProductsFilterSchema = z.object({
 
 export const adminUpdateProductStatusSchema = z.object({
   productId: z.string().uuid(),
-  status: z.enum([
-    "DRAFT",
-    "PENDING_VALUATION",
-    "VALUED",
-    "APPROVED",
-    "REJECTED",
-    "SOLD",
-    "PAUSED",
-    "ARCHIVED",
-  ]),
+  status: productStatusEnumSchema,
   notes: z.string().optional(),
 });
 
@@ -147,16 +232,7 @@ export const adminCreateProductSchema = z.object({
   categoryId: z.string().uuid(),
   condition: z.enum(["NEW", "LIKE_NEW", "GOOD", "FAIR"]).default("LIKE_NEW"),
   price: z.number().positive(),
-  status: z.enum([
-    "DRAFT",
-    "PENDING_VALUATION",
-    "VALUED",
-    "APPROVED",
-    "REJECTED",
-    "SOLD",
-    "PAUSED",
-    "ARCHIVED",
-  ]).default("APPROVED"),
+  status: productStatusEnumSchema.default("APPROVED"),
   images: z.array(z.string()).default([]),
   institutionId: z.string().uuid().optional(),
   campusId: z.string().uuid().optional(),
@@ -170,16 +246,7 @@ export const adminUpdateProductDetailsSchema = z.object({
   categoryId: z.string().uuid().optional(),
   condition: z.enum(["NEW", "LIKE_NEW", "GOOD", "FAIR"]).optional(),
   price: z.number().positive().optional(),
-  status: z.enum([
-    "DRAFT",
-    "PENDING_VALUATION",
-    "VALUED",
-    "APPROVED",
-    "REJECTED",
-    "SOLD",
-    "PAUSED",
-    "ARCHIVED",
-  ]).optional(),
+  status: productStatusEnumSchema.optional(),
 });
 
 export const adminDeleteProductSchema = z.object({

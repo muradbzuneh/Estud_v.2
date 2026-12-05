@@ -14,8 +14,8 @@ interface LanguageContextType {
 export const TRANSLATIONS: Record<Language, Record<string, string>> = {
   en: {
     // Top Banner
-    "banner.text": "Estud New Semester Student Promo: 0% Seller Fees on Textbooks, Laptops & Dorm Essentials across all Ethiopian Campuses!",
-    "banner.button": "Start Selling (0% Fee)",
+    "banner.text": "Bekise Campus P2P & Marketplace: 0% Buyer Fee! Accept online, pay custom posting fee, and trade directly or via SafeTrade.",
+    "banner.button": "Post an Item",
 
     // Navbar
     "nav.home": "Home",
@@ -44,8 +44,8 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
     "hero.btnExplore": "Explore Marketplace",
     "hero.btnSell": "Start Selling",
     "hero.trustVerified": "Verified Listings",
-    "hero.trustFee": "5% Service Fee",
-    "hero.trustCommunity": "Student Community",
+    "hero.trustFee": "0% Buyer Fee",
+    "hero.trustCommunity": "Direct + P2P SafeTrade",
     "hero.floatDeals": "Great Deals",
     "hero.floatDealsSub": "for Students",
     "hero.floatSafe": "Buy • Sell",
@@ -64,41 +64,57 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
     "cat.more": "More",
 
     // Featured Products
-    "products.sectionTag": "Verified Student Listings",
     "products.title": "Featured for Students",
+    "products.subtitle": "Hand-checked campus gear from verified university students across Ethiopia.",
     "products.viewAll": "View All Products",
     "products.showLess": "Show Less",
+    "products.buyBtn": "Order",
     "products.noResults": "No student listings matched your criteria.",
     "products.clearFilters": "Clear filters & view all products",
     "products.orderEscrow": "Order with SafeTrade Protection",
     "products.saveFavorite": "Save to favorites",
     "products.currency": "ETB",
     "products.promoTitle": "Sell Your Items",
-    "products.promoDesc": "Turn your unused books, tech, and dorm essentials into cash. 0% seller fee promo.",
+    "products.promoDesc": "Turn your unused books, tech, and dorm essentials into cash. Buyers pay 0% extra; simple posting fee for sellers.",
     "products.promoBtn": "Start Selling",
 
     // How it works
-    "hiw.tag": "SafeTrade Buyer Protection",
-    "hiw.title": "Why Students in Ethiopia Trust Estud",
-    "hiw.subtitle": "No meeting strangers with cash. No scam risks. Estud holds payment safely until you inspect and approve your item in person.",
-    "hiw.step1Title": "List & Valuation",
-    "hiw.step1Desc": "Upload your item photos and proposed price. Estud reviews condition and sets the verified value.",
-    "hiw.step2Title": "Protected Payment",
-    "hiw.step2Desc": "Buyer transfers funds via Telebirr or CBE Birr. Admin verifies receipt before authorizing pickup PIN release.",
-    "hiw.step3Title": "Campus Gate Delivery",
-    "hiw.step3Desc": "A campus representative coordinates physical handover. The buyer inspects the item and provides a 4-digit PIN.",
-    "hiw.step4Title": "100% Seller Payout",
-    "hiw.step4Desc": "Upon PIN confirmation, the seller immediately receives 100% of their approved item value with zero hidden deductions.",
+    "hiw.title": "How Buying & Selling Works on Bekise",
+    "hiw.subtitle": "List in minutes, get online approval, pay the custom posting fee to go live, then trade directly or via optional SafeTrade Escrow.",
+    "hiw.step1Title": "Submit Listing",
+    "hiw.step1Desc": "Post your item details, asking price, and optional direct contact info (or keep it hidden for in-app P2P).",
+    "hiw.step2Title": "Online Acceptance",
+    "hiw.step2Desc": "Bekise reviews your listing online and sets the seller posting fee (% or fixed ETB) as configured by admin.",
+    "hiw.step3Title": "Pay Fee & Go Live",
+    "hiw.step3Desc": "Submit your Telebirr or CBE posting fee proof. Once verified, your listing goes live to all campuses.",
+    "hiw.step4Title": "Direct or P2P Trade",
+    "hiw.step4Desc": "Buyers pay 0% marketplace markup — contact the seller directly or use optional SafeTrade PIN protection.",
+
+    // Bekise Services
+    "services.title": "Bekise Services",
+    "services.subtitle": "Everything university students need to buy, trade, and recover campus essentials in one trusted platform.",
+    "services.sellTitle": "Sell Your Items",
+    "services.sellDesc": "List textbooks, laptops, phones, and dorm gear in minutes. Get online review, pay a transparent posting fee, and sell with 0% buyer markup.",
+    "services.sellCta": "Start Selling",
+    "services.exchangeTitle": "Item Exchange",
+    "services.exchangeDesc": "Swap study materials, electronics, or campus gear directly with fellow students and optionally balance the difference with ETB top-up.",
+    "services.exchangeCta": "Browse Items to Swap",
+    "services.lostFoundTitle": "Lost & Found",
+    "services.lostFoundDesc": "Report misplaced student IDs, calculators, keys, or devices and verify ownership claims safely through campus handover hubs.",
+    "services.lostFoundCta": "Open Lost & Found",
+    "services.ctaTitle": "Take Bekise Anywhere on Campus",
+    "services.ctaSubtitle": "Get instant listing approvals, in-app handover PINs, and campus lost & found alerts on Android.",
+    "services.ctaAndroid": "Download Android App",
 
     // Footer
     "footer.desc": "The premier student-to-student marketplace in Ethiopia. Buy, sell, and exchange educational materials, electronics, and campus living goods with managed buyer protection.",
     "footer.supported": "Supported: Telebirr • CBE Birr • Commercial Bank of Ethiopia",
-    "footer.copyright": "Estud Technologies PLC. Built for Ethiopian University Students.",
+    "footer.copyright": "Bekise Technologies PLC. Built for Ethiopian University Students.",
   },
   am: {
     // Top Banner
-    "banner.text": "የEstud አዲስ ሴሚስተር ልዩ ቅናሽ፡ በመላው የኢትዮጵያ ዩኒቨርሲቲዎች ለመጽሐፍት፣ ላፕቶፖች እና የዶርም ዕቃዎች የ0% የሻጭ ክፍያ!",
-    "banner.button": "መሸጥ ጀምር (0% ክፍያ)",
+    "banner.text": "Bekise የተማሪዎች ገበያ፡ ለገዢ 0% ክፍያ! እቃዎን አስመዝግበው በማረጋገጥ እና የማስታወቂያ ክፍያ በመክፈል በቀጥታ ወይም በSafeTrade ይገበያዩ!",
+    "banner.button": "ዕቃ ለጥፍ",
 
     // Navbar
     "nav.home": "ዋና ገጽ",
@@ -127,8 +143,8 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
     "hero.btnExplore": "ገበያውን አስስ",
     "hero.btnSell": "መሸጥ ጀምር",
     "hero.trustVerified": "የተረጋገጡ ዕቃዎች",
-    "hero.trustFee": "5% የአገልግሎት ክፍያ",
-    "hero.trustCommunity": "የተማሪዎች ማህበረሰብ",
+    "hero.trustFee": "ለገዢ 0% ክፍያ",
+    "hero.trustCommunity": "ቀጥታ ወይም P2P SafeTrade",
     "hero.floatDeals": "ምርጥ ቅናሾች",
     "hero.floatDealsSub": "ለተማሪዎች",
     "hero.floatSafe": "ግዢ እና ሽያጭ",
@@ -147,36 +163,52 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
     "cat.more": "ተጨማሪ",
 
     // Featured Products
-    "products.sectionTag": "የተረጋገጡ የተማሪዎች ዕቃዎች",
     "products.title": "ለተማሪዎች የቀረቡ ምርቶች",
+    "products.subtitle": "በኢትዮጵያ ዩኒቨርሲቲ ተማሪዎች የቀረቡ የተረጋገጡ ዕቃዎች።",
     "products.viewAll": "ሁሉንም ምርቶች እይ",
     "products.showLess": "ያነሰ አሳይ",
+    "products.buyBtn": "እዘዝ",
     "products.noResults": "የፈለጉትን መስፈርት የሚያሟላ ዕቃ አልተገኘም።",
     "products.clearFilters": "ሁሉንም ምርቶች አሳይ",
-    "products.orderEscrow": "በEstud አስተማማኝ ጥበቃ እዘዝ",
+    "products.orderEscrow": "በBekise አስተማማኝ ጥበቃ እዘዝ",
     "products.saveFavorite": "ወደ ተወዳጆች ጨምር",
     "products.currency": "ብር",
     "products.promoTitle": "የማይጠቀሙትን ዕቃ ይሽጡ",
-    "products.promoDesc": "መጽሐፍት፣ ኤሌክትሮኒክስ እና የዶርም ዕቃዎችዎን ወደ ጥሬ ገንዘብ ይለውጡ። 0% የሻጭ ክፍያ።",
+    "products.promoDesc": "መጽሐፍት፣ ኤሌክትሮኒክስ እና የዶርም ዕቃዎችዎን ይሽጡ። ገዢዎች 0% ተጨማሪ ክፍያ፤ ለሻጮች ቀላል የማስታወቂያ ክፍያ።",
     "products.promoBtn": "መሸጥ ጀምር",
 
     // How it works
-    "hiw.tag": "የተማሪዎች የታመነ የገዢ ጥበቃ",
-    "hiw.title": "ተማሪዎች ለምን Estudን ይመርጣሉ?",
-    "hiw.subtitle": "የማያውቁትን ሰው በጥሬ ገንዘብ ማግኘት የለም። የማጭበርበር ስጋት የለም። ዕቃዎን አይተው እስኪያረጋግጡ ድረስ ክፍያዎ በአስተማማኝ ሁኔታ ይጠበቃል።",
-    "hiw.step1Title": "ዕቃ መመዝገብ እና ዋጋ መወሰን",
-    "hiw.step1Desc": "የዕቃዎን ፎቶ እና ዋጋ ይለጥፉ። Estud ሁኔታውን ገምግሞ ትክክለኛውን ዋጋ ያረጋግጣል።",
-    "hiw.step2Title": "የተጠበቀ ክፍያ",
-    "hiw.step2Desc": "ገዢው በቴሌብር ወይም በሲቢኢ ብር ወደ Estud አስተማማኝ ሂሳብ ያስተላልፋል።",
-    "hiw.step3Title": "የካምፓስ ዴስክ ርክክብ",
-    "hiw.step3Desc": "በካምፓስ ተወካይ አማካኝነት እቃው ይደርሳል። ገዢው እቃውን ፈትሾ የ4-ዲጂት ፒን ይሰጣል።",
-    "hiw.step4Title": "100% ለሻጩ የሚከፈል",
-    "hiw.step4Desc": "ፒኑ ሲረጋገጥ፣ ሻጩ ያለምንም ቅናሽ 100% የተስማማበትን ገንዘብ ወዲያውኑ ይቀበላል።",
+    "hiw.title": "Bekise እንዴት ይሰራል?",
+    "hiw.subtitle": "ዕቃዎን በደቂቃ ይለጥፉ፣ የመስመር ላይ ማረጋገጫ ያግኙ፣ የማስታወቂያ ክፍያ ይክፈሉ እና በቀጥታ ወይም በSafeTrade ይገበያዩ።",
+    "hiw.step1Title": "ዕቃ መመዝገብ",
+    "hiw.step1Desc": "የዕቃዎን ፎቶ፣ ዋጋ እና በምርጫ የስልክ ወይም የቴሌግራም መገናኛ ያስገቡ።",
+    "hiw.step2Title": "የመስመር ላይ ማረጋገጫ",
+    "hiw.step2Desc": "አስተዳዳሪዎች ዕቃውን ገምግመው በ% ወይም በብር የማስታወቂያ ክፍያውን ይወስናሉ።",
+    "hiw.step3Title": "ክፍያ ፈጽሞ መልቀቅ",
+    "hiw.step3Desc": "የቴሌብር ወይም የሲቢኢ ክፍያ ማረጋገጫ ሲላክና ሲጸድቅ ዕቃው በገበያው ላይ ይታያል።",
+    "hiw.step4Title": "ቀጥታ ወይም P2P ግብይት",
+    "hiw.step4Desc": "ገዢዎች 0% ተጨማሪ ክፍያ ይከፍላሉ — ሻጩን በቀጥታ ያግኙ ወይም በSafeTrade ፒን ይጠቀሙ።",
+
+    // Bekise Services
+    "services.title": "የቤኪሴ አገልግሎቶች",
+    "services.subtitle": "ተማሪዎች ዕቃ ለመሸጥ፣ ለመለዋወጥ እና የጠፉ ንብረቶችን ለማግኘት የሚያስፈልጋቸው ሁሉ በአንድ ቦታ።",
+    "services.sellTitle": "ዕቃ መሸጥ",
+    "services.sellDesc": "መጽሐፍትን፣ ላፕቶፖችን፣ ስልኮችን እና የዶርም ዕቃዎችን በደቂቃ ይለጥፉ፤ በማረጋገጫና በቀላል የማስታወቂያ ክፍያ በፍጥነት ይሽጡ።",
+    "services.sellCta": "መሸጥ ጀምር",
+    "services.exchangeTitle": "የዕቃ ልውውጥ",
+    "services.exchangeDesc": "የጥናት መሣሪያዎችን ወይም ኤሌክትሮኒክስን ከተማሪዎች ጋር በቀጥታ ይለዋወጡ፤ ልዩነት ካለ በብር ማካካስ ይችላሉ።",
+    "services.exchangeCta": "የልውውጥ ዕቃዎችን ይመልከቱ",
+    "services.lostFoundTitle": "የጠፉና የተገኙ",
+    "services.lostFoundDesc": "የጠፋ መታወቂያ፣ ካልኩሌተር፣ ቁልፍ ወይም ስልክ ያመልክቱ፤ የተገኘውንም በካምፓስ መረከቢያ ማዕከል ለባለቤቱ በደህንነት ያስረክቡ።",
+    "services.lostFoundCta": "የጠፉና የተገኙ ገጽ",
+    "services.ctaTitle": "ቤኪሴን በስልክዎ ይጠቀሙ",
+    "services.ctaSubtitle": "የማረጋገጫ ማሳወቂያዎችን፣ የመረከቢያ ፒኖችን እና የጠፉ ዕቃዎችን በፍጥነት በአንድሮይድ መተግበሪያ ያግኙ።",
+    "services.ctaAndroid": "አንድሮይድ መተግበሪያ አውርድ",
 
     // Footer
     "footer.desc": "በኢትዮጵያ ቀዳሚው የተማሪ ለተማሪ የገበያ ቦታ። የትምህርት መሣሪያዎችን፣ ኤሌክትሮኒክስ እና የካምፓስ ዕቃዎችን በአስተማማኝ ኤስክሮው ይግዙ፣ ይሽጡ እና ይለዋወጡ።",
     "footer.supported": "የሚደገፉ፡ ቴሌብር • ሲቢኢ ብር • የኢትዮጵያ ንግድ ባንክ",
-    "footer.copyright": "ኢስቱድ ቴክኖሎጂስ ኃ/የተ/የግ/ማህበር። ለኢትዮጵያ ዩኒቨርሲቲ ተማሪዎች የተዘጋጀ።",
+    "footer.copyright": "ቤኪሴ ቴክኖሎጂስ ኃ/የተ/የግ/ማህበር። ለኢትዮጵያ ዩኒቨርሲቲ ተማሪዎች የተዘጋጀ።",
   },
 };
 
@@ -186,7 +218,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const [language, setLanguageState] = useState<Language>("en");
 
   useEffect(() => {
-    const saved = localStorage.getItem("estud_language") as Language;
+    const saved = (localStorage.getItem("bekise_language") || localStorage.getItem("estud_language")) as Language;
     if (saved === "en" || saved === "am") {
       setLanguageState(saved);
     }
@@ -194,7 +226,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
 
   const setLanguage = (lang: Language) => {
     setLanguageState(lang);
-    localStorage.setItem("estud_language", lang);
+    localStorage.setItem("bekise_language", lang);
   };
 
   const toggleLanguage = () => {

@@ -6,14 +6,12 @@ import {
   CheckCircle2,
   XCircle,
   AlertTriangle,
-  Building,
-  MapPin,
   Calendar,
   Tag,
   DollarSign,
-  Percent,
-  FileText,
   User,
+  Plus,
+  Minus,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -50,7 +48,13 @@ export function ProductValuationModal({
   onClose,
   onSuccess,
 }: ProductValuationModalProps) {
+  const settingsQuery = trpc.finance.getPlatformSettings.useQuery(undefined, {
+    enabled: isOpen,
+  });
+
   const [approvedValue, setApprovedValue] = React.useState<number>(0);
+  const [feeType, setFeeType] = React.useState<"PERCENTAGE" | "FIXED">("PERCENTAGE");
+  const [feeValue, setFeeValue] = React.useState<number>(5);
   const [adminNotes, setAdminNotes] = React.useState<string>("");
   const [feedbackMessage, setFeedbackMessage] = React.useState<string>("");
   const [actionError, setActionError] = React.useState<string | null>(null);
@@ -64,10 +68,26 @@ export function ProductValuationModal({
     }
   }, [product]);
 
-  // Estud Standard Fee is 5%
-  const commissionRate = 0.05;
-  const commissionAmount = Number((approvedValue * commissionRate).toFixed(2));
-  const finalPrice = Number((approvedValue + commissionAmount).toFixed(2));
+  React.useEffect(() => {
+    if (settingsQuery.data) {
+      setFeeType(settingsQuery.data.postingFeeType === "FIXED" ? "FIXED" : "PERCENTAGE");
+      setFeeValue(Number(settingsQuery.data.postingFeeValue ?? 5));
+    }
+  }, [settingsQuery.data, product?.id]);
+
+  const safeApprovedValue = Number.isFinite(approvedValue) ? Math.max(0, approvedValue) : 0;
+  const safeFeeValue = Number.isFinite(feeValue) ? Math.max(0, feeValue) : 0;
+
+  const postingFeeAmount =
+    feeType === "FIXED"
+      ? Number(safeFeeValue.toFixed(2))
+      : Number(((safeApprovedValue * safeFeeValue) / 100).toFixed(2));
+  const publishedBuyerPrice = Number(safeApprovedValue.toFixed(2));
+  const isZeroFee = postingFeeAmount <= 0;
+
+  const adjustFee = (delta: number) => {
+    setFeeValue((prev) => Number(Math.max(0, (Number(prev) || 0) + delta).toFixed(2)));
+  };
 
   // tRPC Mutations
   const valuateMutation = trpc.products.adminValuate.useMutation();
@@ -76,26 +96,31 @@ export function ProductValuationModal({
 
   if (!isOpen || !product) return null;
 
-  const handleValuateAndApprove = async () => {
+  const handleValuateAndAccept = async () => {
     try {
       setActionError(null);
-      // 1. Establish Valuation
       await valuateMutation.mutateAsync({
         productId: product.id,
-        approvedValue: approvedValue,
+        approvedValue: safeApprovedValue,
+        feeType,
+        feeValue: safeFeeValue,
+        publishImmediatelyIfZeroFee: isZeroFee,
         adminNotes: adminNotes || undefined,
       });
 
-      // 2. Approve listing for marketplace catalog
       await approveMutation.mutateAsync({
         productId: product.id,
-        feedbackMessage: feedbackMessage || "Approved after valuation review",
+        feedbackMessage:
+          feedbackMessage ||
+          (isZeroFee
+            ? "Accepted online with ETB 0.00 posting fee and published live."
+            : `Accepted online! Pay the ETB ${postingFeeAmount.toFixed(2)} posting fee to publish live.`),
       });
 
       onSuccess();
       onClose();
     } catch (err: any) {
-      setActionError(err.message || "Failed to valuate and approve product");
+      setActionError(err.message || "Failed to review and accept product");
     }
   };
 
@@ -116,9 +141,9 @@ export function ProductValuationModal({
   };
 
   const isSubmitting =
-    valuateMutation.isLoading ||
-    approveMutation.isLoading ||
-    updateStatusMutation.isLoading;
+    valuateMutation.isPending ||
+    approveMutation.isPending ||
+    updateStatusMutation.isPending;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm animate-in fade-in-0">
@@ -131,7 +156,7 @@ export function ProductValuationModal({
             </div>
             <div>
               <h2 className="text-base font-bold text-foreground">
-                Listing Valuation & Moderation
+                Online Acceptance &amp; Posting Fee Review
               </h2>
               <p className="text-xs text-muted-foreground">{product.code}</p>
             </div>
@@ -174,7 +199,7 @@ export function ProductValuationModal({
                 </div>
                 <div className="text-right">
                   <span className="text-[10px] text-muted-foreground block">
-                    Seller Proposed Price
+                    Seller Asking Price
                   </span>
                   <span className="text-base font-bold text-foreground">
                     {product.price}
@@ -198,51 +223,99 @@ export function ProductValuationModal({
             </CardContent>
           </Card>
 
-          {/* Valuation Calculation Card */}
+          {/* Posting Fee & Price Breakdown Card */}
           <div className="p-4 rounded-xl border border-primary/20 bg-primary/5 space-y-4">
             <h4 className="font-semibold text-foreground text-xs flex items-center gap-2">
               <DollarSign className="h-4 w-4 text-primary" />
-              Official Valuation Breakdown (ETB)
+              Custom Seller Posting Fee &amp; Buyer Price (ETB)
             </h4>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="text-[11px] font-medium text-muted-foreground block mb-1">
-                  Approved Item Value
+                  Approved Item Value (ETB)
                 </label>
-                <div className="relative">
+                <Input
+                  type="number"
+                  min="1"
+                  step="0.01"
+                  value={approvedValue}
+                  onChange={(e) => setApprovedValue(Number(e.target.value))}
+                  className="h-9 text-xs font-semibold"
+                />
+              </div>
+
+              <div>
+                <label className="text-[11px] font-medium text-muted-foreground block mb-1">
+                  Seller Posting Fee Type &amp; Value
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <select
+                    value={feeType}
+                    onChange={(e) => setFeeType(e.target.value as "PERCENTAGE" | "FIXED")}
+                    className="h-9 px-2 rounded-lg border border-input bg-background text-xs font-medium shrink-0"
+                  >
+                    <option value="PERCENTAGE">% Percent</option>
+                    <option value="FIXED">ETB Fixed</option>
+                  </select>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    onClick={() => adjustFee(feeType === "FIXED" ? -10 : -0.5)}
+                    className="h-9 w-8 shrink-0"
+                    title="Decrease fee"
+                  >
+                    <Minus className="h-3.5 w-3.5" />
+                  </Button>
                   <Input
                     type="number"
-                    min="1"
-                    value={approvedValue}
-                    onChange={(e) => setApprovedValue(Number(e.target.value))}
-                    className="h-8 text-xs font-semibold pl-2"
+                    min="0"
+                    step="0.01"
+                    value={feeValue}
+                    onChange={(e) => setFeeValue(Number(e.target.value))}
+                    className="h-9 text-xs font-semibold text-center"
                   />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    onClick={() => adjustFee(feeType === "FIXED" ? 10 : 0.5)}
+                    className="h-9 w-8 shrink-0"
+                    title="Increase fee"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-[11px] font-medium text-muted-foreground block mb-1">
+                  Seller Posting Fee Due
+                </label>
+                <div className="h-9 px-3 rounded-lg border border-amber-500/30 bg-amber-500/10 flex items-center justify-between font-bold text-amber-700">
+                  <span>ETB {postingFeeAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                  <span className="text-[10px] font-medium">
+                    {feeType === "PERCENTAGE" ? `${safeFeeValue}%` : "Flat ETB"}
+                  </span>
                 </div>
               </div>
 
               <div>
                 <label className="text-[11px] font-medium text-muted-foreground block mb-1">
-                  Estud Fee (5%)
+                  Buyer Pays (Market Price — 0% Markup)
                 </label>
-                <div className="h-8 px-3 rounded-lg border border-border bg-background flex items-center font-semibold text-muted-foreground">
-                  ETB {commissionAmount.toLocaleString()}
-                </div>
-              </div>
-
-              <div>
-                <label className="text-[11px] font-medium text-muted-foreground block mb-1">
-                  Published Buyer Price
-                </label>
-                <div className="h-8 px-3 rounded-lg border border-primary/40 bg-primary/10 flex items-center font-bold text-primary">
-                  ETB {finalPrice.toLocaleString()}
+                <div className="h-9 px-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 flex items-center font-bold text-emerald-700">
+                  ETB {publishedBuyerPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </div>
               </div>
             </div>
 
             <p className="text-[11px] text-muted-foreground leading-relaxed">
-              * The seller receives 100% of the <strong>Approved Item Value</strong> upon delivery confirmation. 
-              The 5% platform service fee is added to calculate the total marketplace price.
+              * Buyers pay the exact item price with <strong>0% marketplace markup</strong>. Sellers pay the{" "}
+              <strong>ETB {postingFeeAmount.toFixed(2)}</strong> posting fee after online acceptance before the listing goes live.
             </p>
           </div>
 
@@ -253,7 +326,7 @@ export function ProductValuationModal({
                 Admin Audit Notes (Internal Only)
               </label>
               <Input
-                placeholder="Reason for valuation adjustment, serial verification, etc."
+                placeholder="Reason for fee adjustment, item condition check, etc."
                 value={adminNotes}
                 onChange={(e) => setAdminNotes(e.target.value)}
                 className="h-8 text-xs"
@@ -265,7 +338,7 @@ export function ProductValuationModal({
                 Feedback for Student Seller (Optional)
               </label>
               <Input
-                placeholder="Message sent to student regarding listing status..."
+                placeholder="Message sent to student regarding acceptance & posting fee..."
                 value={feedbackMessage}
                 onChange={(e) => setFeedbackMessage(e.target.value)}
                 className="h-8 text-xs"
@@ -300,12 +373,18 @@ export function ProductValuationModal({
             <Button
               variant="default"
               size="sm"
-              onClick={handleValuateAndApprove}
-              disabled={isSubmitting || approvedValue <= 0}
+              onClick={handleValuateAndAccept}
+              disabled={isSubmitting || safeApprovedValue <= 0}
               className="h-8 text-xs gap-1.5 font-semibold"
             >
               <CheckCircle2 className="h-4 w-4" />
-              <span>{isSubmitting ? "Processing..." : "Valuate & Approve"}</span>
+              <span>
+                {isSubmitting
+                  ? "Processing..."
+                  : isZeroFee
+                  ? "Accept & Publish Now"
+                  : "Accept Online (Await Fee)"}
+              </span>
             </Button>
           </div>
         </div>

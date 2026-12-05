@@ -8,6 +8,7 @@ export type SystemStatus =
   | "IN_PROCESS"
   | "IN_REVIEW"
   | "PENDING"
+  | "PENDING_APPROVAL"
   | "PENDING_VALUATION"
   | "SUBMITTED"
   | "PAYMENT_SUBMITTED"
@@ -53,7 +54,7 @@ export function StatusBadge({ status, label, className, showIcon = true }: Statu
     return (
       <span
         className={cn(
-          "inline-flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400",
+          "inline-flex items-center gap-1.5 text-xs font-medium text-emerald-600",
           className
         )}
       >
@@ -68,6 +69,7 @@ export function StatusBadge({ status, label, className, showIcon = true }: Statu
     norm === "IN_PROCESS" ||
     norm === "IN_REVIEW" ||
     norm === "PENDING" ||
+    norm === "PENDING_APPROVAL" ||
     norm === "PENDING_VALUATION" ||
     norm === "SUBMITTED" ||
     norm === "PAYMENT_SUBMITTED" ||
@@ -78,13 +80,15 @@ export function StatusBadge({ status, label, className, showIcon = true }: Statu
       label ||
       (norm === "SUBMITTED" || norm === "PAYMENT_SUBMITTED"
         ? "Pending Check"
+        : norm === "PENDING_APPROVAL"
+        ? "Needs Approval"
         : norm === "CLAIM_SUBMITTED"
         ? "Claim In Review"
         : "In Process");
     return (
       <span
         className={cn(
-          "inline-flex items-center gap-1.5 text-xs font-medium text-amber-600 dark:text-amber-400",
+          "inline-flex items-center gap-1.5 text-xs font-medium text-amber-600",
           className
         )}
       >
@@ -100,7 +104,7 @@ export function StatusBadge({ status, label, className, showIcon = true }: Statu
     return (
       <span
         className={cn(
-          "inline-flex items-center gap-1.5 text-xs font-medium text-rose-600 dark:text-rose-400",
+          "inline-flex items-center gap-1.5 text-xs font-medium text-rose-600",
           className
         )}
       >
@@ -115,7 +119,7 @@ export function StatusBadge({ status, label, className, showIcon = true }: Statu
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300",
+        "inline-flex items-center gap-1.5 text-xs font-medium text-slate-600",
         className
       )}
     >

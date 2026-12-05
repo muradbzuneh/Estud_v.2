@@ -1,24 +1,30 @@
 "use client";
 
 import React, { useState } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import {
   ShieldCheck,
   CheckCircle2,
   Copy,
   Check,
   AlertCircle,
-  Building2,
   Lock,
   ArrowRight,
-  ArrowLeft,
   X,
-  CreditCard,
   UserCheck,
 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { ImageUploader } from "./image-uploader";
 import { trpc } from "@/trpc/client";
 import { useSession } from "@/lib/auth-client";
+import {
+  CLEAN_MODAL_CARD,
+  CLEAN_PILL_INPUT,
+  CLEAN_PRIMARY_BTN,
+  CLEAN_SUBCARD,
+  CleanCircleCheck,
+  FormStepper,
+} from "./ui/form-primitives";
 
 interface EscrowCheckoutModalProps {
   isOpen: boolean;
@@ -36,21 +42,33 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
   const router = useRouter();
   const { data: session } = useSession();
 
-  // Simplified 2-step flow: 1 = Order & Pay Info, 2 = Confirm Reference
+  const settingsQuery = trpc.finance.getPlatformSettings.useQuery(undefined, {
+    enabled: isOpen,
+  });
+
   const [step, setStep] = useState<1 | 2>(1);
   const [paymentProvider, setPaymentProvider] = useState<"telebirr" | "cbe">("telebirr");
   const [copiedAccount, setCopiedAccount] = useState<string | null>(null);
   const [transactionRef, setTransactionRef] = useState("");
   const [evidenceUrls, setEvidenceUrls] = useState<string[]>([]);
+  const [termsAccepted, setTermsAccepted] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
-  const itemPrice = product.price;
-  const escrowFee = Math.round(itemPrice * 0.05); // 5% Estud escrow fee
-  const totalAmount = itemPrice + escrowFee;
+  const itemPrice = Number(product.price || 0);
+  const escrowFeeType = settingsQuery.data?.escrowFeeType === "FIXED" ? "FIXED" : "PERCENTAGE";
+  const escrowFeeValue = Number(settingsQuery.data?.escrowFeeValue ?? 0);
+  const escrowFee =
+    escrowFeeType === "FIXED"
+      ? Number(escrowFeeValue.toFixed(2))
+      : Number(((itemPrice * escrowFeeValue) / 100).toFixed(2));
+  const totalAmount = Number((itemPrice + escrowFee).toFixed(2));
+
+  const telebirrAccount = settingsQuery.data?.telebirrAccount || "0911 002 233";
+  const cbeAccount = settingsQuery.data?.cbeAccount || "1000 2345 6789 1";
 
   const copyToClipboard = (text: string, key: string) => {
     navigator.clipboard.writeText(text);
@@ -64,7 +82,6 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
     if (!err) return "Failed to submit payment. Please verify your connection.";
     let rawMsg = (err as any)?.message || String(err);
 
-    // Strip TRPCClientError prefix
     if (typeof rawMsg === "string" && rawMsg.startsWith("TRPCClientError:")) {
       rawMsg = rawMsg.replace(/^TRPCClientError:\s*/, "");
     }
@@ -82,16 +99,12 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
         if (parsed.error) return String(parsed.error);
       }
     } catch {
-      // not direct JSON
+      // not JSON
     }
 
-    // Regex extraction fallback for Zod JSON formatted errors
     if (typeof rawMsg === "string") {
       const match = rawMsg.match(/["']message["']\s*:\s*["']([^"']+)["']/);
-      if (match && match[1]) {
-        return match[1];
-      }
-      // If raw JSON array/object leaked, provide a clean friendly fallback
+      if (match && match[1]) return match[1];
       if (rawMsg.trim().startsWith("[") || rawMsg.trim().startsWith("{")) {
         return "Invalid reference code provided. Please check your SMS and re-enter.";
       }
@@ -102,6 +115,11 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
 
   const handleSubmitPayment = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!termsAccepted) {
+      setErrorMsg("Please accept the Terms of SafeTrade Service before submitting.");
+      return;
+    }
+
     const cleanRef = transactionRef.trim();
     if (!cleanRef || cleanRef.length < 2) {
       setErrorMsg("Please enter a valid SMS transaction reference code (e.g. 7GA829104 or FT260948).");
@@ -119,13 +137,12 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
     try {
       await checkoutMutation.mutateAsync({
         productId: product.id,
-        deliveryMethod: "hub",
-        deliveryFee: 0,
         channel: channelMap[paymentProvider] || "TELEBIRR",
         bankTransactionReference: cleanRef,
         screenshotUrl: evidenceUrls[0] || "",
         senderAccountOrPhone: session?.user?.name || "Student Buyer",
-        notes: `SafeTrade Escrow for ${product.title}`,
+        notes: `In-App P2P SafeTrade Escrow for ${product.title}`,
+        termsAccepted: true,
       });
       setIsSuccess(true);
     } catch (err: unknown) {
@@ -136,41 +153,40 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="relative w-full max-w-lg rounded-3xl bg-white dark:bg-twilight-900 p-6 sm:p-7 shadow-2xl border border-slate-100 dark:border-twilight-700 max-h-[92vh] overflow-y-auto text-slate-900 dark:text-twilight-100">
-        
-        {/* Close Button */}
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0A2458]/40 p-4 backdrop-blur-sm animate-in fade-in duration-200">
+      <div className={`${CLEAN_MODAL_CARD} max-w-lg max-h-[92vh] overflow-y-auto`}>
         <button
+          type="button"
           onClick={onClose}
-          className="absolute right-5 top-5 p-2 rounded-full text-slate-400 dark:text-twilight-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-twilight-800 transition cursor-pointer"
+          aria-label="Close"
+          className="absolute right-5 top-5 flex h-8 w-8 items-center justify-center rounded-full bg-[#F3F5F9] text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 transition cursor-pointer"
         >
-          <X className="h-5 w-5" />
+          <X className="h-4 w-4" />
         </button>
 
-        {/* Guest Restriction Gate */}
         {!session?.user ? (
           <div className="text-center py-6 space-y-5">
-            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-500 dark:text-amber-400">
-              <Lock className="h-8 w-8" />
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#F97316]/12 text-[#F97316]">
+              <Lock className="h-7 w-7" />
             </div>
 
             <div>
-              <h3 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-                Sign In Required for Buyer Protection
+              <h3 className="text-xl font-bold tracking-tight text-slate-900">
+                Sign In Required for P2P SafeTrade
               </h3>
-              <p className="mt-2 text-xs text-slate-600 dark:text-twilight-300 max-w-sm mx-auto leading-relaxed">
-                Estud SafeTrade protects your money by holding it securely until you inspect the item in person. Please sign in to link your order and receive your campus pickup PIN.
+              <p className="mt-2 text-xs text-slate-500 max-w-sm mx-auto leading-relaxed">
+                Bekise SafeTrade protects your money by holding it securely until you confirm item handover with your secret PIN. Please sign in to continue.
               </p>
             </div>
 
-            <div className="pt-2 space-y-2.5 max-w-xs mx-auto">
+            <div className="pt-2 flex flex-col items-center gap-2 max-w-xs mx-auto">
               <button
                 type="button"
                 onClick={() => {
                   onClose();
                   router.push(`/auth?callbackUrl=/products/${product.id}` as any);
                 }}
-                className="w-full flex items-center justify-center gap-2 rounded-full bg-[#F97316] hover:bg-[#EA580C] py-3 text-xs font-bold text-white shadow-md shadow-orange-500/25 hover:shadow-lg hover:shadow-orange-500/35 transition cursor-pointer"
+                className={`${CLEAN_PRIMARY_BTN} w-full`}
               >
                 <UserCheck className="h-4 w-4" /> Sign In to Continue
               </button>
@@ -178,183 +194,131 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
               <button
                 type="button"
                 onClick={onClose}
-                className="w-full py-2 text-xs font-medium text-slate-500 dark:text-twilight-400 hover:text-slate-800 dark:hover:text-white transition"
+                className="py-2 text-xs font-medium text-slate-500 hover:text-slate-800 transition cursor-pointer"
               >
                 Cancel
               </button>
             </div>
           </div>
         ) : isSuccess ? (
-          /* Success Screen */
-          <div className="text-center py-6">
-            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-500/15 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 mb-4 animate-in zoom-in-75">
+          <div className="text-center py-6 space-y-5">
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 animate-in zoom-in-75">
               <CheckCircle2 className="h-8 w-8" />
             </div>
 
-            <h3 className="text-xl font-bold text-slate-900 dark:text-white">
-              Payment Submitted for Verification!
-            </h3>
-            <p className="mt-1.5 text-xs text-slate-600 dark:text-twilight-300 max-w-sm mx-auto">
-              Your payment of <strong className="text-slate-900 dark:text-white">ETB {totalAmount.toLocaleString()}</strong> is held securely in SafeTrade Buyer Protection.
-            </p>
+            <div>
+              <h3 className="text-xl font-bold text-slate-900">P2P Escrow Proof Submitted!</h3>
+              <p className="mt-1.5 text-xs text-slate-500 max-w-sm mx-auto">
+                Your payment of{" "}
+                <strong className="text-slate-900">ETB {totalAmount.toLocaleString()}</strong> is awaiting admin verification and SafeTrade hold.
+              </p>
+            </div>
 
-            <div className="my-5 rounded-2xl bg-amber-50 dark:bg-amber-950/25 border border-amber-200/70 dark:border-amber-900/40 p-4 text-left">
+            <div className={`${CLEAN_SUBCARD} text-left`}>
               <div className="flex items-start gap-2.5">
-                <Lock className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                <div className="text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
-                  <span className="font-semibold">Next Step: Verification & Pickup PIN</span>
-                  <p className="mt-1 text-[11px] text-amber-800 dark:text-amber-300/90">
-                    The campus agent will confirm your reference (<strong>{transactionRef}</strong>). Once verified, your 4-digit pickup PIN will appear in <strong>My Activity</strong>.
+                <Lock className="h-4 w-4 text-[#F97316] shrink-0 mt-0.5" />
+                <div className="text-xs text-slate-700 leading-relaxed">
+                  <span className="font-bold text-slate-900">Next Step: Verification &amp; Handover PIN</span>
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    Once admin verifies reference (<strong>{transactionRef}</strong>), your 4-digit P2P handover PIN unlocks in <strong>My Activity</strong>. Meet the seller, inspect the item, and confirm the PIN to release payout.
                   </p>
                 </div>
               </div>
             </div>
 
-            <div className="flex justify-center gap-3">
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  router.push("/activity" as any);
-                }}
-                className="w-full rounded-full bg-[#F97316] hover:bg-[#EA580C] py-3 text-xs font-bold text-white shadow-md shadow-orange-500/25 hover:shadow-lg hover:shadow-orange-500/35 transition cursor-pointer"
-              >
-                View Order in My Activity
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                router.push("/activity" as any);
+              }}
+              className={`${CLEAN_PRIMARY_BTN} w-full`}
+            >
+              View P2P Order in My Activity
+            </button>
           </div>
         ) : (
-          /* Main 2-Step Flow */
           <div className="space-y-5">
-            {/* Header with simple understandable explanation */}
-            <div className="flex items-center gap-3 border-b border-slate-100 dark:border-twilight-700 pb-3.5">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-500/10 text-brand-600 dark:text-brand-400">
-                <ShieldCheck className="h-6 w-6" />
-              </div>
-              <div>
-                <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                  Safe Campus Handover Protection
-                </h2>
-                <p className="text-[11px] text-slate-500 dark:text-twilight-300">
-                  Step {step} of 2 &bull; Money held safely until you inspect the item in person
-                </p>
-              </div>
+            {/* Centered Clean Header + Stepper */}
+            <div className="text-center space-y-2 pt-1">
+              <h2 className="text-xl font-bold text-slate-900">Protected Checkout</h2>
+              <FormStepper
+                currentStep={step}
+                onStepClick={(s) => setStep(s as 1 | 2)}
+                steps={[
+                  { number: 1, label: "Order & Wallet" },
+                  { number: 2, label: "Confirm Proof" },
+                ]}
+              />
             </div>
 
-            {/* Error Message */}
             {errorMsg && (
-              <div className="rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 p-3 flex items-center gap-2 text-xs text-rose-800 dark:text-rose-200">
-                <AlertCircle className="h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
+              <div className="rounded-2xl bg-rose-50/90 border border-rose-200/80 p-3.5 flex items-start gap-2.5 text-xs text-rose-700">
+                <AlertCircle className="h-4 w-4 shrink-0 text-rose-500 mt-0.5" />
                 <span>{errorMsg}</span>
               </div>
             )}
 
-            {/* Step 1: Order Summary & Payment Account */}
             {step === 1 && (
               <div className="space-y-4">
-                {/* Item Details */}
-                <div className="rounded-2xl bg-slate-50 dark:bg-twilight-800 p-3.5 border border-slate-200/70 dark:border-twilight-700">
-                  <div className="flex justify-between items-start gap-2">
+                <div className={CLEAN_SUBCARD}>
+                  <div className="flex justify-between items-start gap-3">
                     <div>
-                      <h4 className="font-semibold text-slate-900 dark:text-white text-xs sm:text-sm">
+                      <h4 className="font-bold text-slate-900 text-xs sm:text-sm">
                         {product.title}
                       </h4>
-                      <p className="text-[11px] text-slate-500 dark:text-twilight-300 mt-0.5">
-                        Seller: {product.sellerName} &bull; Campus: {product.campus}
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        Seller: {product.sellerName} &bull; {product.campus}
                       </p>
                     </div>
-                    <span className="text-xs font-bold text-slate-900 dark:text-white shrink-0">
+                    <span className="text-xs font-extrabold text-slate-900 shrink-0">
                       ETB {itemPrice.toLocaleString()}
                     </span>
                   </div>
-                </div>
 
-                {/* Pickup Location */}
-                <div className="rounded-xl border border-slate-200 dark:border-twilight-700 bg-white dark:bg-twilight-800/60 p-3 flex items-center gap-3">
-                  <Building2 className="h-5 w-5 text-brand-600 dark:text-brand-400 shrink-0" />
-                  <div className="flex-1 text-xs">
-                    <span className="font-semibold text-slate-900 dark:text-white">
-                      Campus Handover Desk (Free Intermediary)
-                    </span>
-                    <p className="text-[11px] text-slate-500 dark:text-twilight-300">
-                      Inspect and verify your item at the campus library desk before releasing payment.
-                    </p>
+                  <div className="mt-3 pt-3 border-t border-slate-200/70 space-y-1.5 text-xs">
+                    <div className="flex justify-between text-slate-500">
+                      <span>Platform Escrow Fee</span>
+                      <span className="font-semibold text-emerald-600">
+                        {escrowFee <= 0
+                          ? "ETB 0 (0% Buyer Fee)"
+                          : `ETB ${escrowFee.toLocaleString()}`}
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-sm font-bold text-slate-900 pt-1">
+                      <span>Total Protected Escrow</span>
+                      <span className="text-[#F97316]">ETB {totalAmount.toLocaleString()}</span>
+                    </div>
                   </div>
                 </div>
 
-                {/* Price Breakdown */}
-                <div className="rounded-xl border border-slate-200 dark:border-twilight-700 bg-white dark:bg-twilight-800/40 p-3.5 space-y-2 text-xs">
-                  <div className="flex justify-between text-slate-600 dark:text-twilight-300">
-                    <span>Item Price:</span>
-                    <span className="font-semibold text-slate-900 dark:text-white">
-                      ETB {itemPrice.toLocaleString()}
-                    </span>
-                  </div>
-                  <div className="flex justify-between text-slate-600 dark:text-twilight-300">
-                    <span>5% Safe Buyer Protection Fee:</span>
-                    <span className="font-semibold text-slate-900 dark:text-white">
-                      ETB {escrowFee.toLocaleString()}
-                    </span>
-                  </div>
-                  <div className="border-t border-slate-200 dark:border-twilight-700 pt-2 flex justify-between text-sm font-bold text-slate-900 dark:text-white">
-                    <span>Total Protected Amount:</span>
-                    <span className="text-brand-600 dark:text-brand-400">
-                      ETB {totalAmount.toLocaleString()}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Educational Reassurance */}
-                <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/20 p-2.5 text-[11px] text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
-                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                  <span>
-                    Zero Risk: The seller only receives money after you physically inspect the item at the campus desk.
-                  </span>
-                </div>
-
-                {/* Choose Payment Method */}
-                <div className="space-y-2 pt-1">
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-twilight-300">
+                {/* Payment Channel Selector with Clean Circle Indicators */}
+                <div className="space-y-2">
+                  <label className="block text-[11px] font-semibold text-slate-700">
                     Select Transfer Wallet
                   </label>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setPaymentProvider("telebirr")}
-                      className={`p-3 rounded-xl border text-center transition cursor-pointer ${
-                        paymentProvider === "telebirr"
-                          ? "border-brand-500 bg-brand-50/30 dark:bg-brand-500/15 text-brand-600 dark:text-brand-400 font-bold"
-                          : "border-slate-200 dark:border-twilight-700 bg-slate-50 dark:bg-twilight-800 text-slate-600 dark:text-twilight-300"
-                      }`}
-                    >
-                      <span className="text-xs">Telebirr SuperApp</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setPaymentProvider("cbe")}
-                      className={`p-3 rounded-xl border text-center transition cursor-pointer ${
-                        paymentProvider === "cbe"
-                          ? "border-brand-500 bg-brand-50/30 dark:bg-brand-500/15 text-brand-600 dark:text-brand-400 font-bold"
-                          : "border-slate-200 dark:border-twilight-700 bg-slate-50 dark:bg-twilight-800 text-slate-600 dark:text-twilight-300"
-                      }`}
-                    >
-                      <span className="text-xs">CBE Birr / Bank</span>
-                    </button>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <CleanCircleCheck
+                      checked={paymentProvider === "telebirr"}
+                      label="Telebirr SuperApp"
+                      onChange={() => setPaymentProvider("telebirr")}
+                    />
+                    <CleanCircleCheck
+                      checked={paymentProvider === "cbe"}
+                      label="CBE Birr / Bank"
+                      onChange={() => setPaymentProvider("cbe")}
+                    />
                   </div>
                 </div>
 
-                {/* Account details with 1-click copy */}
-                <div className="rounded-xl border border-brand-500/30 bg-brand-50/20 dark:bg-twilight-800 p-3.5 flex items-center justify-between">
-                  <div>
-                    <div className="text-[11px] text-slate-500 dark:text-twilight-400">
-                      Transfer to {paymentProvider === "telebirr" ? "Telebirr Merchant" : "CBE Account"}:
+                {/* Account Box */}
+                <div className={`${CLEAN_SUBCARD} flex items-center justify-between gap-2 bg-orange-50/50 border-[#F97316]/20`}>
+                  <div className="min-w-0">
+                    <div className="text-[11px] text-slate-500">
+                      Transfer to {paymentProvider === "telebirr" ? "Telebirr Escrow" : "CBE Escrow"}:
                     </div>
-                    <div className="text-base font-mono font-bold text-slate-900 dark:text-white">
-                      {paymentProvider === "telebirr" ? "0911 234 567" : "1000 4589 1234 5"}
-                    </div>
-                    <div className="text-[10px] text-slate-500 dark:text-twilight-400">
-                      Name: ESTUD TECHNOLOGIES PLC
+                    <div className="text-sm font-mono font-bold text-slate-900 truncate mt-0.5">
+                      {paymentProvider === "telebirr" ? telebirrAccount : cbeAccount}
                     </div>
                   </div>
 
@@ -362,62 +326,70 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
                     type="button"
                     onClick={() =>
                       copyToClipboard(
-                        paymentProvider === "telebirr" ? "0911234567" : "1000458912345",
+                        (paymentProvider === "telebirr" ? telebirrAccount : cbeAccount).split(" ")[0] || "",
                         paymentProvider
                       )
                     }
-                    className="flex items-center gap-1.5 rounded-lg border border-brand-300 dark:border-twilight-600 bg-white dark:bg-twilight-750 px-3 py-1.5 text-xs font-semibold text-brand-600 dark:text-brand-400 hover:bg-brand-50 transition cursor-pointer"
+                    className="flex items-center gap-1.5 shrink-0 rounded-full bg-white px-3.5 py-2 text-xs font-semibold text-[#F97316] border border-[#F97316]/30 hover:bg-orange-50 transition cursor-pointer shadow-2xs"
                   >
-                    {copiedAccount === paymentProvider ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                    {copiedAccount === paymentProvider ? (
+                      <Check className="h-3.5 w-3.5" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" />
+                    )}
                     {copiedAccount === paymentProvider ? "Copied" : "Copy"}
                   </button>
                 </div>
 
-                {/* Proceed button */}
-                <button
-                  type="button"
-                  onClick={() => setStep(2)}
-                  className="w-full flex items-center justify-center gap-2 rounded-full bg-[#F97316] hover:bg-[#EA580C] py-3 text-xs font-bold text-white shadow-md shadow-orange-500/25 hover:shadow-lg hover:shadow-orange-500/35 transition cursor-pointer"
-                >
-                  I Have Transferred ETB {totalAmount.toLocaleString()} <ArrowRight className="h-4 w-4" />
-                </button>
+                <div className="flex items-center justify-end gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="px-4 py-2.5 text-xs font-semibold text-slate-500 hover:text-slate-800 transition cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStep(2)}
+                    className={`${CLEAN_PRIMARY_BTN} flex-1 sm:flex-none`}
+                  >
+                    I Have Transferred ETB {totalAmount.toLocaleString()}{" "}
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
             )}
 
-            {/* Step 2: Confirm Transaction Reference Code */}
             {step === 2 && (
               <form onSubmit={handleSubmitPayment} className="space-y-4">
-                <div className="rounded-xl bg-slate-50 dark:bg-twilight-800 p-3.5 border border-slate-200/70 dark:border-twilight-700 text-xs">
-                  <div className="flex justify-between font-medium text-slate-600 dark:text-twilight-300">
-                    <span>Order:</span>
-                    <span className="font-bold text-slate-900 dark:text-white">{product.title}</span>
-                  </div>
-                  <div className="flex justify-between font-medium text-slate-600 dark:text-twilight-300 mt-1">
-                    <span>Amount Transferred:</span>
-                    <span className="font-bold text-brand-600 dark:text-brand-400">ETB {totalAmount.toLocaleString()}</span>
-                  </div>
+                <div className={`${CLEAN_SUBCARD} flex items-center justify-between text-xs`}>
+                  <span className="font-medium text-slate-600 truncate pr-3">{product.title}</span>
+                  <span className="font-bold text-[#F97316] shrink-0">
+                    ETB {totalAmount.toLocaleString()}
+                  </span>
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-twilight-200 mb-1">
-                    SMS Transaction Reference Code *
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1.5">
+                    SMS Transaction Reference *
                   </label>
                   <input
                     type="text"
                     required
                     value={transactionRef}
                     onChange={(e) => setTransactionRef(e.target.value)}
-                    placeholder={paymentProvider === "telebirr" ? "e.g. 7GA829104 or FT260948" : "e.g. CBE-84920194"}
-                    className="w-full rounded-xl border border-slate-200 dark:border-twilight-700 bg-white dark:bg-twilight-800 px-3.5 py-2.5 text-xs font-mono text-slate-900 dark:text-white placeholder:text-slate-400 focus:border-[#FF8738] focus:ring-2 focus:ring-[#FF8738]/20 focus:outline-none focus:ring-1 focus:ring-brand-500"
+                    placeholder={
+                      paymentProvider === "telebirr"
+                        ? "e.g. 7GA829104 or FT260948"
+                        : "e.g. CBE-84920194"
+                    }
+                    className={`${CLEAN_PILL_INPUT} font-mono`}
                   />
-                  <p className="text-[10px] text-slate-500 dark:text-twilight-400 mt-1">
-                    Enter the code from the confirmation SMS received from {paymentProvider === "telebirr" ? "Telebirr" : "CBE"}.
-                  </p>
                 </div>
 
-                {/* Optional Screenshot */}
                 <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-twilight-200 mb-1">
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1.5">
                     Receipt Screenshot (Optional)
                   </label>
                   <ImageUploader
@@ -427,38 +399,37 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
                   />
                 </div>
 
-                {/* Step 2 Inline Notice / Error Banner */}
-                {errorMsg && (
-                  <div className="rounded-2xl bg-rose-500/10 border border-rose-500/30 p-3.5 flex items-start gap-3 text-xs text-rose-600 dark:text-rose-300 animate-in fade-in">
-                    <AlertCircle className="h-4 w-4 shrink-0 text-rose-500 mt-0.5" />
-                    <div className="flex-1 leading-relaxed">
-                      <span className="font-bold block text-rose-700 dark:text-rose-200 mb-0.5">
-                        Reference Verification Required
-                      </span>
-                      <span>{errorMsg}</span>
-                    </div>
-                  </div>
-                )}
+                <CleanCircleCheck
+                  checked={termsAccepted}
+                  label="Accept SafeTrade Terms"
+                  onChange={() => setTermsAccepted((v) => !v)}
+                />
+                <p className="text-[11px] text-slate-400 pl-1">
+                  Read{" "}
+                  <Link href="/terms" className="text-[#F97316] font-semibold underline" target="_blank">
+                    Terms of SafeTrade Service
+                  </Link>
+                  .
+                </p>
 
-                {/* Action Buttons */}
-                <div className="flex gap-2.5 pt-1">
+                <div className="flex items-center justify-between gap-3 pt-1">
                   <button
                     type="button"
                     onClick={() => setStep(1)}
-                    className="rounded-xl border border-slate-200 dark:border-twilight-700 bg-white dark:bg-twilight-800 px-4 py-3 text-xs font-medium text-slate-700 dark:text-twilight-200 hover:bg-slate-50 transition cursor-pointer"
+                    className="rounded-full px-5 py-3 text-xs font-semibold text-slate-600 hover:bg-[#F3F5F9] transition cursor-pointer"
                   >
-                    <ArrowLeft className="h-4 w-4" />
+                    Back
                   </button>
 
                   <button
                     type="submit"
                     disabled={isSubmitting}
-                    className="flex-1 flex items-center justify-center gap-2 rounded-full bg-[#F97316] hover:bg-[#EA580C] py-3 text-xs font-bold text-white shadow-md shadow-orange-500/25 hover:shadow-lg hover:shadow-orange-500/35 transition disabled:opacity-50 cursor-pointer"
+                    className={`${CLEAN_PRIMARY_BTN} flex-1`}
                   >
                     {isSubmitting ? (
                       <span className="flex items-center gap-2">
                         <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                        Submitting Payment Proof...
+                        Submitting Proof...
                       </span>
                     ) : (
                       "Confirm & Lock in SafePay"

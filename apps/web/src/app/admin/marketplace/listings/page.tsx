@@ -44,7 +44,7 @@ import {
 import { AdminPageWrapper } from "@/components/admin/page-wrapper";
 
 export default function AdminListingsPage() {
-  const [activeTab, setActiveTab] = React.useState<"ALL" | "PENDING_REVIEW" | "ARCHIVED" | "PUBLISHED">("ALL");
+  const [activeTab, setActiveTab] = React.useState<"ALL" | "PENDING_REVIEW" | "AWAITING_FEE" | "ARCHIVED" | "PUBLISHED">("ALL");
   const [searchQuery, setSearchQuery] = React.useState("");
   const [page, setPage] = React.useState(1);
   const pageSize = 10;
@@ -169,6 +169,7 @@ export default function AdminListingsPage() {
     totalItems: 0,
     publishedItems: 0,
     pendingReviewItems: 0,
+    awaitingFeeItems: 0,
     removedItems: 0,
   };
 
@@ -234,6 +235,10 @@ export default function AdminListingsPage() {
     status:
       prod.status === "APPROVED"
         ? "Published"
+        : prod.status === "FEE_SUBMITTED"
+        ? "Fee Submitted"
+        : prod.status === "ACCEPTED_AWAITING_FEE"
+        ? "Awaiting Fee"
         : prod.status === "ARCHIVED" || prod.status === "REJECTED"
         ? "Archived"
         : "Pending",
@@ -284,12 +289,12 @@ export default function AdminListingsPage() {
                   <div
                     className={`h-11 w-11 rounded-xl flex items-center justify-center shadow-inner ${
                       card.color === "blue"
-                        ? "bg-blue-500/10 text-blue-600 dark:text-blue-400"
+                        ? "bg-blue-500/10 text-blue-600"
                         : card.color === "emerald"
-                        ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                        ? "bg-emerald-500/10 text-emerald-600"
                         : card.color === "amber"
-                        ? "bg-amber-500/10 text-amber-600 dark:text-amber-400"
-                        : "bg-rose-500/10 text-rose-600 dark:text-rose-400"
+                        ? "bg-amber-500/10 text-amber-600"
+                        : "bg-rose-500/10 text-rose-600"
                     }`}
                   >
                     <Icon className="h-5 w-5" />
@@ -346,6 +351,19 @@ export default function AdminListingsPage() {
             }`}
           >
             Pending Review ({stats.pendingReviewItems})
+          </button>
+          <button
+            onClick={() => {
+              setActiveTab("AWAITING_FEE");
+              setPage(1);
+            }}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              activeTab === "AWAITING_FEE"
+                ? "bg-background text-foreground shadow-xs"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            Awaiting Fee ({stats.awaitingFeeItems})
           </button>
           <button
             onClick={() => {
@@ -420,6 +438,7 @@ export default function AdminListingsPage() {
                 <option value="ALL">All Status</option>
                 <option value="PUBLISHED">Published</option>
                 <option value="PENDING_REVIEW">Pending</option>
+                <option value="AWAITING_FEE">Awaiting Fee</option>
                 <option value="ARCHIVED">Archived</option>
               </select>
 
@@ -719,7 +738,7 @@ export default function AdminListingsPage() {
                   />
                   {parseFloat(addPrice) > 0 && (
                     <p className="text-[11px] text-emerald-600 font-medium">
-                      +5% Estud fee: ETB {(parseFloat(addPrice) * 0.05).toFixed(2)}
+                      Buyer pays exact item price (0% markup)
                     </p>
                   )}
                 </div>

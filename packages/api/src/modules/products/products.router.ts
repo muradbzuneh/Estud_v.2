@@ -5,6 +5,7 @@ import {
   listProductsFilterSchema,
   submitListingSchema,
   submitMobileListingSchema,
+  submitPostingFeeSchema,
   adminValuationSchema,
   adminApproveSchema,
   adminListProductsFilterSchema,
@@ -56,6 +57,13 @@ export const productsRouter = router({
     .query(async ({ ctx, input }) => {
       const service = new ProductsService(ctx.db);
       return service.listMobileSubmittedListings(ctx.user?.id || input?.sellerId);
+    }),
+
+  submitPostingFeePayment: publicProcedure
+    .input(submitPostingFeeSchema)
+    .mutation(async ({ ctx, input }) => {
+      const service = new ProductsService(ctx.db);
+      return service.submitPostingFeePayment(ctx.user?.id || "", input);
     }),
 
   adminValuate: adminProcedure

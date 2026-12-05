@@ -20,7 +20,7 @@ import {
   Smartphone,
 } from "lucide-react-native";
 import { useApp } from "../context/AppContext";
-import { showSuccessToast } from "../utils/toast";
+import { showSuccessToast, showErrorToast } from "../utils/toast";
 
 export function MobileUpdateModal() {
   const {
@@ -47,26 +47,28 @@ export function MobileUpdateModal() {
 
   const targetVer = serverRelease?.version
     ? `v${serverRelease.version.replace(/^v/i, "")}`
-    : "v2.5.0";
+    : "v2.5.1";
 
   const handleDownloadUpdate = async () => {
     setIsUpdating(true);
     try {
       const otaApplied = await applyOtaUpdate();
       if (!otaApplied) {
-        upgradeAppVersion(targetVer);
-        setUpdateFinished(true);
-        showSuccessToast(
-          language === "am" ? "ዝመናው ተጠናቋል!" : "App Updated!",
-          `${serverRelease?.title || `Estud ${targetVer}`} applied in-app`
-        );
+        if (serverRelease?.downloadUrl) {
+          Linking.openURL(serverRelease.downloadUrl).catch(() => {});
+        } else {
+          showErrorToast(
+            language === "am" ? "ዝመና አልተገኘም" : "OTA Bundle Not Published Yet",
+            language === "am"
+              ? "አዲሱ APK ወይም EAS Update ገና አልተጫነም።"
+              : `No OTA bundle found for ${appVersion}. Install the new ${targetVer} APK or publish via EAS.`
+          );
+        }
       }
     } finally {
       setIsUpdating(false);
     }
   };
-
-  const isDark = colors.mode === "dark";
 
   return (
     <Modal
@@ -84,18 +86,18 @@ export function MobileUpdateModal() {
           {/* Close button */}
           <TouchableOpacity
             onPress={handleClose}
-            style={[styles.closeBtn, { backgroundColor: isDark ? "rgba(255,255,255,0.1)" : "#F1F5F9" }]}
+            style={[styles.closeBtn, { backgroundColor: "#F1F5F9" }]}
           >
             <X size={18} color={colors.textSecondary} />
           </TouchableOpacity>
 
           {/* Header */}
           <View style={styles.header}>
-            <View style={[styles.iconCircle, { backgroundColor: isDark ? "rgba(245, 158, 11, 0.2)" : "#FEF3C7" }]}>
+            <View style={[styles.iconCircle, { backgroundColor: "#FEF3C7" }]}>
               <Sparkles size={26} color="#F59E0B" />
             </View>
             <Text style={[styles.title, { color: colors.textPrimary }]}>
-              {language === "am" ? "የኢስቱድ ዝመና ማዕከል" : "Estud Release Hub"}
+              {language === "am" ? "የቤኪሴ ዝመና ማዕከል" : "Bekise Release Hub"}
             </Text>
             <View style={styles.versionBadge}>
               <Text style={styles.versionBadgeText}>{appVersion} Latest Release</Text>
@@ -104,7 +106,7 @@ export function MobileUpdateModal() {
 
           {/* Body */}
           <ScrollView showsVerticalScrollIndicator={false} style={styles.scroll}>
-            <View style={[styles.releaseBox, { backgroundColor: isDark ? "#132B59" : "#F8FAFC", borderColor: colors.border }]}>
+            <View style={[styles.releaseBox, { backgroundColor: "#F8FAFC", borderColor: colors.border }]}>
               <Text style={[styles.releaseTitle, { color: colors.textPrimary }]}>
                 {serverRelease?.title || (language === "am" ? "በዚህ ስሪት ምን አዲስ ነገር አለ?" : "What's New in This Release:")}
               </Text>
@@ -149,7 +151,10 @@ export function MobileUpdateModal() {
               <TouchableOpacity
                 onPress={() => {
                   Linking.openURL(serverRelease.downloadUrl!).catch(() => {
-                    showSuccessToast("Download Link", serverRelease.downloadUrl!);
+                    showSuccessToast(
+                      language === "am" ? "ማውረጃ" : "Update Installer",
+                      language === "am" ? "አዲሱ APK በቅርቡ ይከፈታል።" : "Opening installer package..."
+                    );
                   });
                 }}
                 style={{
@@ -161,7 +166,7 @@ export function MobileUpdateModal() {
                   borderRadius: 14,
                   borderWidth: 1,
                   borderColor: colors.border,
-                  backgroundColor: isDark ? "#132B59" : "#F8FAFC",
+                  backgroundColor: "#F8FAFC",
                 }}
               >
                 <Download size={14} color={colors.cobalt} />

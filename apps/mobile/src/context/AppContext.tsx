@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode, useCallback, useRef } from "react";
+import Constants from "expo-constants";
 import * as Updates from "expo-updates";
 import { MobileProductItem } from "../components/MobileProductCard";
 import { ThemeMode, ColorPalette, getThemeColors } from "../theme/theme";
@@ -17,9 +18,25 @@ import {
   completeOrderMobile,
   proposeExchangeMobile,
   fetchLiveExchangesMobile,
-  getApiBaseUrl,
   MobileExchangePayload,
   MobileExchangeRecord,
+  MobileLostFoundRecord,
+  MobileLostFoundPayload,
+  fetchLiveLostFoundMobile,
+  fetchMyLostFoundMobile,
+  submitLostFoundMobile,
+  submitLostFoundClaimMobile,
+  fetchInstitutionsMobile,
+  buildCampusList,
+  InstitutionWithCampuses,
+  fetchPlatformSettingsMobile,
+  submitPostingFeeMobile,
+  fetchSellerOrdersMobile,
+  confirmP2PHandoverMobile,
+  submitExchangeFeeMobile,
+  fetchMyCredentialsMobile,
+  submitCredentialsMobile,
+  MobilePlatformSettings,
 } from "../utils/api";
 
 export interface StudentUser {
@@ -53,7 +70,9 @@ export interface EscrowOrder {
   isExpired?: boolean;
   transactionReference?: string;
   screenshotUrl?: string;
-  status: "payment_pending" | "secured" | "at_hub" | "ready_inspection" | "completed" | "disputed";
+  rejectionReason?: string;
+  decidedAt?: number;
+  status: "payment_pending" | "secured" | "at_hub" | "ready_inspection" | "completed" | "rejected" | "disputed";
   createdAt: string;
 }
 
@@ -162,37 +181,7 @@ export const INITIAL_PRODUCTS: MobileProductItem[] = [
   },
 ];
 
-const INITIAL_EXPIRATION_TIME = Date.now() + 48 * 60 * 60 * 1000;
-const INITIAL_EXPIRATION_FORMATTED = new Date(INITIAL_EXPIRATION_TIME).toLocaleDateString("en-US", {
-  weekday: "short",
-  month: "short",
-  day: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-});
-
-export const INITIAL_ORDERS: EscrowOrder[] = [
-  {
-    id: "ord-1",
-    orderNumber: "EST-84920",
-    productId: "prod-1",
-    productTitle: "Dell Inspiron 15 (i5 11th Gen, 16GB RAM)",
-    productPrice: 18500,
-    escrowFee: 925,
-    totalAmount: 19425,
-    imageUrl: "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205480/estud/products/i1rk4m8ywq8mccyfzuv1.jpg",
-    campusHub: "AAU 4 Kilo - Science Faculty Intermediary Desk",
-    sellerName: "Alazar T. (AAU CS Senior)",
-    collectionMethod: "hub",
-    paymentMethod: "telebirr",
-    secretPin: "7 2 9 4",
-    expiresAt: INITIAL_EXPIRATION_TIME,
-    expiresFormatted: `Valid for 48h until ${INITIAL_EXPIRATION_FORMATTED}`,
-    isExpired: false,
-    status: "ready_inspection",
-    createdAt: "Today, 10:15 AM",
-  },
-];
+export const INITIAL_ORDERS: EscrowOrder[] = [];
 
 const DEFAULT_USER: StudentUser = {
   id: "usr-1",
@@ -206,10 +195,8 @@ const DEFAULT_USER: StudentUser = {
 };
 
 interface AppContextType {
-  // Theme & Language
+  // Language & Theme
   theme: ThemeMode;
-  toggleTheme: () => void;
-  setTheme: (theme: ThemeMode) => void;
   colors: ColorPalette;
   language: Language;
   setLanguage: (lang: Language) => void;
@@ -233,13 +220,60 @@ interface AppContextType {
   setCurrentCampus: (campus: string) => void;
   isCampusModalVisible: boolean;
   setCampusModalVisible: (visible: boolean) => void;
+  /** Real campuses from DB (flat strings "SHORTCODE – Campus Name"). Falls back to ETHIOPIAN_CAMPUSES. */
+  campuses: string[];
+  institutionsData: InstitutionWithCampuses[];
 
-  // Real-time Products, My Listings, Exchanges & Broadcasts
+  // Real-time Products, My Listings, Exchanges, Lost & Found & Broadcasts
   products: MobileProductItem[];
   myListings: MobileProductItem[];
-  addProduct: (product: Omit<MobileProductItem, "id" | "rating" | "reviewCount">) => Promise<void>;
+  addProduct: (
+    product: Omit<MobileProductItem, "id" | "rating" | "reviewCount"> & {
+      description?: string;
+      contactPhone?: string;
+      sellerContactPhone?: string;
+      sellerContactHandle?: string;
+      sellerContactAddress?: string;
+      showSellerContact?: boolean;
+      allowInAppP2P?: boolean;
+      termsAccepted?: boolean;
+    }
+  ) => Promise<void>;
+  platformSettings: MobilePlatformSettings | null;
+  submitPostingFee: (payload: {
+    productId: string;
+    channel: "TELEBIRR" | "CBE_BIRR" | "CBE_TRANSFER" | "CHAPA" | "OTHER_BANK";
+    bankTransactionReference: string;
+    screenshotUrl?: string;
+  }) => Promise<void>;
+  sellerOrders: any[];
+  confirmSellerHandover: (orderId: string) => Promise<void>;
+  submitExchangeFee: (payload: {
+    exchangeId: string;
+    channel: "TELEBIRR" | "CBE_BIRR" | "CBE_TRANSFER" | "CHAPA" | "OTHER_BANK";
+    bankTransactionReference: string;
+  }) => Promise<void>;
+  credentials: any | null;
+  submitCredentials: (payload: {
+    studentIdNumber?: string;
+    nationalIdNumber?: string;
+    telegramHandle?: string;
+    whatsappNumber?: string;
+    payoutChannel?: "TELEBIRR" | "CBE_TRANSFER" | "CBE_BIRR";
+    payoutAccountNumber?: string;
+    payoutAccountName?: string;
+  }) => Promise<void>;
   exchanges: MobileExchangeRecord[];
   proposeExchange: (payload: MobileExchangePayload) => Promise<void>;
+  lostFoundItems: MobileLostFoundRecord[];
+  myLostFoundItems: MobileLostFoundRecord[];
+  refreshLostFound: () => Promise<void>;
+  submitLostFoundReport: (payload: MobileLostFoundPayload) => Promise<MobileLostFoundRecord>;
+  submitLostFoundClaim: (payload: {
+    reportId: string;
+    privateProofDescription: string;
+    claimantContact?: string;
+  }) => Promise<void>;
   favorites: Record<string, boolean>;
   toggleFavorite: (id: string) => void;
   broadcasts: CampusBroadcastItem[];
@@ -261,8 +295,6 @@ interface AppContextType {
   orders: EscrowOrder[];
   createOrder: (order: Omit<EscrowOrder, "id" | "orderNumber" | "secretPin" | "expiresAt" | "expiresFormatted" | "status" | "createdAt">) => EscrowOrder;
   completeOrder: (orderId: string) => void;
-  approveOrderPayment: (orderId: string) => void;
-  regenerateOrderPin: (orderId: string) => string;
 
   // Notifications
   notifications: AppNotification[];
@@ -285,18 +317,24 @@ interface AppContextType {
   checkForUpdates: (silent?: boolean) => Promise<void>;
   applyOtaUpdate: () => Promise<boolean>;
   upgradeAppVersion: (newVer?: string) => void;
+  isUpdateAlertDismissed: boolean;
+  dismissUpdateAlert: () => void;
+  dismissedBroadcastIds: Record<string, boolean>;
+  dismissBroadcast: (id: string) => void;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [theme, setThemeState] = useState<ThemeMode>("dark");
+  const theme: ThemeMode = "light";
   const [language, setLanguageState] = useState<Language>("en");
 
   const [user, setUser] = useState<StudentUser | null>(DEFAULT_USER);
   const [activeTab, setActiveTab] = useState<MobileTab>("home");
-  const [currentCampus, setCurrentCampusState] = useState<string>("AAU 4 Kilo (Science)");
+  const [currentCampus, setCurrentCampusState] = useState<string>("AAU – 4 Kilo (Science)");
   const [isCampusModalVisible, setCampusModalVisible] = useState(false);
+  const [campuses, setCampuses] = useState<string[]>(ETHIOPIAN_CAMPUSES);
+  const [institutionsData, setInstitutionsData] = useState<InstitutionWithCampuses[]>([]);
   const [isAuthModalVisible, setAuthModalVisible] = useState(false);
   const [isUpdateModalVisible, setUpdateModalVisible] = useState(false);
   const [isLostFoundModalVisible, setLostFoundModalVisible] = useState(false);
@@ -305,6 +343,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [products, setProducts] = useState<MobileProductItem[]>([]);
   const [myListings, setMyListings] = useState<MobileProductItem[]>([]);
   const [exchanges, setExchanges] = useState<MobileExchangeRecord[]>([]);
+  const [lostFoundItems, setLostFoundItems] = useState<MobileLostFoundRecord[]>([]);
+  const [myLostFoundItems, setMyLostFoundItems] = useState<MobileLostFoundRecord[]>([]);
   const [broadcasts, setBroadcasts] = useState<CampusBroadcastItem[]>([]);
   const [isLiveConnected, setIsLiveConnected] = useState<boolean>(false);
   const [isLoadingLive, setIsLoadingLive] = useState<boolean>(true);
@@ -314,6 +354,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [favorites, setFavorites] = useState<Record<string, boolean>>({});
   const [selectedProduct, setSelectedProduct] = useState<MobileProductItem | null>(null);
   const [orders, setOrders] = useState<EscrowOrder[]>([]);
+  const [sellerOrders, setSellerOrders] = useState<any[]>([]);
+  const [platformSettings, setPlatformSettings] = useState<MobilePlatformSettings | null>(null);
+  const [credentials, setCredentials] = useState<any | null>(null);
 
   const seenNotifKeysRef = useRef<Set<string>>(new Set());
 
@@ -329,10 +372,37 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const colors = getThemeColors(theme);
   const t = translations[language];
-  const [appVersion, setAppVersion] = useState<string>("v2.5.0");
+  const configuredVersion = (Constants.expoConfig?.version || "2.5.2").replace(/^v/i, "");
+  const [appVersion, setAppVersion] = useState<string>(`v${configuredVersion}`);
   const [serverRelease, setServerRelease] = useState<AppReleaseInfo | null>(null);
   const [isUpdateAvailable, setIsUpdateAvailable] = useState<boolean>(false);
   const [isOtaUpdateReady, setIsOtaUpdateReady] = useState<boolean>(false);
+  const [dismissedUpdateVer, setDismissedUpdateVer] = useState<string | null>(null);
+  const [dismissedBroadcastIds, setDismissedBroadcastIds] = useState<Record<string, boolean>>({});
+
+  const isVersionNewer = (candidate: string, current: string): boolean => {
+    const a = candidate.replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
+    const b = current.replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
+    for (let i = 0; i < Math.max(a.length, b.length); i++) {
+      const av = a[i] ?? 0;
+      const bv = b[i] ?? 0;
+      if (av > bv) return true;
+      if (av < bv) return false;
+    }
+    return false;
+  };
+
+  const dismissUpdateAlert = () => {
+    if (serverRelease?.version) {
+      setDismissedUpdateVer(serverRelease.version.replace(/^v/i, "").trim());
+    } else {
+      setDismissedUpdateVer("__ota__");
+    }
+  };
+
+  const dismissBroadcast = (id: string) => {
+    setDismissedBroadcastIds((prev) => ({ ...prev, [id]: true }));
+  };
 
   /**
    * Checks BOTH Expo Over-The-Air (OTA) JS updates AND Server Release Registry (APK / Version).
@@ -360,7 +430,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setServerRelease(release);
         const serverVer = release.version.replace(/^v/i, "").trim();
         const currentVer = appVersion.replace(/^v/i, "").trim();
-        const hasNewerVersion = serverVer !== currentVer || otaAvailable;
+        const hasNewerVersion = isVersionNewer(serverVer, currentVer) || otaAvailable;
 
         if (hasNewerVersion) {
           setIsUpdateAvailable(true);
@@ -370,7 +440,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             setNotifications((prev) => [
               {
                 id: "notif-upd-" + Date.now(),
-                title: `New Estud Update (v${serverVer})`,
+                title: `New Bekise Update (v${serverVer})`,
                 message: `${release.title} — Tap to apply instant update or download latest APK.`,
                 time: "Just now",
                 type: "update",
@@ -392,7 +462,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           if (!silent) {
             showSuccessToast(
               language === "am" ? "የቅርብ ጊዜ ስሪት ነው" : "Up to Date",
-              `Running Estud ${appVersion}`
+              `Running Bekise ${appVersion}`
             );
           }
         }
@@ -437,18 +507,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setLastSyncedAt(new Date());
       } else {
         setIsLiveConnected(false);
-        setSyncError(`Server unreachable at ${getApiBaseUrl()}`);
+        setSyncError("Unable to reach Bekise servers. Check your connection.");
       }
-    } catch (err: any) {
+    } catch {
       setIsLiveConnected(false);
-      setSyncError(err?.message || `Server unreachable at ${getApiBaseUrl()}`);
+      setSyncError("Unable to reach Bekise servers. Check your connection.");
     } finally {
       setIsLoadingLive(false);
     }
   }, []);
 
   /**
-   * Refreshes listings submitted by this student (tracks Pending Admin Activation -> Approved)
+   * Refreshes listings submitted by this student (tracks Pending Approval -> Approved / Rejected)
    */
   const refreshMyListings = useCallback(async () => {
     try {
@@ -457,22 +527,68 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setMyListings((prev) => {
           mine.forEach((item) => {
             const old = prev.find((p) => p.id === item.id);
-            if (old && old.status !== "APPROVED" && item.status === "APPROVED") {
-              const key = `listing-approved-${item.id}`;
+            if (old && old.status !== item.status && item.status === "ACCEPTED_AWAITING_FEE") {
+              const key = `listing-fee-due-${item.id}`;
               if (!seenNotifKeysRef.current.has(key)) {
                 seenNotifKeysRef.current.add(key);
+                const feeText = `ETB ${Number(item.postingFeeAmount || 0).toFixed(2)}`;
+                const msg = `"${item.title}" accepted online! Pay ${feeText} posting fee in Activity to publish live.`;
                 setNotifications((n) => [
                   {
                     id: "notif-" + Date.now(),
-                    title: "Listing Activated by Admin!",
-                    message: `"${item.title}" is now live across the student marketplace.`,
+                    title: "Accepted Online • Posting Fee Due",
+                    message: msg,
                     time: "Just now",
                     type: "admin",
                     read: false,
                   },
                   ...n,
                 ]);
-                showSuccessToast("Listing Activated!", `"${item.title}" is now live in marketplace`);
+                showSuccessToast("Accepted Online!", msg);
+              }
+            } else if (old && old.status !== item.status && item.status === "APPROVED") {
+              const key = `listing-approved-${item.id}`;
+              if (!seenNotifKeysRef.current.has(key)) {
+                seenNotifKeysRef.current.add(key);
+                const msg =
+                  item.adminFeedback ||
+                  (language === "am"
+                    ? `"${item.title}" በአድሚን ጸድቆ በገበያ ላይ ቀርቧል።`
+                    : `"${item.title}" is now live in the marketplace.`);
+                setNotifications((n) => [
+                  {
+                    id: "notif-" + Date.now(),
+                    title: language === "am" ? "ዕቃዎ ጸድቋል!" : "Listing Approved!",
+                    message: msg,
+                    time: "Just now",
+                    type: "admin",
+                    read: false,
+                  },
+                  ...n,
+                ]);
+                showSuccessToast(language === "am" ? "ዕቃዎ ጸድቋል!" : "Listing Approved!", msg);
+              }
+            } else if (old && old.status !== item.status && item.status === "REJECTED") {
+              const key = `listing-rejected-${item.id}`;
+              if (!seenNotifKeysRef.current.has(key)) {
+                seenNotifKeysRef.current.add(key);
+                const reason =
+                  item.adminFeedback ||
+                  (language === "am"
+                    ? `"${item.title}" በአድሚን አልተቀበለም።`
+                    : `"${item.title}" was declined by Admin.`);
+                setNotifications((n) => [
+                  {
+                    id: "notif-" + Date.now(),
+                    title: language === "am" ? "ዕቃው አልጸደቀም" : "Listing Rejected",
+                    message: reason,
+                    time: "Just now",
+                    type: "admin",
+                    read: false,
+                  },
+                  ...n,
+                ]);
+                showErrorToast(language === "am" ? "ዕቃው አልጸደቀም" : "Listing Rejected", reason);
               }
             }
           });
@@ -482,10 +598,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } catch {
       // Offline fallback
     }
-  }, [user?.id]);
+  }, [user?.id, language]);
 
   /**
-   * Refreshes live orders from PostgreSQL (unlocks real Inspection PIN when Admin approves payment)
+   * Refreshes live orders from PostgreSQL (unlocks real Inspection PIN only when Admin verifies payment)
    */
   const refreshLiveOrders = useCallback(async () => {
     try {
@@ -494,16 +610,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
       const mapped: EscrowOrder[] = dbOrders.map((o: any) => {
         const dbStatus = String(o.status || "PAYMENT_SUBMITTED");
+        const payStatus = String(o.payments?.[0]?.status || "");
         const isCompleted = dbStatus === "COMPLETED" || dbStatus === "DELIVERED";
+        const isRejected =
+          dbStatus === "CANCELLED" ||
+          dbStatus === "SELLER_REJECTED" ||
+          payStatus === "REJECTED";
         const isVerifiedOrDelivery =
           dbStatus === "IN_DELIVERY" || dbStatus === "PAYMENT_VERIFIED";
         const mappedStatus: EscrowOrder["status"] = isCompleted
           ? "completed"
+          : isRejected
+          ? "rejected"
           : isVerifiedOrDelivery
           ? "ready_inspection"
           : "payment_pending";
 
-        const rawPin = String(o.delivery?.recipientHandoverCode || "7294");
+        const rawPin =
+          isVerifiedOrDelivery || isCompleted
+            ? String(o.delivery?.recipientHandoverCode || "••••")
+            : "••••";
         const formattedPin = rawPin.includes(" ") ? rawPin : rawPin.split("").join(" ");
         const payChannel = String(o.payments?.[0]?.channel || "TELEBIRR").toLowerCase();
         const paymentMethod: EscrowOrder["paymentMethod"] = payChannel.includes("cbe")
@@ -511,6 +637,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
           : payChannel.includes("other")
           ? "cash"
           : "telebirr";
+
+        const rejectionReason =
+          o.rejectionReason || o.payments?.[0]?.evidence?.[0]?.rejectionReason || undefined;
+
+        const decidedRaw =
+          o.completedAt || o.cancelledAt || o.sellerRejectedAt || o.updatedAt || o.createdAt;
+        const decidedAt = decidedRaw ? new Date(decidedRaw).getTime() : undefined;
 
         const expiresAt = o.createdAt
           ? new Date(o.createdAt).getTime() + 48 * 60 * 60 * 1000
@@ -523,24 +656,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
           productTitle: o.product?.title || "Campus SafeTrade Item",
           productPrice: Number(o.itemValue || 0),
           escrowFee: Number(o.commissionAmount || 0),
-          totalAmount: Number(o.totalAmount || 0),
+          totalAmount: Number(o.totalPayable || o.totalAmount || o.itemValue || 0),
           imageUrl:
             o.product?.images?.[0]?.imageUrl ||
             "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205480/estud/products/i1rk4m8ywq8mccyfzuv1.jpg",
-          campusHub: o.product?.campus?.name || "Campus SafeTrade Intermediary Hub",
+          campusHub: o.product?.campus?.name || "Campus SafeTrade",
           sellerName: o.seller?.profile?.fullName || o.seller?.name || "Verified Student",
-          collectionMethod: Number(o.deliveryFee || 0) > 0 ? "runner" : "hub",
+          collectionMethod: "hub",
           paymentMethod,
           secretPin: formattedPin,
           expiresAt,
-          expiresFormatted: `Valid for 48h until ${new Date(expiresAt).toLocaleDateString("en-US", {
+          expiresFormatted: `Valid 48h (${new Date(expiresAt).toLocaleDateString("en-US", {
             month: "short",
             day: "numeric",
             hour: "2-digit",
             minute: "2-digit",
-          })}`,
+          })})`,
           isExpired: false,
           transactionReference: o.payments?.[0]?.paymentReference,
+          rejectionReason,
+          decidedAt,
           status: mappedStatus,
           createdAt: o.createdAt
             ? new Date(o.createdAt).toLocaleDateString("en-US", {
@@ -566,11 +701,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
             const key = `order-verified-${liveOrd.orderNumber}`;
             if (!seenNotifKeysRef.current.has(key)) {
               seenNotifKeysRef.current.add(key);
+              const msg =
+                language === "am"
+                  ? `ትዕዛዝ ${liveOrd.orderNumber} ተረጋግጧል። የመፈተሻ ፒን: ${liveOrd.secretPin}`
+                  : `Order ${liveOrd.orderNumber} verified. Inspection PIN: ${liveOrd.secretPin}`;
               setNotifications((n) => [
                 {
                   id: "notif-" + Date.now(),
-                  title: "Payment Approved • PIN Unlocked!",
-                  message: `Admin verified order ${liveOrd.orderNumber}. Your inspection PIN is ${liveOrd.secretPin}.`,
+                  title: language === "am" ? "ክፍያ ጸድቋል • ፒን ተከፍቷል" : "Payment Approved • PIN Unlocked",
+                  message: msg,
                   time: "Just now",
                   type: "escrow",
                   read: false,
@@ -579,8 +718,38 @@ export function AppProvider({ children }: { children: ReactNode }) {
                 ...n,
               ]);
               showSuccessToast(
-                "Admin Verified Payment!",
-                `Inspection PIN unlocked for ${liveOrd.orderNumber}: ${liveOrd.secretPin}`
+                language === "am" ? "ክፍያው ተረጋግጧል!" : "Payment Approved!",
+                msg
+              );
+            }
+          } else if (
+            existing &&
+            existing.status !== "rejected" &&
+            liveOrd.status === "rejected"
+          ) {
+            const key = `order-rejected-${liveOrd.orderNumber}`;
+            if (!seenNotifKeysRef.current.has(key)) {
+              seenNotifKeysRef.current.add(key);
+              const msg =
+                liveOrd.rejectionReason ||
+                (language === "am"
+                  ? `ለትዕዛዝ ${liveOrd.orderNumber} የላኩት ክፍያ ተመልሷል።`
+                  : `Payment proof for ${liveOrd.orderNumber} was declined by Admin.`);
+              setNotifications((n) => [
+                {
+                  id: "notif-" + Date.now(),
+                  title: language === "am" ? "ክፍያው ተመልሷል" : "Payment Declined",
+                  message: msg,
+                  time: "Just now",
+                  type: "escrow",
+                  read: false,
+                  orderNumber: liveOrd.orderNumber,
+                },
+                ...n,
+              ]);
+              showErrorToast(
+                language === "am" ? "ክፍያው ተመልሷል" : "Payment Declined",
+                msg
               );
             }
           }
@@ -590,7 +759,76 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } catch {
       // Offline fallback
     }
-  }, [user?.id]);
+  }, [user?.id, language]);
+
+  /**
+   * Refreshes Admin-approved public Lost & Found reports + user's own pending/rejected submissions
+   */
+  const refreshLostFound = useCallback(async () => {
+    try {
+      const [publicItems, myItems] = await Promise.all([
+        fetchLiveLostFoundMobile(),
+        fetchMyLostFoundMobile(user?.id),
+      ]);
+      if (publicItems) setLostFoundItems(publicItems);
+      if (myItems) {
+        setMyLostFoundItems((prev) => {
+          myItems.forEach((item) => {
+            const old = prev.find((p) => p.id === item.id);
+            if (old && old.status === "PENDING_APPROVAL" && item.status === "OPEN") {
+              const key = `lf-approved-${item.id}`;
+              if (!seenNotifKeysRef.current.has(key)) {
+                seenNotifKeysRef.current.add(key);
+                const msg =
+                  language === "am"
+                    ? `"${item.title}" በአድሚን ጸድቆ ታትሟል።`
+                    : `"${item.title}" was approved and is now live.`;
+                setNotifications((n) => [
+                  {
+                    id: "notif-" + Date.now(),
+                    title: language === "am" ? "የጠፋ ዕቃ ሪፖርት ጸድቋል" : "Lost & Found Approved",
+                    message: msg,
+                    time: "Just now",
+                    type: "admin",
+                    read: false,
+                  },
+                  ...n,
+                ]);
+                showSuccessToast(
+                  language === "am" ? "ሪፖርቱ ጸድቋል!" : "Report Approved!",
+                  msg
+                );
+              }
+            } else if (old && old.status === "PENDING_APPROVAL" && item.status === "REJECTED") {
+              const key = `lf-rejected-${item.id}`;
+              if (!seenNotifKeysRef.current.has(key)) {
+                seenNotifKeysRef.current.add(key);
+                const msg =
+                  language === "am"
+                    ? `"${item.title}" ሪፖርት አልጸደቀም።`
+                    : `"${item.title}" report was rejected by Admin.`;
+                setNotifications((n) => [
+                  {
+                    id: "notif-" + Date.now(),
+                    title: language === "am" ? "ሪፖርቱ ተመልሷል" : "Report Rejected",
+                    message: msg,
+                    time: "Just now",
+                    type: "admin",
+                    read: false,
+                  },
+                  ...n,
+                ]);
+                showErrorToast(language === "am" ? "ሪፖርቱ ተመልሷል" : "Report Rejected", msg);
+              }
+            }
+          });
+          return myItems;
+        });
+      }
+    } catch {
+      // Offline fallback
+    }
+  }, [user?.id, language]);
 
   /**
    * Refreshes real-time Barter/Exchange proposals from PostgreSQL
@@ -647,21 +885,52 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  // Live Auto-Sync polling: fetches live products, listings, orders, exchanges, news, and updates every 8s
+  // Live Auto-Sync polling: fetches live products, listings, orders, exchanges, Lost & Found, news, and updates every 8s
+  const refreshSettingsAndCredentials = useCallback(async () => {
+    try {
+      const [settings, sOrders, creds] = await Promise.all([
+        fetchPlatformSettingsMobile(),
+        fetchSellerOrdersMobile(user?.id),
+        fetchMyCredentialsMobile(user?.id),
+      ]);
+      if (settings) setPlatformSettings(settings);
+      if (sOrders) setSellerOrders(sOrders);
+      if (creds) setCredentials(creds);
+    } catch {}
+  }, [user?.id]);
+
   useEffect(() => {
     refreshLiveProducts();
     refreshMyListings();
     refreshLiveOrders();
     refreshLiveExchanges();
+    refreshLostFound();
     refreshLiveBroadcasts();
+    refreshSettingsAndCredentials();
     checkForUpdates(true);
+
+    // Fetch real campuses from DB on mount & sync cleanly
+    fetchInstitutionsMobile().then((institutions) => {
+      if (institutions && institutions.length > 0) {
+        setInstitutionsData(institutions);
+        const list = buildCampusList(institutions);
+        if (list.length > 0) {
+          setCampuses(list);
+          setCurrentCampusState((prev) =>
+            list.includes(prev) ? prev : list[0]
+          );
+        }
+      }
+    }).catch(() => {});
 
     const interval = setInterval(() => {
       refreshLiveProducts();
       refreshMyListings();
       refreshLiveOrders();
       refreshLiveExchanges();
+      refreshLostFound();
       refreshLiveBroadcasts();
+      refreshSettingsAndCredentials();
       checkForUpdates(true);
     }, 8000);
 
@@ -671,24 +940,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
     refreshMyListings,
     refreshLiveOrders,
     refreshLiveExchanges,
+    refreshLostFound,
     refreshLiveBroadcasts,
+    refreshSettingsAndCredentials,
     checkForUpdates,
   ]);
 
   const upgradeAppVersion = (newVer?: string) => {
-    const updated = newVer || (serverRelease ? `v${serverRelease.version.replace(/^v/i, "")}` : "v2.5.0");
+    const updated = newVer || (serverRelease ? `v${serverRelease.version.replace(/^v/i, "")}` : "v2.5.1");
     setAppVersion(updated);
     setIsUpdateAvailable(false);
     setIsOtaUpdateReady(false);
-  };
-
-  const toggleTheme = () => {
-    const nextTheme: ThemeMode = theme === "light" ? "dark" : "light";
-    setThemeState(nextTheme);
-  };
-
-  const setTheme = (newTheme: ThemeMode) => {
-    setThemeState(newTheme);
   };
 
   const setLanguage = (newLang: Language) => {
@@ -703,7 +965,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const newUser: StudentUser = {
       id: "usr-" + Date.now(),
       name: name.trim() || "Student Trader",
-      email: email.trim() || "student@estud.et",
+      email: email.trim() || "student@bekise.et",
       campus: campus || "AAU 4 Kilo (Science)",
       studentId: `UGR/${Math.floor(1000 + Math.random() * 9000)}/16`,
       trustScore: 99,
@@ -713,7 +975,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setUser(newUser);
     setAuthModalVisible(false);
     showSuccessToast(
-      language === "am" ? "እንኳን ደህና መጡ!" : "Welcome to Estud!",
+      language === "am" ? "እንኳን ደህና መጡ!" : "Welcome to Bekise!",
       `Logged in as ${newUser.name}`
     );
   };
@@ -749,7 +1011,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
   /**
    * Submits student listing for Admin Desk review & approval before going live
    */
-  const addProduct = async (newProduct: Omit<MobileProductItem, "id" | "rating" | "reviewCount">) => {
+  const addProduct = async (
+    newProduct: Omit<MobileProductItem, "id" | "rating" | "reviewCount"> & {
+      description?: string;
+      contactPhone?: string;
+      sellerContactPhone?: string;
+      sellerContactHandle?: string;
+      sellerContactAddress?: string;
+      showSellerContact?: boolean;
+      allowInAppP2P?: boolean;
+      termsAccepted?: boolean;
+    }
+  ) => {
     const tempId = "prod-" + Date.now();
     const item: MobileProductItem = {
       ...newProduct,
@@ -759,10 +1032,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       badge: "New",
     };
 
+    const fullDescription =
+      newProduct.description?.trim() || `${item.title} (${item.condition})`;
+
     try {
       const created = await submitProductMobile({
         title: item.title,
-        description: `${item.title} (${item.condition}) - Listed from mobile at ${item.location}`,
+        description: fullDescription,
         category: item.category || "laptops",
         condition: (item.condition?.includes("Brand")
           ? "NEW"
@@ -774,6 +1050,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
         imageUrl: item.imageUrl,
         sellerName: user?.name || "Verified Student Seller",
         sellerId: user?.id,
+        sellerContactPhone: newProduct.sellerContactPhone || newProduct.contactPhone,
+        sellerContactHandle: newProduct.sellerContactHandle,
+        sellerContactAddress: newProduct.sellerContactAddress,
+        showSellerContact: newProduct.showSellerContact ?? false,
+        allowInAppP2P: newProduct.allowInAppP2P ?? true,
+        termsAccepted: newProduct.termsAccepted ?? true,
       });
 
       if (!created?.id) {
@@ -790,7 +1072,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           : `"${item.title}" is queued for Admin activation and will go live once approved.`
       );
     } catch (err: any) {
-      const errMsg = err?.message || "Could not reach the Estud server.";
+      const errMsg = err?.message || "Could not reach the Bekise server.";
       console.error("[Mobile API] Listing submission failed:", errMsg);
       showErrorToast(
         language === "am" ? "ማስገባት አልተሳካም" : "Submission Failed",
@@ -834,6 +1116,59 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  /**
+   * Submits a Lost or Found report for Admin approval (hidden from public until Admin approves)
+   */
+  const submitLostFoundReport = async (payload: MobileLostFoundPayload) => {
+    const created = await submitLostFoundMobile({
+      ...payload,
+      reporterId: user?.id,
+    });
+    await refreshLostFound();
+    setNotifications((prev) => [
+      {
+        id: "notif-lf-" + Date.now(),
+        title: language === "am" ? "ሪፖርት ተልኳል" : "Report Pending Admin Approval",
+        message:
+          language === "am"
+            ? `"${payload.title}" ወደ አድሚን ተልኳል። ሲጸድቅ በይፋ ይታያል።`
+            : `"${payload.title}" sent to Admin for review before going live.`,
+        time: "Just now",
+        type: "admin",
+        read: false,
+      },
+      ...prev,
+    ]);
+    showSuccessToast(
+      language === "am" ? "ሪፖርቱ ተልኳል!" : "Sent for Admin Review",
+      language === "am"
+        ? "አድሚን ሲያጸድቀው ይታያል።"
+        : "Your report will go live once approved by Admin."
+    );
+    return created;
+  };
+
+  /**
+   * Submits a Lost & Found ownership claim for Admin verification
+   */
+  const submitLostFoundClaim = async (payload: {
+    reportId: string;
+    privateProofDescription: string;
+    claimantContact?: string;
+  }) => {
+    await submitLostFoundClaimMobile({
+      ...payload,
+      claimantId: user?.id,
+    });
+    await refreshLostFound();
+    showSuccessToast(
+      language === "am" ? "ጥያቄዎ ተልኳል!" : "Claim Submitted",
+      language === "am"
+        ? "አድሚን ማስረጃዎን ገምግሞ ያነጋግርዎታል።"
+        : "Admin desk will verify your ownership proof."
+    );
+  };
+
   const toggleFavorite = (id: string) => {
     setFavorites((prev) => ({ ...prev, [id]: !prev[id] }));
   };
@@ -847,7 +1182,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       "id" | "orderNumber" | "secretPin" | "expiresAt" | "expiresFormatted" | "status" | "createdAt"
     >
   ) => {
-    const randomPin = `${Math.floor(1 + Math.random() * 9)} ${Math.floor(0 + Math.random() * 9)} ${Math.floor(0 + Math.random() * 9)} ${Math.floor(1 + Math.random() * 9)}`;
+    const lockedPin = "• • • •";
     const randomOrderNumber = `EST-${Math.floor(10000 + Math.random() * 89999)}`;
     const expiresAt = Date.now() + 48 * 60 * 60 * 1000; // 48 Hours validity
     const expiresFormatted = new Date(expiresAt).toLocaleDateString("en-US", {
@@ -862,9 +1197,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ...orderData,
       id: "ord-" + Date.now(),
       orderNumber: randomOrderNumber,
-      secretPin: randomPin,
+      secretPin: lockedPin,
       expiresAt,
-      expiresFormatted: `Valid for 48h until ${expiresFormatted}`,
+      expiresFormatted: `Valid 48h (${expiresFormatted})`,
       isExpired: false,
       status: "payment_pending",
       createdAt: "Just now",
@@ -905,13 +1240,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
     checkoutWithEscrowMobile({
       productId: orderData.productId,
-      deliveryMethod: orderData.collectionMethod,
-      deliveryFee: orderData.collectionMethod === "runner" ? 75 : 0,
       channel: channelMap[orderData.paymentMethod] || "TELEBIRR",
       bankTransactionReference: orderData.transactionReference || ("MOB-" + Date.now().toString(36).toUpperCase()),
       screenshotUrl: orderData.screenshotUrl,
       senderAccountOrPhone: user?.name || "Mobile Student User",
-      notes: `Mobile order for ${orderData.productTitle} (${orderData.collectionMethod === "runner" ? "Student Runner" : "Campus Hub"})`,
+      notes: `Mobile P2P SafeTrade order for ${orderData.productTitle}`,
+      termsAccepted: true,
     })
       .then((serverRes) => {
         if (serverRes?.orderNumber) {
@@ -944,70 +1278,64 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return newOrder;
   };
 
-  /**
-   * Regenerates/extends the Secret Inspection PIN if expired or refreshed for security
-   */
-  const regenerateOrderPin = (orderId: string): string => {
-    const freshPin = `${Math.floor(1 + Math.random() * 9)} ${Math.floor(0 + Math.random() * 9)} ${Math.floor(0 + Math.random() * 9)} ${Math.floor(1 + Math.random() * 9)}`;
-    const newExpiresAt = Date.now() + 48 * 60 * 60 * 1000;
-    const newExpiresFormatted = new Date(newExpiresAt).toLocaleDateString("en-US", {
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-
-    setOrders((prev) =>
-      prev.map((o) =>
-        o.id === orderId
-          ? {
-              ...o,
-              secretPin: freshPin,
-              expiresAt: newExpiresAt,
-              expiresFormatted: `Valid for 48h until ${newExpiresFormatted}`,
-              isExpired: false,
-            }
-          : o
-      )
-    );
-
-    showSuccessToast(
-      language === "am" ? "አዲስ ሚስጥራዊ ፒን ተፈጥሯል!" : "Fresh Secret PIN Generated!",
-      `New PIN: ${freshPin} • Valid for 48 hours`
-    );
-
-    return freshPin;
-  };
-
   const completeOrder = (orderId: string) => {
     setOrders((prev) =>
       prev.map((ord) => (ord.id === orderId ? { ...ord, status: "completed" } : ord))
     );
-    completeOrderMobile(orderId)
+    confirmP2PHandoverMobile({ orderId, role: "BUYER" })
+      .catch(() => completeOrderMobile(orderId))
       .then(() => refreshLiveOrders())
       .catch((err) => console.warn("[Mobile API] completeOrder note:", err?.message || err));
     showSuccessToast(
-      language === "am" ? "ግብይቱ ተጠናቋል!" : "Trade Completed!",
-      "100% payout released to the student seller"
+      language === "am" ? "ግብይቱ ተጠናቋል!" : "P2P Trade Completed!",
+      "Payout released to the seller"
     );
   };
 
-  const approveOrderPayment = (orderId: string) => {
-    setOrders((prev) =>
-      prev.map((ord) => {
-        if (ord.id === orderId) {
-          return { ...ord, status: "ready_inspection" };
-        }
-        return ord;
-      })
-    );
+  const submitPostingFee = async (payload: {
+    productId: string;
+    channel: "TELEBIRR" | "CBE_BIRR" | "CBE_TRANSFER" | "CHAPA" | "OTHER_BANK";
+    bankTransactionReference: string;
+    screenshotUrl?: string;
+  }) => {
+    await submitPostingFeeMobile(payload);
+    await refreshMyListings();
     showSuccessToast(
-      language === "am" ? "ክፍያው በአድሚን ጸድቋል!" : "Payment Approved by Admin!",
+      language === "am" ? "የማስታወቂያ ክፍያ ተልኳል!" : "Posting Fee Proof Submitted!",
       language === "am"
-        ? "መፈተሻ ፒኑ አሁን ተከፍቷል! ዕቃውን በካምፓስ ዴስክ መፈተሽ ይችላሉ።"
-        : "Inspection PIN unlocked! You can now physically inspect at the campus desk."
+        ? "አድሚን ሲያረጋግጥ ዕቃው በገበያው ላይ ይታያል።"
+        : "Your listing will go live once Admin verifies your posting fee."
     );
+  };
+
+  const confirmSellerHandover = async (orderId: string) => {
+    await confirmP2PHandoverMobile({ orderId, role: "SELLER" });
+    await refreshSettingsAndCredentials();
+    showSuccessToast("Handover Confirmed!", "Waiting for buyer PIN confirmation to release payout.");
+  };
+
+  const submitExchangeFee = async (payload: {
+    exchangeId: string;
+    channel: "TELEBIRR" | "CBE_BIRR" | "CBE_TRANSFER" | "CHAPA" | "OTHER_BANK";
+    bankTransactionReference: string;
+  }) => {
+    await submitExchangeFeeMobile(payload);
+    await refreshLiveExchanges();
+    showSuccessToast("Exchange Fee Submitted!", "Awaiting Admin verification.");
+  };
+
+  const submitCredentials = async (payload: {
+    studentIdNumber?: string;
+    nationalIdNumber?: string;
+    telegramHandle?: string;
+    whatsappNumber?: string;
+    payoutChannel?: "TELEBIRR" | "CBE_TRANSFER" | "CBE_BIRR";
+    payoutAccountNumber?: string;
+    payoutAccountName?: string;
+  }) => {
+    const saved = await submitCredentialsMobile({ ...payload, userId: user?.id, termsAccepted: true });
+    setCredentials(saved);
+    showSuccessToast("Credentials Saved!", "Submitted for optional Verified Trader badge.");
   };
 
 
@@ -1016,8 +1344,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     <AppContext.Provider
       value={{
         theme,
-        toggleTheme,
-        setTheme,
         colors,
         language,
         setLanguage,
@@ -1035,11 +1361,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setCurrentCampus,
         isCampusModalVisible,
         setCampusModalVisible,
+        campuses,
+        institutionsData,
         products,
         myListings,
         addProduct,
+        platformSettings,
+        submitPostingFee,
+        sellerOrders,
+        confirmSellerHandover,
+        submitExchangeFee,
+        credentials,
+        submitCredentials,
         exchanges,
         proposeExchange,
+        lostFoundItems,
+        myLostFoundItems,
+        refreshLostFound,
+        submitLostFoundReport,
+        submitLostFoundClaim,
         favorites,
         toggleFavorite,
         broadcasts,
@@ -1057,8 +1397,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
         orders,
         createOrder,
         completeOrder,
-        approveOrderPayment,
-        regenerateOrderPin,
         notifications,
         isNotificationsModalVisible,
         setNotificationsModalVisible,
@@ -1075,6 +1413,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
         checkForUpdates,
         applyOtaUpdate,
         upgradeAppVersion,
+        isUpdateAlertDismissed: Boolean(
+          dismissedUpdateVer &&
+            ((serverRelease?.version &&
+              dismissedUpdateVer === serverRelease.version.replace(/^v/i, "").trim()) ||
+              dismissedUpdateVer === "__ota__")
+        ),
+        dismissUpdateAlert,
+        dismissedBroadcastIds,
+        dismissBroadcast,
       }}
     >
       {children}

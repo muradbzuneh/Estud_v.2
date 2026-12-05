@@ -70,6 +70,7 @@ export async function createTRPCContext(opts: {
           const isAdmin =
             userRole === "admin" ||
             rawUser.email === "murad@gmail.com" ||
+            rawUser.email === "admin@bekise.et" ||
             rawUser.email === "admin@estud.et";
 
           user = {

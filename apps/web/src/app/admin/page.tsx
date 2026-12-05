@@ -166,25 +166,25 @@ export default function AdminDashboardPage() {
     switch (status) {
       case "DELIVERED":
         return (
-          <Badge className="bg-emerald-500/10 text-emerald-600 border border-emerald-200 dark:border-emerald-900">
+          <Badge className="bg-emerald-500/10 text-emerald-600 border border-emerald-200">
             Delivered
           </Badge>
         );
       case "IN_TRANSIT":
         return (
-          <Badge className="bg-blue-500/10 text-blue-600 border border-blue-200 dark:border-blue-900">
+          <Badge className="bg-blue-500/10 text-blue-600 border border-blue-200">
             In Transit
           </Badge>
         );
       case "PAYMENT_SUBMITTED":
         return (
-          <Badge className="bg-amber-500/10 text-amber-600 border border-amber-200 dark:border-amber-900">
+          <Badge className="bg-amber-500/10 text-amber-600 border border-amber-200">
             Payment Verification
           </Badge>
         );
       case "CONFIRMED":
         return (
-          <Badge className="bg-purple-500/10 text-purple-600 border border-purple-200 dark:border-purple-900">
+          <Badge className="bg-purple-500/10 text-purple-600 border border-purple-200">
             Confirmed
           </Badge>
         );
@@ -250,12 +250,12 @@ export default function AdminDashboardPage() {
           </CardContent>
         </Card>
 
-        {/* Estud Commission */}
+        {/* Bekise Commission */}
         <Card className="border border-border/80 shadow-xs relative overflow-hidden">
           <CardContent className="p-5">
             <div className="flex items-center justify-between">
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                Estud 5% Commission
+                Bekise 5% Commission
               </p>
               <div className="h-9 w-9 rounded-lg bg-emerald-500/10 text-emerald-600 flex items-center justify-center">
                 <TrendingUp className="w-5 h-5" />
@@ -384,7 +384,7 @@ export default function AdminDashboardPage() {
               <div>
                 <CardTitle className="text-base font-bold">Monthly Volume & Platform Revenue (ETB)</CardTitle>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  Gross transaction volume vs Estud 5% marketplace commission
+                  Gross transaction volume vs Bekise 5% marketplace commission
                 </p>
               </div>
               <Badge variant="outline" className="text-xs">
@@ -431,7 +431,7 @@ export default function AdminDashboardPage() {
                   <Area
                     type="monotone"
                     dataKey="revenue"
-                    name="Estud Commission (ETB)"
+                    name="Bekise Commission (ETB)"
                     stroke="#10b981"
                     strokeWidth={2}
                     fillOpacity={1}
@@ -560,7 +560,7 @@ export default function AdminDashboardPage() {
                 <div key={prod.id} className="p-4 hover:bg-muted/30 transition-colors flex items-center justify-between gap-4">
                   <div>
                     <div className="flex items-center gap-2">
-                      <Badge className="bg-amber-500/10 text-amber-600 border border-amber-200 dark:border-amber-900 text-[11px]">
+                      <Badge className="bg-amber-500/10 text-amber-600 border border-amber-200 text-[11px]">
                         Pending Review
                       </Badge>
                       <span className="text-xs text-muted-foreground">{prod.category?.name || "General"}</span>

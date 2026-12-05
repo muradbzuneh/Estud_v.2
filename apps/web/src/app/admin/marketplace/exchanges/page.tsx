@@ -43,7 +43,20 @@ export default function AdminExchangesPage() {
 
   // Moderate modal state
   const [selectedExchange, setSelectedExchange] = React.useState<any | null>(null);
-  const [actionStatus, setActionStatus] = React.useState<"ACCEPTED" | "COMPLETED" | "CANCELLED" | "REJECTED">("ACCEPTED");
+  const [actionStatus, setActionStatus] = React.useState<
+    | "PROPOSED"
+    | "ACCEPTED"
+    | "PAYMENT_PENDING"
+    | "FEE_CONFIRMED"
+    | "HANDOVER_SCHEDULED"
+    | "HANDOVER_COMPLETED"
+    | "COMPLETED"
+    | "CANCELLED"
+    | "REJECTED"
+    | "DISPUTED"
+  >("ACCEPTED");
+  const [feeType, setFeeType] = React.useState<"PERCENTAGE" | "FIXED">("PERCENTAGE");
+  const [feeValue, setFeeValue] = React.useState<string>("5.00");
   const [modNotes, setModNotes] = React.useState("");
   const [selectedGate, setSelectedGate] = React.useState("Gate 1 Main Hub");
   const [cashDifferenceInput, setCashDifferenceInput] = React.useState("0.00");
@@ -65,6 +78,7 @@ export default function AdminExchangesPage() {
     setTimeout(() => setToastMessage(null), 4000);
   };
 
+  const settingsQuery = trpc.finance.getPlatformSettings.useQuery();
   const exchangesQuery = trpc.exchanges.adminList.useQuery({
     status: statusFilter as any,
     search: search || undefined,
@@ -196,9 +210,24 @@ export default function AdminExchangesPage() {
 
   const totalCount = exchangesQuery.data?.total ?? exchanges.length;
 
-  const handleOpenModerate = (exc: any, preferredAction?: "ACCEPTED" | "COMPLETED" | "CANCELLED") => {
+  const handleOpenModerate = (
+    exc: any,
+    preferredAction?: "ACCEPTED" | "PAYMENT_PENDING" | "FEE_CONFIRMED" | "COMPLETED" | "CANCELLED"
+  ) => {
     setSelectedExchange(exc);
     setActionStatus(preferredAction || (exc.status === "PROPOSED" ? "ACCEPTED" : "COMPLETED"));
+    setFeeType(
+      exc.feeType === "FIXED"
+        ? "FIXED"
+        : settingsQuery.data?.exchangeFeeType === "FIXED"
+        ? "FIXED"
+        : "PERCENTAGE"
+    );
+    setFeeValue(
+      exc.feeValue !== undefined && exc.feeValue !== null
+        ? String(exc.feeValue)
+        : String(settingsQuery.data?.exchangeFeeValue ?? "5.00")
+    );
     setSelectedGate(exc.assignedGate || "Gate 1 Main Hub");
     setCashDifferenceInput(exc.cashDifference || "0.00");
     setModNotes("");
@@ -249,9 +278,22 @@ export default function AdminExchangesPage() {
   const getStatusBadge = (status: string) => {
     switch (status) {
       case "ACCEPTED":
+      case "HANDOVER_SCHEDULED":
         return (
           <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-600 border border-emerald-500/20">
             Accepted &amp; Scheduled
+          </span>
+        );
+      case "PAYMENT_PENDING":
+        return (
+          <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-orange-500/10 text-orange-600 border border-orange-500/20">
+            Awaiting Exchange Fee
+          </span>
+        );
+      case "FEE_CONFIRMED":
+        return (
+          <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-600 border border-indigo-500/20">
+            Fee Confirmed
           </span>
         );
       case "PROPOSED":
@@ -261,6 +303,7 @@ export default function AdminExchangesPage() {
           </span>
         );
       case "COMPLETED":
+      case "HANDOVER_COMPLETED":
         return (
           <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-blue-500/10 text-blue-600 border border-blue-500/20">
             Swapped &amp; Completed ✓
@@ -268,6 +311,7 @@ export default function AdminExchangesPage() {
         );
       case "CANCELLED":
       case "REJECTED":
+      case "DISPUTED":
         return (
           <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-rose-500/10 text-rose-600 border border-rose-500/20">
             {status}
@@ -384,6 +428,8 @@ export default function AdminExchangesPage() {
               >
                 <option value="ALL">All Statuses</option>
                 <option value="PROPOSED">Proposed</option>
+                <option value="PAYMENT_PENDING">Awaiting Fee</option>
+                <option value="FEE_CONFIRMED">Fee Confirmed</option>
                 <option value="ACCEPTED">Accepted / Scheduled</option>
                 <option value="COMPLETED">Completed</option>
                 <option value="CANCELLED">Cancelled</option>
@@ -577,11 +623,42 @@ export default function AdminExchangesPage() {
                   onChange={(e) => setActionStatus(e.target.value as any)}
                   className="h-9 w-full px-3 rounded-xl border border-input bg-background text-xs font-medium"
                 >
-                  <option value="ACCEPTED">Authorize &amp; Schedule Gate Handover</option>
-                  <option value="COMPLETED">Force Complete (Both items verified by Rep)</option>
+                  <option value="ACCEPTED">Accept &amp; Set Custom Exchange Fee</option>
+                  <option value="PAYMENT_PENDING">Awaiting Exchange Posting Fee</option>
+                  <option value="FEE_CONFIRMED">Confirm Fee Paid</option>
+                  <option value="HANDOVER_SCHEDULED">Handover Scheduled</option>
+                  <option value="COMPLETED">Force Complete (Swapped &amp; Verified)</option>
                   <option value="CANCELLED">Cancel Exchange (Safety or Policy)</option>
                   <option value="REJECTED">Reject Exchange Proposal</option>
                 </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 p-3 rounded-xl border border-primary/20 bg-primary/5">
+                <div className="space-y-1">
+                  <label className="font-semibold text-muted-foreground block">Exchange Fee Type</label>
+                  <select
+                    value={feeType}
+                    onChange={(e) => setFeeType(e.target.value as "PERCENTAGE" | "FIXED")}
+                    className="h-9 w-full px-2.5 rounded-xl border border-input bg-background text-xs font-medium"
+                  >
+                    <option value="PERCENTAGE">% Percentage</option>
+                    <option value="FIXED">ETB Fixed (Cents)</option>
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="font-semibold text-muted-foreground block">
+                    Fee Value ({feeType === "FIXED" ? "ETB" : "%"})
+                  </label>
+                  <Input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={feeValue}
+                    onChange={(e) => setFeeValue(e.target.value)}
+                    placeholder="5.00"
+                    className="h-9 text-xs font-semibold"
+                  />
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -632,6 +709,8 @@ export default function AdminExchangesPage() {
                   moderateMutation.mutate({
                     exchangeId: selectedExchange.id,
                     status: actionStatus,
+                    feeType,
+                    feeValue: Math.max(0, parseFloat(feeValue) || 0),
                     notes: modNotes || undefined,
                   });
                 }}

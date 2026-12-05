@@ -11,7 +11,19 @@ export const respondExchangeSchema = z.object({
 });
 
 export const adminListExchangesFilterSchema = z.object({
-  status: z.enum(["ALL", "PROPOSED", "ACCEPTED", "REJECTED", "COMPLETED", "CANCELLED"]).default("ALL"),
+  status: z.enum([
+    "ALL",
+    "PROPOSED",
+    "ACCEPTED",
+    "PAYMENT_PENDING",
+    "FEE_CONFIRMED",
+    "HANDOVER_SCHEDULED",
+    "HANDOVER_COMPLETED",
+    "REJECTED",
+    "COMPLETED",
+    "CANCELLED",
+    "DISPUTED",
+  ]).default("ALL"),
   search: z.string().optional(),
   page: z.number().int().min(1).default(1),
   pageSize: z.number().int().min(1).max(100).default(10),
@@ -19,6 +31,36 @@ export const adminListExchangesFilterSchema = z.object({
 
 export const adminModerateExchangeSchema = z.object({
   exchangeId: z.string().uuid(),
-  status: z.enum(["PROPOSED", "ACCEPTED", "REJECTED", "COMPLETED", "CANCELLED"]),
+  status: z.enum([
+    "PROPOSED",
+    "ACCEPTED",
+    "PAYMENT_PENDING",
+    "FEE_CONFIRMED",
+    "HANDOVER_SCHEDULED",
+    "HANDOVER_COMPLETED",
+    "REJECTED",
+    "COMPLETED",
+    "CANCELLED",
+    "DISPUTED",
+  ]),
+  feeType: z.enum(["PERCENTAGE", "FIXED"]).optional(),
+  feeValue: z.number().min(0).optional(),
+  notes: z.string().optional(),
+});
+
+export const submitExchangeFeeSchema = z.object({
+  exchangeId: z.string().uuid(),
+  channel: z.enum([
+    "TELEBIRR",
+    "CBE_BIRR",
+    "CBE_TRANSFER",
+    "AWASH_BIRR",
+    "BOA_TRANSFER",
+    "CHAPA",
+    "OTHER_BANK",
+  ]),
+  bankTransactionReference: z.string().min(2),
+  screenshotUrl: z.string().optional(),
+  senderAccountOrPhone: z.string().optional(),
   notes: z.string().optional(),
 });

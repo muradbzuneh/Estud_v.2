@@ -1,4 +1,5 @@
-import { router, publicProcedure, protectedProcedure, adminProcedure } from "../../core/trpc";
+import { z } from "zod";
+import { router, publicProcedure, adminProcedure } from "../../core/trpc";
 import { LostFoundService } from "./lost-found.service";
 import {
   listLostFoundSchema,
@@ -18,18 +19,33 @@ export const lostFoundRouter = router({
       return service.list(input);
     }),
 
-  createReport: protectedProcedure
+  listMyReports: publicProcedure
+    .input(z.object({ reporterId: z.string().optional() }).optional())
+    .query(async ({ ctx, input }) => {
+      const service = new LostFoundService(ctx.db);
+      return service.listMyReports(ctx.user?.id || input?.reporterId);
+    }),
+
+  createReport: publicProcedure
     .input(createLostFoundReportSchema)
     .mutation(async ({ ctx, input }) => {
       const service = new LostFoundService(ctx.db);
-      return service.createReport(ctx.user.id, input);
+      // Student submissions ALWAYS start as PENDING_APPROVAL until Admin approves them
+      return service.createReport(ctx.user?.id, input, "PENDING_APPROVAL");
     }),
 
-  submitClaim: protectedProcedure
+  adminCreateReport: adminProcedure
+    .input(createLostFoundReportSchema)
+    .mutation(async ({ ctx, input }) => {
+      const service = new LostFoundService(ctx.db);
+      return service.createReport(ctx.user.id, input, "OPEN");
+    }),
+
+  submitClaim: publicProcedure
     .input(submitRecoveryClaimSchema)
     .mutation(async ({ ctx, input }) => {
       const service = new LostFoundService(ctx.db);
-      return service.submitClaim(ctx.user.id, input);
+      return service.submitClaim(ctx.user?.id, input);
     }),
 
   adminReviewClaim: adminProcedure
@@ -60,4 +76,3 @@ export const lostFoundRouter = router({
       return service.adminList(input);
     }),
 });
-

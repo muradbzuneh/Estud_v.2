@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import {
   View,
   Text,
@@ -6,11 +6,11 @@ import {
   Modal,
   TouchableOpacity,
   ScrollView,
-  Linking,
 } from "react-native";
 import * as Animatable from "react-native-animatable";
-import { MapPin, Check, X, Building2, Navigation, ExternalLink, ShieldCheck } from "lucide-react-native";
-import { ETHIOPIAN_CAMPUSES, useApp } from "../context/AppContext";
+import { MapPin, Check, X, Building2, ShieldCheck } from "lucide-react-native";
+import { useApp } from "../context/AppContext";
+import { InAppCampusMap } from "./InAppCampusMap";
 
 interface MobileCampusModalProps {
   visible: boolean;
@@ -25,13 +25,9 @@ export function MobileCampusModal({
   onSelectCampus,
   onClose,
 }: MobileCampusModalProps) {
-  const { colors, language } = useApp();
-  const isDark = colors.mode === "dark";
-
-  const openGoogleMaps = (campus: string) => {
-    const query = encodeURIComponent(`${campus} Ethiopia`);
-    Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${query}`);
-  };
+  const { colors, language, campuses } = useApp();
+  const [showInAppMap, setShowInAppMap] = useState(true);
+  const campusList = campuses || [];
 
   return (
     <Modal
@@ -57,13 +53,13 @@ export function MobileCampusModal({
                   {language === "am" ? "የካምፓስ ማዕከል ይምረጡ" : "Select Campus Hub"}
                 </Text>
                 <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-                  {language === "am" ? "በአቅራቢያዎ ያሉ የተረጋገጡ የተማሪ ዕቃዎችን ይመልከቱ" : "Browse verified student listings near you"}
+                  {language === "am" ? "በአድሚን የተመዘገቡ ካምፓሶች" : "Admin-configured campus locations"}
                 </Text>
               </View>
             </View>
             <TouchableOpacity
               onPress={onClose}
-              style={[styles.closeBtn, { backgroundColor: isDark ? "rgba(255,255,255,0.1)" : "#F1F5F9" }]}
+              style={[styles.closeBtn, { backgroundColor: "#F1F5F9" }]}
             >
               <X size={18} color={colors.textSecondary} />
             </TouchableOpacity>
@@ -71,29 +67,25 @@ export function MobileCampusModal({
 
           {/* Campus List */}
           <ScrollView style={styles.campusList} showsVerticalScrollIndicator={false}>
-            {ETHIOPIAN_CAMPUSES.map((campus) => {
+            {campusList.map((campus) => {
               const isSelected = selectedCampus === campus;
               return (
                 <TouchableOpacity
                   key={campus}
                   onPress={() => {
                     onSelectCampus(campus);
-                    onClose();
                   }}
                   activeOpacity={0.7}
                   style={[
                     styles.campusItem,
                     {
-                      backgroundColor: isSelected ? colors.primaryLight : (isDark ? "#293548" : "#F8FAFC"),
+                      backgroundColor: isSelected ? colors.primaryLight : "#F8FAFC",
                       borderColor: isSelected ? colors.primary : colors.border,
                     },
                   ]}
                 >
                   <View style={styles.campusItemLeft}>
-                    <MapPin
-                      size={16}
-                      color={isSelected ? colors.primary : colors.textMuted}
-                    />
+                    <MapPin size={16} color={isSelected ? colors.primary : colors.textMuted} />
                     <Text
                       style={[
                         styles.campusName,
@@ -114,27 +106,37 @@ export function MobileCampusModal({
             })}
           </ScrollView>
 
-          {/* Active Hub SafeTrade & Google Maps Action */}
-          <View style={[styles.mapFooter, { borderTopColor: colors.border, backgroundColor: isDark ? "#081324" : "#F8FAFC" }]}>
-            <View style={styles.mapFooterHeader}>
+          {/* In-App Campus Map Preview (stays inside Bekise app) */}
+          <View style={[styles.mapFooter, { borderTopColor: colors.border, backgroundColor: "#F8FAFC" }]}>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
               <View style={styles.hubStatusRow}>
                 <ShieldCheck size={14} color="#10B981" />
-                <Text style={[styles.hubStatusText, { color: colors.textSecondary }]}>
-                  {selectedCampus} SafeTrade Inspection Gate Active
+                <Text numberOfLines={1} style={[styles.hubStatusText, { color: colors.textSecondary, flex: 1 }]}>
+                  {selectedCampus}
                 </Text>
               </View>
+              <TouchableOpacity onPress={() => setShowInAppMap((v) => !v)}>
+                <Text style={{ fontSize: 11, fontWeight: "700", color: colors.primary }}>
+                  {showInAppMap ? "Hide Map" : "Show Map"}
+                </Text>
+              </TouchableOpacity>
             </View>
 
+            {showInAppMap && (
+              <View style={{ marginBottom: 10 }}>
+                <InAppCampusMap locationName={selectedCampus} height={170} />
+              </View>
+            )}
+
             <TouchableOpacity
-              onPress={() => openGoogleMaps(selectedCampus)}
+              onPress={onClose}
               activeOpacity={0.85}
               style={[styles.mapButton, { backgroundColor: colors.primary }]}
             >
-              <Navigation size={14} color="#FFFFFF" />
+              <Check size={14} color="#FFFFFF" />
               <Text style={styles.mapButtonText}>
-                {language === "am" ? "በ Google Maps ይክፈቱ" : "Open Hub in Google Maps"}
+                {language === "am" ? "ምርጫውን አረጋግጥ" : "Confirm Selected Campus"}
               </Text>
-              <ExternalLink size={13} color="#FFFFFF" />
             </TouchableOpacity>
           </View>
         </Animatable.View>
@@ -153,9 +155,9 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     borderWidth: 1,
-    maxHeight: "75%",
+    maxHeight: "88%",
     paddingTop: 16,
-    paddingBottom: 28,
+    paddingBottom: 24,
     paddingHorizontal: 20,
     shadowColor: "#000000",
     shadowOffset: { width: 0, height: -4 },
@@ -196,12 +198,13 @@ const styles = StyleSheet.create({
   },
   campusList: {
     marginTop: 12,
+    maxHeight: 220,
   },
   campusItem: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingVertical: 14,
+    paddingVertical: 12,
     paddingHorizontal: 12,
     borderRadius: 14,
     marginBottom: 6,
@@ -225,24 +228,22 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   mapFooter: {
-    marginTop: 12,
+    marginTop: 10,
     paddingTop: 12,
     paddingHorizontal: 12,
     paddingBottom: 4,
     borderTopWidth: 1,
     borderRadius: 16,
   },
-  mapFooterHeader: {
-    marginBottom: 8,
-  },
   hubStatusRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
+    flex: 1,
   },
   hubStatusText: {
     fontSize: 11,
-    fontWeight: "500",
+    fontWeight: "600",
   },
   mapButton: {
     flexDirection: "row",

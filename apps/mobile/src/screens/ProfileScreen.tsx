@@ -6,7 +6,6 @@ import {
   ScrollView,
   TouchableOpacity,
   Image,
-  Modal,
   TextInput,
   ActivityIndicator,
 } from "react-native";
@@ -22,27 +21,17 @@ import {
   LogIn,
   ChevronRight,
   Sparkles,
-  Sun,
-  Moon,
   RefreshCw,
-  Wifi,
-  Server,
-  Edit3,
-  Check,
   Bell,
   ShoppingBag,
   Settings,
   HelpCircle,
   Info,
   PlusCircle,
+  BadgeCheck,
 } from "lucide-react-native";
 import { useApp } from "../context/AppContext";
-import { showInfoToast, showSuccessToast } from "../utils/toast";
-import {
-  getApiBaseUrl,
-  setCustomApiBaseUrl,
-  pingBackendServer,
-} from "../utils/api";
+import { showInfoToast, showErrorToast } from "../utils/toast";
 
 export function ProfileScreen() {
   const {
@@ -56,7 +45,6 @@ export function ProfileScreen() {
     favorites,
     setSelectedProduct,
     setActiveTab,
-    toggleTheme,
     colors,
     language,
     setLanguage,
@@ -68,56 +56,21 @@ export function ProfileScreen() {
     setNotificationsModalVisible,
     setLostFoundModalVisible,
     isLiveConnected,
+    credentials,
+    submitCredentials,
   } = useApp();
 
-  const [isTestingPing, setIsTestingPing] = useState(false);
-  const [isServerModalOpen, setServerModalOpen] = useState(false);
-  const [showDiagnostics, setShowDiagnostics] = useState(false);
-  const [serverUrlInput, setServerUrlInput] = useState(getApiBaseUrl());
-
-  const handleTestConnection = async () => {
-    setIsTestingPing(true);
-    const result = await pingBackendServer();
-    setIsTestingPing(false);
-    if (result.ok) {
-      showSuccessToast(
-        language === "am" ? "የሰርቨር ግንኙነት ተሳክቷል!" : "Backend Connected!",
-        `Host responded LIVE at ${result.url}`
-      );
-      checkForUpdates(true);
-    } else {
-      showInfoToast(
-        language === "am" ? "ከሰርቨር ጋር መገናኘት አልተቻለም" : "Backend Offline / Unreachable",
-        `${result.statusText} at ${result.url}. Connect to same Wi-Fi / Hotspot.`
-      );
-    }
-  };
-
-  const handleSaveServerUrl = () => {
-    const trimmed = serverUrlInput.trim();
-    if (!trimmed) return;
-    setCustomApiBaseUrl(trimmed);
-    const resolved = getApiBaseUrl();
-    setServerUrlInput(resolved);
-    setServerModalOpen(false);
-    showSuccessToast(
-      language === "am" ? "ሰርቨር ተዘምኗል" : "Server Endpoint Saved",
-      `Connecting to ${resolved}`
-    );
-    handleTestConnection();
-  };
-
-  const handleResetServerUrl = () => {
-    setCustomApiBaseUrl(null);
-    setServerUrlInput(getApiBaseUrl());
-    setServerModalOpen(false);
-    showInfoToast("Reset to Default", "Reverted to default IP");
-    handleTestConnection();
-  };
+  const [showAboutDetails, setShowAboutDetails] = useState(false);
+  const [showKycForm, setShowKycForm] = useState(false);
+  const [kycStudentId, setKycStudentId] = useState(credentials?.studentIdNumber || "");
+  const [kycNationalId, setKycNationalId] = useState(credentials?.nationalIdNumber || "");
+  const [kycTelegram, setKycTelegram] = useState(credentials?.telegramHandle || "");
+  const [kycWhatsapp, setKycWhatsapp] = useState(credentials?.whatsappNumber || "");
+  const [kycPayoutAcc, setKycPayoutAcc] = useState(credentials?.payoutAccountNumber || "");
+  const [isSavingKyc, setIsSavingKyc] = useState(false);
 
   const savedProducts = products.filter((p) => favorites[p.id]);
   const activeOrdersCount = orders.filter((o) => o.status !== "completed").length;
-  const isDark = colors.mode === "dark";
 
   const handleHandleText = user
     ? `@${user.email.split("@")[0].replace(/[^a-zA-Z0-9]/g, "").toLowerCase()}`
@@ -137,7 +90,7 @@ export function ProfileScreen() {
         >
           {/* Top-right Settings Gear Shortcut */}
           <TouchableOpacity
-            onPress={() => setShowDiagnostics((prev) => !prev)}
+            onPress={() => setShowAboutDetails((prev) => !prev)}
             activeOpacity={0.75}
             style={[styles.settingsGearBtn, { backgroundColor: colors.inputBg, borderColor: colors.border }]}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -181,7 +134,7 @@ export function ProfileScreen() {
               styles.studentPillBadge,
               {
                 backgroundColor: colors.cobaltLight,
-                borderColor: isDark ? "rgba(96, 165, 250, 0.35)" : "#BFDBFE",
+                borderColor: "#BFDBFE",
               },
             ]}
           >
@@ -306,10 +259,10 @@ export function ProfileScreen() {
             </View>
             <View>
               <Text style={[styles.menuItemTitle, { color: colors.textPrimary }]}>
-                {language === "am" ? "ዕቃ ሽጥ / ለጥፍ" : "Sell an Item (0% Fee)"}
+                {language === "am" ? "ዕቃ ሽጥ / ለጥፍ" : "Sell an Item"}
               </Text>
               <Text style={[styles.menuItemSubtitle, { color: colors.textSecondary }]}>
-                {language === "am" ? "አዲስ የካምፓስ ማስታወቂያ ይፍጠሩ" : "Create a verified student listing"}
+                {language === "am" ? "ዕቃዎን ለኦንላይን ማረጋገጫ ያስገቡ" : "Post item & pay posting fee"}
               </Text>
             </View>
           </View>
@@ -322,7 +275,7 @@ export function ProfileScreen() {
           style={[styles.menuItem, { borderBottomColor: colors.border }]}
         >
           <View style={styles.menuItemLeft}>
-            <View style={[styles.menuIconBox, { backgroundColor: isDark ? "rgba(239, 68, 68, 0.16)" : "#FEE2E2" }]}>
+            <View style={[styles.menuIconBox, { backgroundColor: "#FEE2E2" }]}>
               <Heart size={16} color="#EF4444" />
             </View>
             <View>
@@ -391,7 +344,7 @@ export function ProfileScreen() {
           style={[styles.menuItem, { borderBottomWidth: 0 }]}
         >
           <View style={styles.menuItemLeft}>
-            <View style={[styles.menuIconBox, { backgroundColor: isDark ? "rgba(16, 185, 129, 0.16)" : "#ECFDF5" }]}>
+            <View style={[styles.menuIconBox, { backgroundColor: "#ECFDF5" }]}>
               <HelpCircle size={16} color="#10B981" />
             </View>
             <View>
@@ -470,6 +423,156 @@ export function ProfileScreen() {
         </Animatable.View>
       )}
 
+      {/* Optional Trader Credentials (KYC) Card */}
+      <Animatable.View
+        animation="fadeInUp"
+        duration={530}
+        style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}
+      >
+        <TouchableOpacity
+          onPress={() => setShowKycForm((prev) => !prev)}
+          activeOpacity={0.8}
+          style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}
+        >
+          <View style={styles.sectionTitleRow}>
+            <BadgeCheck size={16} color={colors.primary} />
+            <View>
+              <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
+                {language === "am" ? "የነጋዴ መታወቂያ (KYC - አማራጭ)" : "Trader Credentials (Optional KYC)"}
+              </Text>
+              <Text style={{ fontSize: 10, color: colors.textSecondary }}>
+                {language === "am"
+                  ? `ሁኔታ: ${credentials?.kycStatus || "UNVERIFIED"} • ያለ KYC መሸጥ ይቻላል`
+                  : `Status: ${credentials?.kycStatus || "UNVERIFIED"} • Optional in Beta`}
+              </Text>
+            </View>
+          </View>
+          <Text style={[styles.viewMoreText, { color: colors.primary }]}>
+            {showKycForm ? "Close" : "Edit"}
+          </Text>
+        </TouchableOpacity>
+
+        {showKycForm && (
+          <View style={{ marginTop: 12, gap: 8 }}>
+            <TextInput
+              value={kycStudentId}
+              onChangeText={setKycStudentId}
+              placeholder="Student ID (e.g. UGR/1234/14)"
+              placeholderTextColor={colors.textMuted}
+              style={{
+                borderWidth: 1,
+                borderColor: colors.border,
+                backgroundColor: colors.inputBg,
+                color: colors.textPrimary,
+                borderRadius: 10,
+                paddingHorizontal: 10,
+                paddingVertical: 8,
+                fontSize: 12,
+              }}
+            />
+            <TextInput
+              value={kycNationalId}
+              onChangeText={setKycNationalId}
+              placeholder="National / Fayda ID (Optional)"
+              placeholderTextColor={colors.textMuted}
+              style={{
+                borderWidth: 1,
+                borderColor: colors.border,
+                backgroundColor: colors.inputBg,
+                color: colors.textPrimary,
+                borderRadius: 10,
+                paddingHorizontal: 10,
+                paddingVertical: 8,
+                fontSize: 12,
+              }}
+            />
+            <TextInput
+              value={kycTelegram}
+              onChangeText={setKycTelegram}
+              placeholder="Telegram handle (@username)"
+              placeholderTextColor={colors.textMuted}
+              style={{
+                borderWidth: 1,
+                borderColor: colors.border,
+                backgroundColor: colors.inputBg,
+                color: colors.textPrimary,
+                borderRadius: 10,
+                paddingHorizontal: 10,
+                paddingVertical: 8,
+                fontSize: 12,
+              }}
+            />
+            <TextInput
+              value={kycWhatsapp}
+              onChangeText={setKycWhatsapp}
+              placeholder="WhatsApp / Phone (+2519...)"
+              placeholderTextColor={colors.textMuted}
+              style={{
+                borderWidth: 1,
+                borderColor: colors.border,
+                backgroundColor: colors.inputBg,
+                color: colors.textPrimary,
+                borderRadius: 10,
+                paddingHorizontal: 10,
+                paddingVertical: 8,
+                fontSize: 12,
+              }}
+            />
+            <TextInput
+              value={kycPayoutAcc}
+              onChangeText={setKycPayoutAcc}
+              placeholder="Telebirr / CBE Payout Account"
+              placeholderTextColor={colors.textMuted}
+              style={{
+                borderWidth: 1,
+                borderColor: colors.border,
+                backgroundColor: colors.inputBg,
+                color: colors.textPrimary,
+                borderRadius: 10,
+                paddingHorizontal: 10,
+                paddingVertical: 8,
+                fontSize: 12,
+              }}
+            />
+            <TouchableOpacity
+              disabled={isSavingKyc}
+              onPress={async () => {
+                setIsSavingKyc(true);
+                try {
+                  await submitCredentials({
+                    studentIdNumber: kycStudentId.trim() || undefined,
+                    nationalIdNumber: kycNationalId.trim() || undefined,
+                    telegramHandle: kycTelegram.trim() || undefined,
+                    whatsappNumber: kycWhatsapp.trim() || undefined,
+                    payoutChannel: "TELEBIRR",
+                    payoutAccountNumber: kycPayoutAcc.trim() || undefined,
+                  });
+                  setShowKycForm(false);
+                } catch (err: any) {
+                  showErrorToast("Credentials Error", err?.message || "Failed to save credentials.");
+                } finally {
+                  setIsSavingKyc(false);
+                }
+              }}
+              style={{
+                backgroundColor: colors.primary,
+                borderRadius: 10,
+                paddingVertical: 10,
+                alignItems: "center",
+              }}
+            >
+              {isSavingKyc ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <Text style={{ fontSize: 12, fontWeight: "800", color: "#FFFFFF" }}>
+                  Save Trader Credentials
+                </Text>
+              )}
+            </TouchableOpacity>
+          </View>
+        )}
+      </Animatable.View>
+
       {/* Saved Items Horizontal Shelf (Preserved for instant access) */}
       <Animatable.View
         animation="fadeInUp"
@@ -516,7 +619,7 @@ export function ProfileScreen() {
         )}
       </Animatable.View>
 
-      {/* App Preferences: Theme & Language */}
+      {/* App Preferences: Language */}
       <Animatable.View
         animation="fadeInUp"
         duration={600}
@@ -525,48 +628,6 @@ export function ProfileScreen() {
         <Text style={[styles.sectionHeaderTitle, { color: colors.textPrimary }]}>
           {t.sectionPreferences}
         </Text>
-
-        {/* Theme Mode Toggle */}
-        <View style={[styles.preferenceRow, { borderBottomColor: colors.border }]}>
-          <View style={styles.preferenceLeft}>
-            <View style={[styles.prefIconBox, { backgroundColor: colors.primaryLight }]}>
-              {isDark ? <Moon size={16} color={colors.primary} /> : <Sun size={16} color={colors.primary} />}
-            </View>
-            <View>
-              <Text style={[styles.prefTitle, { color: colors.textPrimary }]}>{t.themeSetting}</Text>
-              <Text style={[styles.prefSub, { color: colors.textSecondary }]}>
-                {isDark ? t.themeDark : t.themeLight}
-              </Text>
-            </View>
-          </View>
-
-          <TouchableOpacity
-            onPress={toggleTheme}
-            activeOpacity={0.8}
-            style={[
-              styles.singleToggleTrack,
-              {
-                backgroundColor: isDark ? colors.primary : "#CBD5E1",
-              },
-            ]}
-          >
-            <View
-              style={[
-                styles.singleToggleThumb,
-                {
-                  transform: [{ translateX: isDark ? 20 : 0 }],
-                  backgroundColor: "#FFFFFF",
-                },
-              ]}
-            >
-              {isDark ? (
-                <Moon size={13} color={colors.primary} />
-              ) : (
-                <Sun size={13} color={colors.primary} />
-              )}
-            </View>
-          </TouchableOpacity>
-        </View>
 
         {/* Language Switcher (English vs Amharic) */}
         <View style={[styles.preferenceRow, { borderBottomWidth: 0 }]}>
@@ -626,7 +687,7 @@ export function ProfileScreen() {
           style={[styles.menuItem, { borderBottomColor: colors.border }]}
         >
           <View style={styles.menuItemLeft}>
-            <View style={[styles.menuIconBox, { backgroundColor: isDark ? "rgba(16, 185, 129, 0.16)" : "#ECFDF5" }]}>
+            <View style={[styles.menuIconBox, { backgroundColor: "#ECFDF5" }]}>
               <ShieldCheck size={16} color="#10B981" />
             </View>
             <View>
@@ -634,7 +695,7 @@ export function ProfileScreen() {
                 {t.safeTradeProtectionGuarantee}
               </Text>
               <Text style={[styles.menuItemSubtitle, { color: colors.textSecondary }]}>
-                Verified SafeTrade guidelines &bull; 100% Buyer Protection
+                {language === "am" ? "100% የገዢ እና ሻጭ ጥበቃ" : "100% Buyer & Seller Protection"}
               </Text>
             </View>
           </View>
@@ -644,8 +705,10 @@ export function ProfileScreen() {
         <TouchableOpacity
           onPress={() =>
             showInfoToast(
-              "Campus Intermediary Desk",
-              "Visit your University Science/Tech Library SafeTrade desk for handovers."
+              language === "am" ? "የካምፓስ ደላላ ዴስክ" : "Campus SafeTrade Desk",
+              language === "am"
+                ? "ለዕቃ ርክክብ በዩኒቨርሲቲዎ ቤተ መጻሕፍት ዴስክ ይጠቀሙ።"
+                : "Visit your campus library desk for safe handover."
             )
           }
           activeOpacity={0.7}
@@ -660,7 +723,7 @@ export function ProfileScreen() {
                 {t.campusIntermediarySupport}
               </Text>
               <Text style={[styles.menuItemSubtitle, { color: colors.textSecondary }]}>
-                Library Intermediary Desk &bull; Student Runner Handover
+                {language === "am" ? "የካምፓስ ድጋፍ እና P2P መመሪያ" : "Campus P2P Desk & Support"}
               </Text>
             </View>
           </View>
@@ -691,13 +754,13 @@ export function ProfileScreen() {
           <ChevronRight size={16} color={colors.textMuted} />
         </TouchableOpacity>
 
-        {/* Expandable About & LiveSync Diagnostics */}
+        {/* Expandable About Bekise Info (No sensitive URLs exposed) */}
         <TouchableOpacity
-          onPress={() => setShowDiagnostics((prev) => !prev)}
+          onPress={() => setShowAboutDetails((prev) => !prev)}
           activeOpacity={0.7}
           style={[
             styles.menuItem,
-            { borderBottomColor: colors.border, borderBottomWidth: showDiagnostics || isAuthenticated ? 1 : 0 },
+            { borderBottomColor: colors.border, borderBottomWidth: showAboutDetails || isAuthenticated ? 1 : 0 },
           ]}
         >
           <View style={styles.menuItemLeft}>
@@ -706,10 +769,12 @@ export function ProfileScreen() {
             </View>
             <View>
               <Text style={[styles.menuItemTitle, { color: colors.textPrimary }]}>
-                About Estud &amp; LiveSync ({appVersion})
+                {language === "am" ? `ስለ ቤኪሴ (${appVersion})` : `About Bekise (${appVersion})`}
               </Text>
               <Text style={[styles.menuItemSubtitle, { color: colors.textSecondary }]}>
-                {isLiveConnected ? "Connected to Live Server" : "Local Sync Active"} &bull; Tap for server settings
+                {isLiveConnected
+                  ? (language === "am" ? "ከቀጥታ አገልግሎት ጋር ተገናኝቷል" : "Live Sync Connected")
+                  : (language === "am" ? "በመገናኘት ላይ..." : "Reconnecting...")}
               </Text>
             </View>
           </View>
@@ -724,64 +789,41 @@ export function ProfileScreen() {
           </View>
         </TouchableOpacity>
 
-        {showDiagnostics && (
-          <View style={[styles.diagnosticsBox, { backgroundColor: isDark ? "rgba(255,255,255,0.03)" : "#F8FAFC", borderBottomColor: colors.border, borderBottomWidth: isAuthenticated ? 1 : 0 }]}>
+        {showAboutDetails && (
+          <View style={[styles.diagnosticsBox, { backgroundColor: "#F8FAFC", borderBottomColor: colors.border, borderBottomWidth: isAuthenticated ? 1 : 0 }]}>
             <View style={styles.diagnosticsHeader}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                <Server size={13} color={colors.cobalt} />
-                <Text style={{ fontSize: 10, color: colors.textMuted, fontWeight: "700", textTransform: "uppercase" }}>
-                  Backend Server
+                <ShieldCheck size={14} color="#10B981" />
+                <Text style={{ fontSize: 11, color: colors.textPrimary, fontWeight: "700" }}>
+                  {language === "am" ? "የተጠበቀ የሴፍ ትሬድ ግንኙነት" : "Encrypted SafeTrade Channel"}
                 </Text>
               </View>
-              <TouchableOpacity
-                onPress={() => {
-                  setServerUrlInput(getApiBaseUrl());
-                  setServerModalOpen(true);
-                }}
-                style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
-              >
-                <Edit3 size={12} color={colors.cobalt} />
-                <Text style={{ fontSize: 11, fontWeight: "700", color: colors.cobalt }}>Edit</Text>
-              </TouchableOpacity>
+              <Text style={{ fontSize: 11, fontWeight: "700", color: isLiveConnected ? "#10B981" : "#F97316" }}>
+                {isLiveConnected ? (language === "am" ? "ንቁ" : "Online") : (language === "am" ? "በመጠባበቅ ላይ" : "Connecting")}
+              </Text>
             </View>
 
-            <Text numberOfLines={1} style={[styles.endpointText, { color: colors.textPrimary }]}>
-              {getApiBaseUrl()}
+            <Text style={{ fontSize: 11, color: colors.textSecondary, marginBottom: 10 }}>
+              {language === "am"
+                ? `የመተግበሪያ ስሪት: ${appVersion} • ሁሉም ግብይቶች በአድሚን ማረጋገጫ የተጠበቁ ናቸው።`
+                : `Release ${appVersion} • Admin-verified SafeTrade & encrypted session active.`}
             </Text>
 
-            <View style={styles.diagnosticsBtnRow}>
-              <TouchableOpacity
-                onPress={handleTestConnection}
-                disabled={isTestingPing}
-                activeOpacity={0.8}
-                style={[styles.diagBtn, { backgroundColor: colors.cobaltLight }]}
-              >
-                {isTestingPing ? (
-                  <ActivityIndicator size="small" color={colors.cobalt} />
-                ) : (
-                  <>
-                    <Wifi size={13} color={colors.cobalt} />
-                    <Text style={[styles.diagBtnText, { color: colors.cobalt }]}>Test Ping</Text>
-                  </>
-                )}
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                onPress={() => checkForUpdates(false)}
-                activeOpacity={0.85}
-                style={[styles.diagBtn, { backgroundColor: colors.primary }]}
-              >
-                <RefreshCw size={13} color="#FFFFFF" />
-                <Text style={[styles.diagBtnText, { color: "#FFFFFF" }]}>{t.btnCheckUpdates}</Text>
-              </TouchableOpacity>
-            </View>
+            <TouchableOpacity
+              onPress={() => checkForUpdates(false)}
+              activeOpacity={0.85}
+              style={[styles.diagBtn, { backgroundColor: colors.primary }]}
+            >
+              <RefreshCw size={13} color="#FFFFFF" />
+              <Text style={[styles.diagBtnText, { color: "#FFFFFF" }]}>{t.btnCheckUpdates}</Text>
+            </TouchableOpacity>
           </View>
         )}
 
         {isAuthenticated && (
           <TouchableOpacity onPress={logout} style={[styles.menuItem, styles.logoutItem]}>
             <View style={styles.menuItemLeft}>
-              <View style={[styles.menuIconBox, { backgroundColor: isDark ? "rgba(239, 68, 68, 0.2)" : "#FEE2E2" }]}>
+              <View style={[styles.menuIconBox, { backgroundColor: "#FEE2E2" }]}>
                 <LogOut size={16} color="#EF4444" />
               </View>
               <Text style={styles.logoutText}>{t.signOut}</Text>
@@ -789,92 +831,6 @@ export function ProfileScreen() {
           </TouchableOpacity>
         )}
       </Animatable.View>
-
-      {/* Backend Server Configuration Modal */}
-      <Modal
-        visible={isServerModalOpen}
-        transparent={true}
-        animationType="fade"
-        onRequestClose={() => setServerModalOpen(false)}
-      >
-        <View style={styles.serverModalOverlay}>
-          <View style={[styles.serverModalContent, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 }}>
-              <Server size={18} color={colors.cobalt} />
-              <Text style={[styles.serverModalTitle, { color: colors.textPrimary }]}>
-                Configure Backend Server
-              </Text>
-            </View>
-            <Text style={[styles.serverModalDesc, { color: colors.textSecondary }]}>
-              Enter your backend endpoint. Note that Next.js dev server runs on port :3000. For installed APKs, HTTPS (e.g. ngrok tunnel) is recommended to avoid Android cleartext blocks.
-            </Text>
-
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
-              <TouchableOpacity
-                onPress={() => setServerUrlInput("http://10.172.204.191:3000")}
-                style={{
-                  paddingHorizontal: 8,
-                  paddingVertical: 4,
-                  borderRadius: 6,
-                  backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "#E2E8F0",
-                }}
-              >
-                <Text style={{ fontSize: 10, color: colors.cobalt, fontWeight: "600" }}>
-                  Wi-Fi: 10.172.204.191:3000
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() => setServerUrlInput("http://192.168.137.89:3000")}
-                style={{
-                  paddingHorizontal: 8,
-                  paddingVertical: 4,
-                  borderRadius: 6,
-                  backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "#E2E8F0",
-                }}
-              >
-                <Text style={{ fontSize: 10, color: colors.textSecondary, fontWeight: "600" }}>
-                  Hotspot: 192.168.137.89:3000
-                </Text>
-              </TouchableOpacity>
-            </View>
-
-            <TextInput
-              value={serverUrlInput}
-              onChangeText={setServerUrlInput}
-              placeholder="https://your-tunnel.ngrok-free.app or http://10.172.204.191:3000"
-              placeholderTextColor={colors.textMuted}
-              autoCapitalize="none"
-              autoCorrect={false}
-              style={[
-                styles.serverModalInput,
-                {
-                  backgroundColor: colors.inputBg,
-                  borderColor: colors.border,
-                  color: colors.textPrimary,
-                },
-              ]}
-            />
-
-            <View style={styles.serverModalBtnRow}>
-              <TouchableOpacity
-                onPress={handleResetServerUrl}
-                style={[styles.serverModalSecondaryBtn, { borderColor: colors.border }]}
-              >
-                <Text style={[styles.serverModalSecondaryBtnText, { color: colors.textSecondary }]}>
-                  Reset Default
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={handleSaveServerUrl}
-                style={[styles.serverModalPrimaryBtn, { backgroundColor: colors.primary }]}
-              >
-                <Check size={14} color="#FFFFFF" />
-                <Text style={styles.serverModalPrimaryBtnText}>Save &amp; Ping</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
     </ScrollView>
   );
 }

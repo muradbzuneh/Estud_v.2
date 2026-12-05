@@ -6,7 +6,7 @@ import {
   uuid,
   index,
 } from "drizzle-orm/pg-core";
-import { userRoleEnum } from "./enums";
+import { userRoleEnum, kycStatusEnum, paymentChannelEnum } from "./enums";
 
 /**
  * Educational Institutions (Universities & Colleges in Ethiopia)
@@ -202,3 +202,41 @@ export const permissions = pgTable("permissions", {
   description: text("description"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
+
+/**
+ * Optional User / Trader Credentials & KYC Verification (Binance P2P / Jiji style)
+ * Non-blocking in Beta; unlocks Verified Trader badge and scalable future auto-publish rules.
+ */
+export const userCredentials = pgTable(
+  "user_credentials",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .references(() => users.id, { onDelete: "cascade" })
+      .notNull()
+      .unique(),
+    studentIdNumber: text("student_id_number"),
+    nationalIdNumber: text("national_id_number"),
+    idDocumentUrl: text("id_document_url"),
+    idBackUrl: text("id_back_url"),
+    selfieUrl: text("selfie_url"),
+    telegramHandle: text("telegram_handle"),
+    whatsappNumber: text("whatsapp_number"),
+    payoutChannel: paymentChannelEnum("payout_channel"),
+    payoutAccountNumber: text("payout_account_number"),
+    payoutAccountName: text("payout_account_name"),
+    kycStatus: kycStatusEnum("kyc_status").default("UNVERIFIED").notNull(),
+    rejectionReason: text("rejection_reason"),
+    reviewedByAdminId: text("reviewed_by_admin_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    termsAcceptedAt: timestamp("terms_accepted_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("idx_user_credentials_user_id").on(table.userId),
+    index("idx_user_credentials_kyc_status").on(table.kycStatus),
+  ]
+);

@@ -3,13 +3,20 @@ import {
   lostFoundReports,
   lostFoundImages,
   recoveryClaims,
+  campuses,
+  notifications,
   eq,
   and,
+  or,
+  inArray,
+  ilike,
   desc,
   sql,
   type EstudDatabase,
 } from "@estud/db";
 import { recordAuditLog } from "../../core/audit";
+import { resolveRealAdminId, resolveRealStudentId } from "../../core/admin-resolver";
+import { cloudinary } from "../../core/cloudinary";
 import type { z } from "zod";
 import type {
   listLostFoundSchema,
@@ -21,12 +28,23 @@ import type {
   adminUpdateLostFoundStatusSchema,
 } from "./lost-found.schema";
 
+const DEFAULT_LF_PLACEHOLDER =
+  "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205482/estud/products/gm1mw2kvp0cdxfh0e6ib.jpg";
+
 export class LostFoundService {
   constructor(private db: EstudDatabase) {}
 
+  /**
+   * Public feed: ONLY returns Admin-approved Lost & Found reports (OPEN or CLAIM_SUBMITTED).
+   * Pending or Rejected items never appear publicly until approved by Admin.
+   */
   async list(input: z.infer<typeof listLostFoundSchema>) {
+    const conditions = [inArray(lostFoundReports.status, ["OPEN", "CLAIM_SUBMITTED"])];
+    if (input.type) {
+      conditions.push(eq(lostFoundReports.type, input.type));
+    }
     return this.db.query.lostFoundReports.findMany({
-      where: eq(lostFoundReports.status, "OPEN"),
+      where: and(...conditions),
       limit: input.limit,
       orderBy: [desc(lostFoundReports.createdAt)],
       with: {
@@ -38,8 +56,63 @@ export class LostFoundService {
     });
   }
 
-  async createReport(reporterId: string, input: z.infer<typeof createLostFoundReportSchema>) {
+  /**
+   * Mobile / Student feed: returns the student's own submitted Lost & Found notices (including PENDING_APPROVAL and REJECTED)
+   */
+  async listMyReports(candidateId?: string) {
+    const reporterId = await resolveRealStudentId(this.db, candidateId);
+    return this.db.query.lostFoundReports.findMany({
+      where: eq(lostFoundReports.reporterId, reporterId),
+      limit: 30,
+      orderBy: [desc(lostFoundReports.createdAt)],
+      with: {
+        images: true,
+        campus: true,
+      },
+    });
+  }
+
+  async createReport(
+    candidateReporterId: string | undefined,
+    input: z.infer<typeof createLostFoundReportSchema>,
+    initialStatus: "PENDING_APPROVAL" | "OPEN" = "PENDING_APPROVAL"
+  ) {
+    const reporterId =
+      initialStatus === "OPEN"
+        ? await resolveRealAdminId(this.db, candidateReporterId || "usr-admin-master")
+        : await resolveRealStudentId(this.db, input.reporterId || candidateReporterId);
+
     const reportNumber = `EST-LF-${Date.now().toString(36).toUpperCase()}`;
+
+    // Resolve campus if campusName is passed
+    let campusId = input.campusId;
+    let institutionId = input.institutionId;
+    if (!campusId && input.campusName) {
+      const campusMatch = await this.db.query.campuses.findFirst({
+        where: ilike(campuses.name, `%${input.campusName.split("(")[0].trim()}%`),
+      });
+      if (campusMatch) {
+        campusId = campusMatch.id;
+        institutionId = campusMatch.institutionId;
+      }
+    }
+
+    // Format ISO date safely for Postgres `date` column
+    const parsedDate =
+      /^\d{4}-\d{2}-\d{2}$/.test(input.approximateDate)
+        ? input.approximateDate
+        : new Date().toISOString().slice(0, 10);
+
+    const fullDescriptionParts = [input.description.trim()];
+    if (input.locationDetail?.trim()) {
+      fullDescriptionParts.push(`Location: ${input.locationDetail.trim()}`);
+    }
+    if (input.contactPhone?.trim()) {
+      fullDescriptionParts.push(`Contact: ${input.contactPhone.trim()}`);
+    }
+    if (input.privateOwnershipMark?.trim()) {
+      fullDescriptionParts.push(`Verification Mark: ${input.privateOwnershipMark.trim()}`);
+    }
 
     const [report] = await this.db
       .insert(lostFoundReports)
@@ -47,45 +120,70 @@ export class LostFoundService {
         reportNumber,
         reporterId,
         type: input.type,
-        title: input.title,
-        description: input.description,
+        title: input.title.trim(),
+        description: fullDescriptionParts.join(" • "),
         category: input.category,
-        approximateDate: input.approximateDate,
-        institutionId: input.institutionId,
-        campusId: input.campusId,
+        approximateDate: parsedDate,
+        institutionId,
+        campusId,
         locationId: input.locationId,
-        status: "OPEN",
+        status: initialStatus,
       })
       .returning();
 
     if (input.imageUrls && input.imageUrls.length > 0) {
-      await this.db.insert(lostFoundImages).values(
-        input.imageUrls.map((url) => ({
-          reportId: report.id,
-          imageUrl: url,
-        }))
-      );
+      const processedUrls: string[] = [];
+      for (const img of input.imageUrls) {
+        if (img && (img.startsWith("data:") || img.length > 500)) {
+          try {
+            const up = await cloudinary.uploader.upload(img, {
+              folder: "estud/lost-found",
+              timeout: 12000,
+              transformation: [{ width: 900, crop: "limit", quality: "auto" }],
+            });
+            processedUrls.push(up.secure_url);
+          } catch {
+            processedUrls.push(DEFAULT_LF_PLACEHOLDER);
+          }
+        } else if (img) {
+          processedUrls.push(img);
+        }
+      }
+      if (processedUrls.length > 0) {
+        await this.db.insert(lostFoundImages).values(
+          processedUrls.map((url) => ({
+            reportId: report.id,
+            imageUrl: url,
+          }))
+        );
+      }
     }
 
     await recordAuditLog({
       db: this.db,
       actorId: reporterId,
-      action: "LOST_FOUND_REPORTED",
+      action: initialStatus === "OPEN" ? "LOST_FOUND_PUBLISHED_BY_ADMIN" : "LOST_FOUND_SUBMITTED_FOR_APPROVAL",
       targetType: "product",
       targetId: report.id,
-      metadata: { type: input.type, title: input.title },
+      metadata: { type: input.type, title: input.title, status: initialStatus },
     });
 
     return report;
   }
 
-  async submitClaim(claimantId: string, input: z.infer<typeof submitRecoveryClaimSchema>) {
+  async submitClaim(candidateClaimantId: string | undefined, input: z.infer<typeof submitRecoveryClaimSchema>) {
+    const claimantId = await resolveRealStudentId(this.db, input.claimantId || candidateClaimantId);
+
+    const proofText = input.claimantContact?.trim()
+      ? `${input.privateProofDescription.trim()} (Contact: ${input.claimantContact.trim()})`
+      : input.privateProofDescription.trim();
+
     const [claim] = await this.db
       .insert(recoveryClaims)
       .values({
         reportId: input.reportId,
         claimantId,
-        privateProofDescription: input.privateProofDescription,
+        privateProofDescription: proofText,
         proofAttachmentUrl: input.proofAttachmentUrl,
         status: "PENDING",
       })
@@ -93,13 +191,14 @@ export class LostFoundService {
 
     await this.db
       .update(lostFoundReports)
-      .set({ status: "CLAIM_SUBMITTED" })
+      .set({ status: "CLAIM_SUBMITTED", updatedAt: new Date() })
       .where(eq(lostFoundReports.id, input.reportId));
 
     return claim;
   }
 
   async adminReviewClaim(adminId: string, input: z.infer<typeof adminReviewClaimSchema>) {
+    const resolvedAdminId = await resolveRealAdminId(this.db, adminId);
     const claim = await this.db.query.recoveryClaims.findFirst({
       where: eq(recoveryClaims.id, input.claimId),
     });
@@ -114,22 +213,35 @@ export class LostFoundService {
       .update(recoveryClaims)
       .set({
         status,
-        reviewedByAdminId: adminId,
+        reviewedByAdminId: resolvedAdminId,
         reviewNotes: input.reviewNotes,
         reviewedAt: new Date(),
       })
       .where(eq(recoveryClaims.id, claim.id));
 
-    if (input.accept) {
-      await this.db
-        .update(lostFoundReports)
-        .set({ status: "VERIFIED_RECOVERED" })
-        .where(eq(lostFoundReports.id, claim.reportId));
-    }
+    await this.db
+      .update(lostFoundReports)
+      .set({
+        status: input.accept ? "VERIFIED_RECOVERED" : "OPEN",
+        updatedAt: new Date(),
+      })
+      .where(eq(lostFoundReports.id, claim.reportId));
+
+    try {
+      await this.db.insert(notifications).values({
+        userId: claim.claimantId,
+        title: input.accept ? "Lost & Found Claim Approved" : "Lost & Found Claim Declined",
+        body: input.accept
+          ? `Your ownership proof was accepted. Visit the Campus Desk to collect your item.`
+          : `Claim declined: ${input.reviewNotes || "Ownership details did not match."}`,
+        type: "LOST_FOUND",
+        data: { reportId: claim.reportId, claimId: claim.id, status },
+      });
+    } catch {}
 
     await recordAuditLog({
       db: this.db,
-      actorId: adminId,
+      actorId: resolvedAdminId,
       action: "RECOVERY_CLAIM_REVIEWED",
       targetType: "product",
       targetId: claim.id,
@@ -140,9 +252,10 @@ export class LostFoundService {
   }
 
   async adminAnnounceFound(adminId: string, input: z.infer<typeof adminAnnounceFoundSchema>) {
+    const resolvedAdminId = await resolveRealAdminId(this.db, adminId);
     await recordAuditLog({
       db: this.db,
-      actorId: adminId,
+      actorId: resolvedAdminId,
       action: "LOST_FOUND_ANNOUNCEMENT_BROADCAST",
       targetType: "product",
       targetId: input.reportId,
@@ -165,18 +278,37 @@ export class LostFoundService {
   }
 
   async adminUpdateStatus(adminId: string, input: z.infer<typeof adminUpdateLostFoundStatusSchema>) {
-    try {
-      await this.db
-        .update(lostFoundReports)
-        .set({ status: input.status })
-        .where(eq(lostFoundReports.id, input.reportId));
-    } catch {
-      // In-memory or demo resilience
+    const resolvedAdminId = await resolveRealAdminId(this.db, adminId);
+    const report = await this.db.query.lostFoundReports.findFirst({
+      where: eq(lostFoundReports.id, input.reportId),
+    });
+
+    await this.db
+      .update(lostFoundReports)
+      .set({ status: input.status, updatedAt: new Date() })
+      .where(eq(lostFoundReports.id, input.reportId));
+
+    if (report?.reporterId && (input.status === "OPEN" || input.status === "REJECTED")) {
+      try {
+        await this.db.insert(notifications).values({
+          userId: report.reporterId,
+          title:
+            input.status === "OPEN"
+              ? "Lost & Found Notice Approved"
+              : "Lost & Found Notice Rejected",
+          body:
+            input.status === "OPEN"
+              ? `"${report.title}" (${report.reportNumber}) is now live on the Campus Lost & Found Desk.`
+              : `"${report.title}" was rejected: ${input.adminNotes || "Insufficient verification details."}`,
+          type: "LOST_FOUND",
+          data: { reportId: report.id, status: input.status, notes: input.adminNotes },
+        });
+      } catch {}
     }
 
     await recordAuditLog({
       db: this.db,
-      actorId: adminId,
+      actorId: resolvedAdminId,
       action: "LOST_FOUND_STATUS_UPDATED",
       targetType: "product",
       targetId: input.reportId,
@@ -190,57 +322,46 @@ export class LostFoundService {
    * Admin: List all campus Lost & Found items and submitted recovery claims
    */
   async adminList(input: z.infer<typeof adminListLostFoundFilterSchema>) {
-    try {
-      const conditions = [];
+    const conditions = [];
 
-      if (input.type !== "ALL") {
-        conditions.push(eq(lostFoundReports.type, input.type as any));
-      }
-      if (input.status !== "ALL") {
-        conditions.push(eq(lostFoundReports.status, input.status as any));
-      }
-
-      const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-      const offset = (input.page - 1) * input.pageSize;
-
-      const [items, totalRes] = await Promise.all([
-        this.db.query.lostFoundReports.findMany({
-          where: whereClause,
-          limit: input.pageSize,
-          offset,
-          orderBy: [desc(lostFoundReports.createdAt)],
-          with: {
-            reporter: { with: { profile: true } },
-            images: true,
-            claims: { with: { claimant: { with: { profile: true } } } },
-            institution: true,
-            campus: true,
-          },
-        }),
-        this.db
-          .select({ count: sql<number>`count(*)::int` })
-          .from(lostFoundReports)
-          .where(whereClause),
-      ]);
-
-      const total = totalRes[0]?.count ?? 0;
-
-      return {
-        items,
-        total,
-        page: input.page,
-        pageSize: input.pageSize,
-        totalPages: Math.ceil(total / input.pageSize),
-      };
-    } catch (err) {
-      console.warn("Fallback for lostFound.adminList:", err);
-      return {
-        items: [],
-        total: 0,
-        page: input.page,
-        pageSize: input.pageSize,
-        totalPages: 1,
-      };
+    if (input.type !== "ALL") {
+      conditions.push(eq(lostFoundReports.type, input.type as any));
     }
+    if (input.status !== "ALL") {
+      conditions.push(eq(lostFoundReports.status, input.status as any));
+    }
+
+    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+    const offset = (input.page - 1) * input.pageSize;
+
+    const [items, totalRes] = await Promise.all([
+      this.db.query.lostFoundReports.findMany({
+        where: whereClause,
+        limit: input.pageSize,
+        offset,
+        orderBy: [desc(lostFoundReports.createdAt)],
+        with: {
+          reporter: { with: { profile: true } },
+          images: true,
+          claims: { with: { claimant: { with: { profile: true } } } },
+          institution: true,
+          campus: true,
+        },
+      }),
+      this.db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(lostFoundReports)
+        .where(whereClause),
+    ]);
+
+    const total = totalRes[0]?.count ?? 0;
+
+    return {
+      items,
+      total,
+      page: input.page,
+      pageSize: input.pageSize,
+      totalPages: Math.ceil(total / input.pageSize),
+    };
   }
 }

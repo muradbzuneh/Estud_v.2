@@ -3,10 +3,15 @@ import {
   payments,
   paymentEvidence,
   orders,
+  products,
+  exchanges,
+  listingApprovals,
   commissionRecords,
   sellerPayouts,
   deliveries,
   orderTimeline,
+  notifications,
+  platformSettings,
   eq,
   and,
   desc,
@@ -14,6 +19,8 @@ import {
   type EstudDatabase,
 } from "@estud/db";
 import { recordAuditLog } from "../../core/audit";
+import { resolveRealAdminId } from "../../core/admin-resolver";
+import { getPlatformSettings } from "../../core/fee-engine";
 import type { z } from "zod";
 import type {
   submitPaymentEvidenceSchema,
@@ -21,6 +28,7 @@ import type {
   adminExecutePayoutSchema,
   adminListPaymentsFilterSchema,
   adminListPayoutsFilterSchema,
+  updatePlatformSettingsSchema,
 } from "./finance.schema";
 
 export class FinanceService {
@@ -85,10 +93,79 @@ export class FinanceService {
     return evidence;
   }
 
+  async getPlatformSettings() {
+    return getPlatformSettings(this.db);
+  }
+
+  async updatePlatformSettings(
+    adminId: string,
+    input: z.infer<typeof updatePlatformSettingsSchema>
+  ) {
+    const resolvedAdminId = await resolveRealAdminId(this.db, adminId);
+
+    const [updated] = await this.db
+      .insert(platformSettings)
+      .values({
+        id: "default",
+        postingFeeType: input.postingFeeType,
+        postingFeeValue: input.postingFeeValue.toFixed(2),
+        escrowFeeType: input.escrowFeeType,
+        escrowFeeValue: input.escrowFeeValue.toFixed(2),
+        exchangeFeeType: input.exchangeFeeType,
+        exchangeFeeValue: input.exchangeFeeValue.toFixed(2),
+        escrowTimeoutHours: input.escrowTimeoutHours,
+        telebirrAccount: input.telebirrAccount.trim(),
+        cbeAccount: input.cbeAccount.trim(),
+        autoPublishVerifiedSellers: input.autoPublishVerifiedSellers,
+        requireKycForAutoPublish: input.requireKycForAutoPublish,
+        requireKycForInAppP2P: input.requireKycForInAppP2P,
+        ocrAutoVerifyEnabled: input.ocrAutoVerifyEnabled,
+        ocrConfidenceThreshold: input.ocrConfidenceThreshold.toFixed(4),
+        enabledPaymentProviders: input.enabledPaymentProviders,
+        updatedByAdminId: resolvedAdminId,
+        updatedAt: new Date(),
+      })
+      .onConflictDoUpdate({
+        target: platformSettings.id,
+        set: {
+          postingFeeType: input.postingFeeType,
+          postingFeeValue: input.postingFeeValue.toFixed(2),
+          escrowFeeType: input.escrowFeeType,
+          escrowFeeValue: input.escrowFeeValue.toFixed(2),
+          exchangeFeeType: input.exchangeFeeType,
+          exchangeFeeValue: input.exchangeFeeValue.toFixed(2),
+          escrowTimeoutHours: input.escrowTimeoutHours,
+          telebirrAccount: input.telebirrAccount.trim(),
+          cbeAccount: input.cbeAccount.trim(),
+          autoPublishVerifiedSellers: input.autoPublishVerifiedSellers,
+          requireKycForAutoPublish: input.requireKycForAutoPublish,
+          requireKycForInAppP2P: input.requireKycForInAppP2P,
+          ocrAutoVerifyEnabled: input.ocrAutoVerifyEnabled,
+          ocrConfidenceThreshold: input.ocrConfidenceThreshold.toFixed(4),
+          enabledPaymentProviders: input.enabledPaymentProviders,
+          updatedByAdminId: resolvedAdminId,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+
+    await recordAuditLog({
+      db: this.db,
+      actorId: resolvedAdminId,
+      action: "PLATFORM_SETTINGS_UPDATED",
+      targetType: "system",
+      targetId: "default",
+      metadata: input,
+    });
+
+    return updated;
+  }
+
   async adminVerify(adminId: string, input: z.infer<typeof adminVerifyPaymentSchema>) {
+    const resolvedAdminId = await resolveRealAdminId(this.db, adminId);
     const payment = await this.db.query.payments.findFirst({
       where: eq(payments.id, input.paymentId),
-      with: { order: true },
+      with: { order: true, product: true, exchange: true },
     });
 
     if (!payment) {
@@ -96,22 +173,86 @@ export class FinanceService {
     }
 
     if (!input.verified) {
+      const reason = input.rejectionReason || "Payment receipt could not be verified.";
+
       await this.db
         .update(payments)
-        .set({ status: "REJECTED" })
+        .set({ status: "REJECTED", updatedAt: new Date() })
         .where(eq(payments.id, payment.id));
 
       await this.db
         .update(paymentEvidence)
         .set({
           verificationStatus: "REJECTED",
-          verifiedByAdminId: adminId,
+          verifiedByAdminId: resolvedAdminId,
           verifiedAt: new Date(),
-          rejectionReason: input.rejectionReason || "Payment receipt could not be verified.",
+          rejectionReason: reason,
         })
         .where(eq(paymentEvidence.paymentId, payment.id));
 
-      return { status: "REJECTED" };
+      if (payment.purpose === "LISTING_POST_FEE" && payment.product) {
+        await this.db
+          .update(products)
+          .set({ status: "ACCEPTED_AWAITING_FEE", updatedAt: new Date() })
+          .where(eq(products.id, payment.product.id));
+
+        try {
+          await this.db.insert(notifications).values({
+            userId: payment.product.sellerId,
+            title: "Posting Fee Receipt Declined",
+            body: `Your posting fee proof for "${payment.product.title}" was declined: ${reason}. Please re-submit a valid receipt.`,
+            type: "PAYMENT",
+            data: { productId: payment.product.id, status: "ACCEPTED_AWAITING_FEE", reason },
+          });
+        } catch {}
+      } else if (payment.purpose === "EXCHANGE_FEE" && payment.exchange) {
+        await this.db
+          .update(exchanges)
+          .set({ status: "PAYMENT_PENDING", updatedAt: new Date() })
+          .where(eq(exchanges.id, payment.exchange.id));
+      } else if (payment.order) {
+        await this.db
+          .update(orders)
+          .set({
+            status: "CANCELLED",
+            rejectionReason: reason,
+            updatedAt: new Date(),
+          })
+          .where(eq(orders.id, payment.order.id));
+
+        await this.db.insert(orderTimeline).values({
+          orderId: payment.order.id,
+          status: "CANCELLED",
+          actorId: resolvedAdminId,
+          notes: `Payment rejected by admin: ${reason}`,
+        });
+
+        try {
+          await this.db.insert(notifications).values({
+            userId: payment.order.buyerId,
+            title: "Payment Rejected by Admin",
+            body: `Order ${payment.order.orderNumber} payment was declined: ${reason}`,
+            type: "PAYMENT",
+            data: { orderId: payment.order.id, status: "REJECTED", reason },
+          });
+        } catch {}
+      }
+
+      await recordAuditLog({
+        db: this.db,
+        actorId: resolvedAdminId,
+        action: "PAYMENT_REJECTED",
+        targetType: "payment",
+        targetId: payment.id,
+        metadata: {
+          purpose: payment.purpose,
+          productId: payment.product?.id,
+          orderId: payment.order?.id,
+          reason,
+        },
+      });
+
+      return { status: "REJECTED", reason };
     }
 
     // 1. Confirm payment
@@ -119,8 +260,9 @@ export class FinanceService {
       .update(payments)
       .set({
         status: "VERIFIED",
-        confirmedByAdminId: adminId,
+        confirmedByAdminId: resolvedAdminId,
         confirmedAt: new Date(),
+        updatedAt: new Date(),
       })
       .where(eq(payments.id, payment.id));
 
@@ -128,24 +270,107 @@ export class FinanceService {
       .update(paymentEvidence)
       .set({
         verificationStatus: "VERIFIED",
-        verifiedByAdminId: adminId,
+        verifiedByAdminId: resolvedAdminId,
         verifiedAt: new Date(),
       })
       .where(eq(paymentEvidence.paymentId, payment.id));
 
-    // 2. Accrue 5% commission & schedule delivery
-    if (payment.order) {
+    // 2A. Seller Listing Posting Fee -> Earn fee & publish product to Marketplace
+    if (payment.purpose === "LISTING_POST_FEE" && payment.product) {
       await this.db.insert(commissionRecords).values({
-        orderId: payment.order.id,
-        itemApprovedValue: payment.order.itemValue,
-        commissionRate: "0.0500",
-        commissionEarned: payment.order.commissionAmount,
-        status: "ACCRUED",
+        productId: payment.product.id,
+        feeSource: "LISTING_POST_FEE",
+        feeType: payment.product.postingFeeType,
+        itemApprovedValue: payment.product.approvedItemValue || payment.product.proposedPrice,
+        commissionRate: payment.product.commissionRate,
+        commissionEarned: payment.amount,
+        status: "EARNED",
       });
 
       await this.db
+        .update(products)
+        .set({
+          status: "APPROVED",
+          postingFeePaidAt: new Date(),
+          updatedAt: new Date(),
+        })
+        .where(eq(products.id, payment.product.id));
+
+      await this.db.insert(listingApprovals).values({
+        productId: payment.product.id,
+        adminId: resolvedAdminId,
+        status: "APPROVED",
+        feedbackMessage: "Posting fee verified. Listing published live to marketplace.",
+      });
+
+      try {
+        await this.db.insert(notifications).values({
+          userId: payment.product.sellerId,
+          title: "Posting Fee Verified • Item Live!",
+          body: `"${payment.product.title}" is now published live on the Bekise marketplace.`,
+          type: "LISTING",
+          data: { productId: payment.product.id, status: "APPROVED" },
+        });
+      } catch {}
+
+      await recordAuditLog({
+        db: this.db,
+        actorId: resolvedAdminId,
+        action: "POSTING_FEE_VERIFIED_AND_PUBLISHED",
+        targetType: "product",
+        targetId: payment.product.id,
+        metadata: { paymentId: payment.id, amount: payment.amount },
+      });
+
+      return { status: "VERIFIED", publishedProductId: payment.product.id };
+    }
+
+    // 2B. Exchange Fee -> Earn fee & confirm exchange
+    if (payment.purpose === "EXCHANGE_FEE" && payment.exchange) {
+      await this.db.insert(commissionRecords).values({
+        exchangeId: payment.exchange.id,
+        feeSource: "EXCHANGE_FEE",
+        feeType: payment.exchange.feeType,
+        itemApprovedValue: payment.exchange.requestedItemApprovedValue || payment.amount,
+        commissionRate: "0.0000",
+        commissionEarned: payment.amount,
+        status: "EARNED",
+      });
+
+      await this.db
+        .update(exchanges)
+        .set({ status: "FEE_CONFIRMED", updatedAt: new Date() })
+        .where(eq(exchanges.id, payment.exchange.id));
+
+      await recordAuditLog({
+        db: this.db,
+        actorId: resolvedAdminId,
+        action: "EXCHANGE_FEE_VERIFIED",
+        targetType: "payment",
+        targetId: payment.id,
+        metadata: { exchangeId: payment.exchange.id, amount: payment.amount },
+      });
+
+      return { status: "VERIFIED" };
+    }
+
+    // 2C. Optional In-App P2P Escrow Order -> Accrue customized fee & unlock handover PIN
+    if (payment.order) {
+      if (Number(payment.order.commissionAmount || 0) > 0) {
+        await this.db.insert(commissionRecords).values({
+          orderId: payment.order.id,
+          feeSource: "ORDER_ESCROW",
+          feeType: payment.order.feeType,
+          itemApprovedValue: payment.order.itemValue,
+          commissionRate: payment.order.commissionRate,
+          commissionEarned: payment.order.commissionAmount,
+          status: "ACCRUED",
+        });
+      }
+
+      await this.db
         .update(orders)
-        .set({ status: "IN_DELIVERY" })
+        .set({ status: "IN_DELIVERY", updatedAt: new Date() })
         .where(eq(orders.id, payment.order.id));
 
       const trackingNumber = `EST-DEL-${Date.now().toString(36).toUpperCase()}`;
@@ -161,13 +386,23 @@ export class FinanceService {
       await this.db.insert(orderTimeline).values({
         orderId: payment.order.id,
         status: "IN_DELIVERY",
-        actorId: adminId,
-        notes: "Payment confirmed by admin. Delivery code generated.",
+        actorId: resolvedAdminId,
+        notes: "Escrow payment confirmed by admin. Handover PIN unlocked.",
       });
+
+      try {
+        await this.db.insert(notifications).values({
+          userId: payment.order.buyerId,
+          title: "Escrow Verified • PIN Unlocked",
+          body: `Order ${payment.order.orderNumber} verified! Your handover PIN is ${handoverPin}.`,
+          type: "PAYMENT",
+          data: { orderId: payment.order.id, status: "VERIFIED", handoverPin },
+        });
+      } catch {}
 
       await recordAuditLog({
         db: this.db,
-        actorId: adminId,
+        actorId: resolvedAdminId,
         action: "PAYMENT_VERIFIED",
         targetType: "payment",
         targetId: payment.id,
@@ -243,21 +478,38 @@ export class FinanceService {
   }
 
   async getFinancialSummary() {
-    const pendingPayments = await this.db.query.payments.findMany({
-      where: eq(payments.status, "SUBMITTED"),
-      with: { evidence: true, order: true },
-      orderBy: [desc(payments.createdAt)],
-    });
+    const [pendingPayments, pendingPayouts, earnedFeesRes] = await Promise.all([
+      this.db.query.payments.findMany({
+        where: eq(payments.status, "SUBMITTED"),
+        with: { evidence: true, order: true, product: true, exchange: true, payer: true },
+        orderBy: [desc(payments.createdAt)],
+      }),
+      this.db.query.orders.findMany({
+        where: eq(orders.status, "DELIVERED"),
+        with: {
+          seller: { with: { profile: true } },
+          product: true,
+        },
+      }),
+      this.db
+        .select({
+          totalEarned: sql<string>`coalesce(sum(${commissionRecords.commissionEarned}::numeric), 0)`,
+          postingEarned: sql<string>`coalesce(sum(${commissionRecords.commissionEarned}::numeric) filter (where ${commissionRecords.feeSource} = 'LISTING_POST_FEE'), 0)`,
+          escrowEarned: sql<string>`coalesce(sum(${commissionRecords.commissionEarned}::numeric) filter (where ${commissionRecords.feeSource} = 'ORDER_ESCROW'), 0)`,
+        })
+        .from(commissionRecords)
+        .where(eq(commissionRecords.status, "EARNED")),
+    ]);
 
-    const pendingPayouts = await this.db.query.orders.findMany({
-      where: eq(orders.status, "DELIVERED"),
-      with: {
-        seller: { with: { profile: true } },
-        product: true,
+    return {
+      pendingPayments,
+      pendingPayouts,
+      revenue: {
+        totalEarned: Number(earnedFeesRes[0]?.totalEarned ?? 0),
+        postingEarned: Number(earnedFeesRes[0]?.postingEarned ?? 0),
+        escrowEarned: Number(earnedFeesRes[0]?.escrowEarned ?? 0),
       },
-    });
-
-    return { pendingPayments, pendingPayouts };
+    };
   }
 
   async adminListPayments(input: z.infer<typeof adminListPaymentsFilterSchema>) {
@@ -265,6 +517,9 @@ export class FinanceService {
 
     if (input.status !== "ALL") {
       conditions.push(eq(payments.status, input.status as any));
+    }
+    if (input.purpose !== "ALL") {
+      conditions.push(eq(payments.purpose, input.purpose as any));
     }
     if (input.channel) {
       conditions.push(eq(payments.channel, input.channel));
@@ -281,6 +536,13 @@ export class FinanceService {
         orderBy: [desc(payments.createdAt)],
         with: {
           evidence: true,
+          payer: { with: { profile: true } },
+          product: {
+            with: {
+              seller: { with: { profile: true } },
+            },
+          },
+          exchange: true,
           order: {
             with: {
               buyer: { with: { profile: true } },

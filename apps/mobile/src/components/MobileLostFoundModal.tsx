@@ -8,153 +8,159 @@ import {
   ScrollView,
   TextInput,
   Image,
+  ActivityIndicator,
 } from "react-native";
 import * as Animatable from "react-native-animatable";
 import {
   X,
-  Search,
   PlusCircle,
   MapPin,
   Clock,
   ShieldCheck,
-  CheckCircle2,
-  Tag,
   Phone,
   Sparkles,
+  Upload,
 } from "lucide-react-native";
 import { useApp } from "../context/AppContext";
-import { showSuccessToast, showInfoToast } from "../utils/toast";
+import { MobileLostFoundRecord } from "../utils/api";
+import { showSuccessToast, showErrorToast } from "../utils/toast";
+import { pickImageFromDevice } from "../utils/imagePicker";
 
 interface MobileLostFoundModalProps {
   visible: boolean;
   onClose: () => void;
 }
 
-interface Item {
-  id: string;
-  type: "LOST" | "FOUND";
-  title: string;
-  category: string;
-  campus: string;
-  location: string;
-  date: string;
-  description: string;
-  status: "OPEN" | "CLAIM_SUBMITTED" | "VERIFIED_RECOVERED";
-  imageUrl?: string;
-}
-
-const INITIAL_MOBILE_ITEMS: Item[] = [
-  {
-    id: "m-lf-1",
-    type: "FOUND",
-    title: "AAU Student ID Card (Dawit K.)",
-    category: "Student ID Cards",
-    campus: "AAU 4 Kilo (Science)",
-    location: "Courtyard Benches outside Biology",
-    date: "Today, 10:30 AM",
-    description: "Turned over to Safe Hub Gate 1. ID card matches College of Natural Sciences.",
-    status: "OPEN",
-    imageUrl: "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205482/estud/products/gm1mw2kvp0cdxfh0e6ib.jpg",
-  },
-  {
-    id: "m-lf-2",
-    type: "LOST",
-    title: "Casio FX-991EX ClassWiz Calculator",
-    category: "Calculators & Tech",
-    campus: "AAU 5 Kilo (AAiT)",
-    location: "Lecture Hall 302 / 3rd Floor",
-    date: "Yesterday, 3:15 PM",
-    description: "Lost during exam. Has a yellow periodic table sticker on the back cover.",
-    status: "OPEN",
-    imageUrl: "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205488/estud/products/d0oj33bk0mas5z7m8kws.jpg",
-  },
-  {
-    id: "m-lf-3",
-    type: "FOUND",
-    title: "Dorm Room Keys with Red Leather Tag",
-    category: "Dorm Keys",
-    campus: "AAU 6 Kilo (Main Campus)",
-    location: "Kennedy Library walkway",
-    date: "Nov 04, 2026",
-    description: "Pair of brass keys on a red circular tag held at Gate 1 office.",
-    status: "OPEN",
-    imageUrl: "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205485/estud/products/epqmnjm8x3mmsx90yx6f.jpg",
-  },
+const LF_CATEGORIES = [
+  "Student IDs",
+  "Tech & Calculators",
+  "Dorm Keys",
+  "Textbooks",
+  "Bags & Items",
 ];
 
 export function MobileLostFoundModal({ visible, onClose }: MobileLostFoundModalProps) {
-  const { colors, currentCampus, language } = useApp();
-  const [activeTab, setActiveTab] = useState<"ALL" | "FOUND" | "LOST">("ALL");
+  const {
+    colors,
+    currentCampus,
+    language,
+    t,
+    isAuthenticated,
+    setAuthModalVisible,
+    lostFoundItems,
+    myLostFoundItems,
+    submitLostFoundReport,
+    submitLostFoundClaim,
+  } = useApp();
+
+  const [activeTab, setActiveTab] = useState<"ALL" | "FOUND" | "LOST" | "MINE">("ALL");
   const [isReporting, setIsReporting] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [reportType, setReportType] = useState<"LOST" | "FOUND">("FOUND");
-  const [items, setItems] = useState<Item[]>(INITIAL_MOBILE_ITEMS);
 
   // Form inputs
   const [formTitle, setFormTitle] = useState("");
-  const [formCategory, setFormCategory] = useState("Student ID Cards");
+  const [formCategory, setFormCategory] = useState(LF_CATEGORIES[0]);
   const [formLocation, setFormLocation] = useState("");
   const [formDescription, setFormDescription] = useState("");
   const [formSecretMark, setFormSecretMark] = useState("");
+  const [formContact, setFormContact] = useState("");
+  const [formPhoto, setFormPhoto] = useState<string | null>(null);
 
   // Claim modal state
-  const [claimingItem, setClaimingItem] = useState<Item | null>(null);
+  const [claimingItem, setClaimingItem] = useState<MobileLostFoundRecord | null>(null);
   const [claimProof, setClaimProof] = useState("");
+  const [claimContact, setClaimContact] = useState("");
 
   if (!visible) return null;
 
-  const isDark = colors.mode === "dark";
-
-  const handleReportSubmit = () => {
-    if (!formTitle.trim() || !formDescription.trim()) {
-      showInfoToast("Please fill title and description", "All fields are required");
+  const handleReportSubmit = async () => {
+    if (!isAuthenticated) {
+      setAuthModalVisible(true);
+      return;
+    }
+    if (!formTitle.trim() || !formLocation.trim() || !formDescription.trim()) {
+      showErrorToast(
+        language === "am" ? "ያልተሟሉ መረጃዎች" : "Missing Details",
+        language === "am"
+          ? "እባክዎ ስም፣ ቦታ እና መግለጫ ይሙሉ።"
+          : "Please fill item title, location, and description."
+      );
       return;
     }
 
-    const newItem: Item = {
-      id: "lf-" + Date.now(),
-      type: reportType,
-      title: formTitle,
-      category: formCategory,
-      campus: currentCampus.split("(")[0].trim(),
-      location: formLocation || "Campus Hub",
-      date: "Just now",
-      description: formDescription,
-      status: "OPEN",
-    };
+    setIsSubmitting(true);
+    try {
+      await submitLostFoundReport({
+        type: reportType,
+        title: formTitle.trim(),
+        category: formCategory,
+        campusName: currentCampus.split("(")[0].trim(),
+        locationDetail: formLocation.trim(),
+        description: formDescription.trim(),
+        privateOwnershipMark: formSecretMark.trim() || undefined,
+        contactPhone: formContact.trim() || undefined,
+        imageUrls: formPhoto ? [formPhoto] : undefined,
+      });
 
-    setItems([newItem, ...items]);
-    setIsReporting(false);
-    setFormTitle("");
-    setFormLocation("");
-    setFormDescription("");
-    setFormSecretMark("");
-
-    showSuccessToast(
-      language === "am" ? "የጠፋ/የተገኘ ሪፖርት ተልኳል!" : "Report Filed with Campus Desk!",
-      `Case logged for ${newItem.campus} Safe Hub`
-    );
+      setIsReporting(false);
+      setActiveTab("MINE");
+      setFormTitle("");
+      setFormLocation("");
+      setFormDescription("");
+      setFormSecretMark("");
+      setFormContact("");
+      setFormPhoto(null);
+    } catch (err: any) {
+      showErrorToast(
+        language === "am" ? "መላክ አልተሳካም" : "Submission Failed",
+        err?.message || "Could not submit report"
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  const handleClaimSubmit = () => {
-    if (!claimProof.trim() || !claimingItem) return;
+  const handleClaimSubmit = async () => {
+    if (!isAuthenticated) {
+      setAuthModalVisible(true);
+      return;
+    }
+    if (!claimProof.trim() || !claimingItem) {
+      showErrorToast(
+        language === "am" ? "ማስረጃ ያስፈልጋል" : "Proof Required",
+        language === "am"
+          ? "የባለቤትነት ማረጋገጫ መግለጫ ይጻፉ።"
+          : "Please enter identifying proof."
+      );
+      return;
+    }
 
-    setItems((prev) =>
-      prev.map((i) =>
-        i.id === claimingItem.id ? { ...i, status: "CLAIM_SUBMITTED" } : i
-      )
-    );
-    setClaimingItem(null);
-    setClaimProof("");
-
-    showSuccessToast(
-      language === "am" ? "የባለቤትነት ማረጋገጫ ተልኳል" : "Claim Proof Submitted!",
-      "Campus rep will verify your private proof at the gate"
-    );
+    setIsSubmitting(true);
+    try {
+      await submitLostFoundClaim({
+        reportId: claimingItem.id,
+        privateProofDescription: claimProof.trim(),
+        claimantContact: claimContact.trim() || undefined,
+      });
+      setClaimingItem(null);
+      setClaimProof("");
+      setClaimContact("");
+    } catch (err: any) {
+      showErrorToast(
+        language === "am" ? "ጥያቄው አልተላከም" : "Claim Failed",
+        err?.message || "Could not submit claim"
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  const filteredItems = items.filter(
-    (i) => activeTab === "ALL" || i.type === activeTab
-  );
+  const sourceList = activeTab === "MINE" ? myLostFoundItems : lostFoundItems;
+  const filteredItems =
+    activeTab === "ALL" || activeTab === "MINE"
+      ? sourceList
+      : sourceList.filter((i) => i.type === activeTab);
 
   return (
     <Modal visible={visible} animationType="slide" transparent={true} onRequestClose={onClose}>
@@ -167,31 +173,32 @@ export function MobileLostFoundModal({ visible, onClose }: MobileLostFoundModalP
           {/* Header */}
           <View style={styles.header}>
             <View style={styles.headerLeft}>
-              <View style={[styles.iconCircle, { backgroundColor: isDark ? "rgba(16, 185, 129, 0.2)" : "#ECFDF5" }]}>
+              <View style={[styles.iconCircle, { backgroundColor: "#ECFDF5" }]}>
                 <Sparkles size={20} color="#10B981" />
               </View>
               <View>
                 <Text style={[styles.title, { color: colors.textPrimary }]}>
-                  {language === "am" ? "የካምፓስ የጠፉና የተገኙ ዕቃዎች" : "Campus Lost & Found Desk"}
+                  {t.lostFoundTitle}
                 </Text>
                 <Text style={[styles.subTitle, { color: colors.textSecondary }]}>
-                  {currentCampus} Hub &bull; Verified SafeTrade
+                  {t.lostFoundSub}
                 </Text>
               </View>
             </View>
-            <TouchableOpacity onPress={onClose} style={[styles.closeBtn, { backgroundColor: isDark ? "rgba(255,255,255,0.1)" : "#F1F5F9" }]}>
+            <TouchableOpacity onPress={onClose} style={[styles.closeBtn, { backgroundColor: "#F1F5F9" }]}>
               <X size={18} color={colors.textSecondary} />
             </TouchableOpacity>
           </View>
 
           {/* Subheader Action Bar */}
           <View style={styles.navRow}>
-            <View style={[styles.tabBar, { backgroundColor: isDark ? "#293548" : "#F1F5F9" }]}>
-              {(["ALL", "FOUND", "LOST"] as const).map((tab) => (
+            <View style={[styles.tabBar, { backgroundColor: "#F1F5F9" }]}>
+              {(["ALL", "FOUND", "LOST", "MINE"] as const).map((tab) => (
                 <TouchableOpacity
                   key={tab}
                   onPress={() => {
                     setIsReporting(false);
+                    setClaimingItem(null);
                     setActiveTab(tab);
                   }}
                   style={[
@@ -200,24 +207,34 @@ export function MobileLostFoundModal({ visible, onClose }: MobileLostFoundModalP
                   ]}
                 >
                   <Text
+                    numberOfLines={1}
                     style={[
                       styles.tabText,
                       { color: activeTab === tab && !isReporting ? colors.primary : colors.textMuted },
                     ]}
                   >
-                    {tab === "ALL" ? "All" : tab === "FOUND" ? "Found" : "Lost"}
+                    {tab === "ALL"
+                      ? t.catAll
+                      : tab === "FOUND"
+                      ? (language === "am" ? "የተገኙ" : "Found")
+                      : tab === "LOST"
+                      ? (language === "am" ? "የጠፉ" : "Lost")
+                      : (language === "am" ? "የኔ" : "Mine")}
                   </Text>
                 </TouchableOpacity>
               ))}
             </View>
 
             <TouchableOpacity
-              onPress={() => setIsReporting(!isReporting)}
+              onPress={() => {
+                setClaimingItem(null);
+                setIsReporting(!isReporting);
+              }}
               style={[styles.reportBtn, { backgroundColor: isReporting ? "#EF4444" : "#10B981" }]}
             >
               <PlusCircle size={14} color="#FFFFFF" />
               <Text style={styles.reportBtnText}>
-                {isReporting ? "Cancel" : "Report"}
+                {isReporting ? t.cancelBtn : t.btnReport}
               </Text>
             </TouchableOpacity>
           </View>
@@ -228,7 +245,7 @@ export function MobileLostFoundModal({ visible, onClose }: MobileLostFoundModalP
               /* Report Form */
               <View style={styles.formContainer}>
                 <Text style={[styles.formHeader, { color: colors.textPrimary }]}>
-                  File a Lost or Found Campus Notice
+                  {language === "am" ? "የጠፋ ወይም የተገኘ ዕቃ ያሳውቁ" : "Submit Lost or Found Notice"}
                 </Text>
 
                 {/* Type Switcher */}
@@ -246,7 +263,7 @@ export function MobileLostFoundModal({ visible, onClose }: MobileLostFoundModalP
                         { color: reportType === "FOUND" ? "#FFFFFF" : colors.textSecondary },
                       ]}
                     >
-                      I Found an Item
+                      {language === "am" ? "ዕቃ አግኝቻለሁ" : "I Found an Item"}
                     </Text>
                   </TouchableOpacity>
 
@@ -263,100 +280,179 @@ export function MobileLostFoundModal({ visible, onClose }: MobileLostFoundModalP
                         { color: reportType === "LOST" ? "#FFFFFF" : colors.textSecondary },
                       ]}
                     >
-                      I Lost an Item
+                      {language === "am" ? "ዕቃ ጠፍቶብኛል" : "I Lost an Item"}
                     </Text>
                   </TouchableOpacity>
                 </View>
 
-                {/* Input Fields */}
                 <View style={styles.inputGroup}>
-                  <Text style={[styles.label, { color: colors.textSecondary }]}>Item Title *</Text>
+                  <Text style={[styles.label, { color: colors.textSecondary }]}>{t.itemTitleLabel}</Text>
                   <TextInput
-                    placeholder="e.g. AAU Student ID Card (Dawit K.), Casio Calculator"
+                    placeholder={language === "am" ? "ለምሳሌ፡ የAAU መታወቂያ ወይም ካልኩሌተር" : "e.g. AAU Student ID, Calculator"}
                     placeholderTextColor={colors.textMuted}
                     value={formTitle}
                     onChangeText={setFormTitle}
-                    style={[styles.input, { backgroundColor: isDark ? "#293548" : "#F8FAFC", color: colors.textPrimary, borderColor: colors.border }]}
+                    style={[styles.input, { backgroundColor: "#F8FAFC", color: colors.textPrimary, borderColor: colors.border }]}
                   />
                 </View>
 
                 <View style={styles.inputGroup}>
-                  <Text style={[styles.label, { color: colors.textSecondary }]}>Category</Text>
-                  <TextInput
-                    placeholder="Student ID / Tech / Keys / Books"
-                    placeholderTextColor={colors.textMuted}
-                    value={formCategory}
-                    onChangeText={setFormCategory}
-                    style={[styles.input, { backgroundColor: isDark ? "#293548" : "#F8FAFC", color: colors.textPrimary, borderColor: colors.border }]}
-                  />
+                  <Text style={[styles.label, { color: colors.textSecondary }]}>{t.categoryLabel}</Text>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 4 }}>
+                    {LF_CATEGORIES.map((cat) => (
+                      <TouchableOpacity
+                        key={cat}
+                        onPress={() => setFormCategory(cat)}
+                        style={{
+                          paddingHorizontal: 10,
+                          paddingVertical: 6,
+                          borderRadius: 10,
+                          borderWidth: 1,
+                          marginRight: 8,
+                          backgroundColor: formCategory === cat ? colors.primaryLight : "#F8FAFC",
+                          borderColor: formCategory === cat ? colors.primary : colors.border,
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontSize: 11,
+                            fontWeight: "700",
+                            color: formCategory === cat ? colors.primary : colors.textSecondary,
+                          }}
+                        >
+                          {cat}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
                 </View>
 
                 <View style={styles.inputGroup}>
-                  <Text style={[styles.label, { color: colors.textSecondary }]}>Where found / last seen *</Text>
+                  <Text style={[styles.label, { color: colors.textSecondary }]}>
+                    {language === "am" ? "የተገኘበት / የጠፋበት ቦታ *" : "Location Found / Last Seen *"}
+                  </Text>
                   <TextInput
-                    placeholder="e.g. Science Library 2nd floor, Gate 1 benches"
+                    placeholder={language === "am" ? "ለምሳሌ፡ ቤተ መጻሕፍት 2ኛ ፎቅ" : "e.g. Science Library 2nd floor"}
                     placeholderTextColor={colors.textMuted}
                     value={formLocation}
                     onChangeText={setFormLocation}
-                    style={[styles.input, { backgroundColor: isDark ? "#293548" : "#F8FAFC", color: colors.textPrimary, borderColor: colors.border }]}
+                    style={[styles.input, { backgroundColor: "#F8FAFC", color: colors.textPrimary, borderColor: colors.border }]}
                   />
                 </View>
 
                 <View style={styles.inputGroup}>
-                  <Text style={[styles.label, { color: colors.textSecondary }]}>Description *</Text>
+                  <Text style={[styles.label, { color: colors.textSecondary }]}>{t.itemDescriptionLabel}</Text>
                   <TextInput
-                    placeholder="Color, condition, stickers or distinctive markings..."
+                    placeholder={language === "am" ? "ቀለም፣ ልዩ ምልክት ወይም ዝርዝር..." : "Color, condition, distinguishing details..."}
                     placeholderTextColor={colors.textMuted}
                     multiline
                     numberOfLines={3}
                     value={formDescription}
                     onChangeText={setFormDescription}
-                    style={[styles.textArea, { backgroundColor: isDark ? "#293548" : "#F8FAFC", color: colors.textPrimary, borderColor: colors.border }]}
+                    style={[styles.textArea, { backgroundColor: "#F8FAFC", color: colors.textPrimary, borderColor: colors.border }]}
+                  />
+                </View>
+
+                <View style={styles.inputGroup}>
+                  <Text style={[styles.label, { color: colors.textSecondary }]}>{t.contactOptionalLabel}</Text>
+                  <TextInput
+                    placeholder="0911..."
+                    keyboardType="phone-pad"
+                    placeholderTextColor={colors.textMuted}
+                    value={formContact}
+                    onChangeText={setFormContact}
+                    style={[styles.input, { backgroundColor: "#F8FAFC", color: colors.textPrimary, borderColor: colors.border }]}
                   />
                 </View>
 
                 {reportType === "FOUND" && (
                   <View style={styles.inputGroup}>
-                    <Text style={[styles.label, { color: "#F59E0B" }]}>Secret Ownership Verification Mark</Text>
+                    <Text style={[styles.label, { color: "#F59E0B" }]}>
+                      {language === "am" ? "የባለቤትነት ማረጋገጫ ጥያቄ (አማራጭ)" : "Ownership Verification Hint (Optional)"}
+                    </Text>
                     <TextInput
-                      placeholder="e.g. Initials on back cover (only verified by desk rep)"
+                      placeholder={language === "am" ? "ለምሳሌ፡ በጀርባው ላይ ያለ ምልክት" : "e.g. Sticker or initials only owner knows"}
                       placeholderTextColor={colors.textMuted}
                       value={formSecretMark}
                       onChangeText={setFormSecretMark}
-                      style={[styles.input, { backgroundColor: isDark ? "#293548" : "#F8FAFC", color: colors.textPrimary, borderColor: "#F59E0B" }]}
+                      style={[styles.input, { backgroundColor: "#F8FAFC", color: colors.textPrimary, borderColor: "#F59E0B" }]}
                     />
                   </View>
                 )}
 
                 <TouchableOpacity
-                  onPress={handleReportSubmit}
-                  style={[styles.submitBtn, { backgroundColor: reportType === "FOUND" ? "#10B981" : "#F59E0B" }]}
+                  onPress={async () => {
+                    const uri = await pickImageFromDevice();
+                    if (uri) setFormPhoto(uri);
+                  }}
+                  style={[
+                    styles.cancelBtn,
+                    {
+                      borderColor: formPhoto ? "#10B981" : colors.border,
+                      flexDirection: "row",
+                      justifyContent: "center",
+                      gap: 8,
+                      paddingVertical: 10,
+                    },
+                  ]}
                 >
-                  <Text style={styles.submitBtnText}>Submit to Campus Safe Hub</Text>
+                  <Upload size={14} color={formPhoto ? "#10B981" : colors.primary} />
+                  <Text style={{ fontSize: 12, fontWeight: "700", color: formPhoto ? "#10B981" : colors.primary }}>
+                    {formPhoto
+                      ? (language === "am" ? "ፎቶ ተያይዟል ✓" : "Photo Attached ✓")
+                      : (language === "am" ? "ፎቶ ያያይዙ (አማራጭ)" : "Attach Photo (Optional)")}
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  onPress={handleReportSubmit}
+                  disabled={isSubmitting}
+                  style={[
+                    styles.submitBtn,
+                    { backgroundColor: reportType === "FOUND" ? "#10B981" : "#F59E0B", opacity: isSubmitting ? 0.75 : 1 },
+                  ]}
+                >
+                  {isSubmitting ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <Text style={styles.submitBtnText}>{t.submitBtn}</Text>
+                  )}
                 </TouchableOpacity>
               </View>
             ) : claimingItem ? (
               /* Claim Proof Form */
               <View style={styles.formContainer}>
                 <Text style={[styles.formHeader, { color: colors.textPrimary }]}>
-                  Claim: {claimingItem.title}
+                  {t.btnClaim}: {claimingItem.title}
                 </Text>
                 <Text style={[styles.formSub, { color: colors.textSecondary }]}>
-                  Held at: {claimingItem.campus} ({claimingItem.location})
+                  {claimingItem.campus} &bull; {claimingItem.locationDetail || "Campus Hub"}
                 </Text>
 
                 <View style={styles.inputGroup}>
                   <Text style={[styles.label, { color: colors.textSecondary }]}>
-                    Private Ownership Proof *
+                    {language === "am" ? "የባለቤትነት ማረጋገጫ *" : "Ownership Proof *"}
                   </Text>
                   <TextInput
-                    placeholder="State details only the owner knows (e.g. Student ID number, sticker pattern, phone wallpaper, password)..."
+                    placeholder={language === "am" ? "የመታወቂያ ቁጥር ወይም ልዩ ምልክት..." : "State ID number or private mark..."}
                     placeholderTextColor={colors.textMuted}
                     multiline
                     numberOfLines={4}
                     value={claimProof}
                     onChangeText={setClaimProof}
-                    style={[styles.textArea, { backgroundColor: isDark ? "#293548" : "#F8FAFC", color: colors.textPrimary, borderColor: colors.border }]}
+                    style={[styles.textArea, { backgroundColor: "#F8FAFC", color: colors.textPrimary, borderColor: colors.border }]}
+                  />
+                </View>
+
+                <View style={styles.inputGroup}>
+                  <Text style={[styles.label, { color: colors.textSecondary }]}>{t.contactOptionalLabel}</Text>
+                  <TextInput
+                    placeholder="0911..."
+                    keyboardType="phone-pad"
+                    placeholderTextColor={colors.textMuted}
+                    value={claimContact}
+                    onChangeText={setClaimContact}
+                    style={[styles.input, { backgroundColor: "#F8FAFC", color: colors.textPrimary, borderColor: colors.border }]}
                   />
                 </View>
 
@@ -365,92 +461,133 @@ export function MobileLostFoundModal({ visible, onClose }: MobileLostFoundModalP
                     onPress={() => setClaimingItem(null)}
                     style={[styles.cancelBtn, { borderColor: colors.border }]}
                   >
-                    <Text style={[styles.cancelBtnText, { color: colors.textSecondary }]}>Cancel</Text>
+                    <Text style={[styles.cancelBtnText, { color: colors.textSecondary }]}>{t.cancelBtn}</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity
                     onPress={handleClaimSubmit}
-                    style={[styles.submitClaimBtn, { backgroundColor: "#10B981" }]}
+                    disabled={isSubmitting}
+                    style={[styles.submitClaimBtn, { backgroundColor: "#10B981", opacity: isSubmitting ? 0.75 : 1 }]}
                   >
-                    <Text style={styles.submitBtnText}>Submit Claim Proof</Text>
+                    {isSubmitting ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <Text style={styles.submitBtnText}>{t.submitBtn}</Text>
+                    )}
                   </TouchableOpacity>
                 </View>
+              </View>
+            ) : filteredItems.length === 0 ? (
+              <View style={{ paddingVertical: 34, alignItems: "center", gap: 6 }}>
+                <Text style={{ fontSize: 13, fontWeight: "700", color: colors.textPrimary }}>
+                  {activeTab === "MINE"
+                    ? (language === "am" ? "ምንም ሪፖርት የለም" : "No submitted reports yet")
+                    : (language === "am" ? "ምንም የጸደቀ ሪፖርት የለም" : "No approved items yet")}
+                </Text>
+                <Text style={{ fontSize: 11, color: colors.textSecondary, textAlign: "center" }}>
+                  {t.lostFoundSub}
+                </Text>
               </View>
             ) : (
               /* Item List */
               <View style={styles.itemsList}>
-                {filteredItems.map((item) => (
-                  <View
-                    key={item.id}
-                    style={[styles.itemCard, { backgroundColor: isDark ? "#293548" : "#F8FAFC", borderColor: colors.border }]}
-                  >
-                    <View style={styles.itemHeader}>
-                      <View style={styles.itemBadges}>
-                        <View
-                          style={[
-                            styles.typeBadge,
-                            { backgroundColor: item.type === "FOUND" ? "#10B981" : "#F59E0B" },
-                          ]}
-                        >
-                          <Text style={styles.typeBadgeText}>{item.type}</Text>
+                {filteredItems.map((item) => {
+                  const isPending = item.status === "PENDING_APPROVAL";
+                  const isRejected = item.status === "REJECTED";
+                  const isClaimSubmitted = item.status === "CLAIM_SUBMITTED";
+                  return (
+                    <View
+                      key={item.id}
+                      style={[styles.itemCard, { backgroundColor: "#F8FAFC", borderColor: colors.border }]}
+                    >
+                      <View style={styles.itemHeader}>
+                        <View style={styles.itemBadges}>
+                          <View
+                            style={[
+                              styles.typeBadge,
+                              { backgroundColor: item.type === "FOUND" ? "#10B981" : "#F59E0B" },
+                            ]}
+                          >
+                            <Text style={styles.typeBadgeText}>{item.type}</Text>
+                          </View>
+                          <Text style={[styles.categoryText, { color: colors.textSecondary }]}>
+                            {item.category}
+                          </Text>
                         </View>
-                        <Text style={[styles.categoryText, { color: colors.textSecondary }]}>
-                          {item.category}
+
+                        {isPending ? (
+                          <View style={styles.claimPendingBadge}>
+                            <Text style={styles.claimPendingText}>{t.lostFoundPendingNotice}</Text>
+                          </View>
+                        ) : isRejected ? (
+                          <View style={[styles.claimPendingBadge, { backgroundColor: "rgba(239,68,68,0.16)" }]}>
+                            <Text style={[styles.claimPendingText, { color: "#EF4444" }]}>{t.rejectedLabel}</Text>
+                          </View>
+                        ) : isClaimSubmitted ? (
+                          <View style={styles.claimPendingBadge}>
+                            <Text style={styles.claimPendingText}>
+                              {language === "am" ? "ጥያቄ ቀርቧል" : "Claim Pending"}
+                            </Text>
+                          </View>
+                        ) : (
+                          <View style={styles.activeHubBadge}>
+                            <Text style={styles.activeHubText}>
+                              {language === "am" ? "ጸድቋል" : "Approved"}
+                            </Text>
+                          </View>
+                        )}
+                      </View>
+
+                      {item.imageUrl ? (
+                        <Image
+                          source={{ uri: item.imageUrl }}
+                          style={{ width: "100%", height: 120, borderRadius: 10, marginBottom: 8 }}
+                          resizeMode="cover"
+                        />
+                      ) : null}
+
+                      <Text style={[styles.itemTitle, { color: colors.textPrimary }]}>{item.title}</Text>
+                      <Text style={[styles.itemDesc, { color: colors.textSecondary }]}>{item.description}</Text>
+
+                      <View style={styles.locationRow}>
+                        <MapPin size={12} color="#10B981" />
+                        <Text style={[styles.locationText, { color: colors.textSecondary }]}>
+                          {item.campus} &bull; {item.locationDetail || "Campus Desk"}
                         </Text>
                       </View>
 
-                      {item.status === "CLAIM_SUBMITTED" ? (
-                        <View style={styles.claimPendingBadge}>
-                          <Text style={styles.claimPendingText}>Claim Pending</Text>
+                      <View style={styles.bottomRow}>
+                        <View style={styles.dateRow}>
+                          <Clock size={11} color={colors.textMuted} />
+                          <Text style={[styles.dateText, { color: colors.textMuted }]}>
+                            {item.date}
+                          </Text>
                         </View>
-                      ) : (
-                        <View style={styles.activeHubBadge}>
-                          <Text style={styles.activeHubText}>Active Hub</Text>
-                        </View>
-                      )}
-                    </View>
 
-                    <Text style={[styles.itemTitle, { color: colors.textPrimary }]}>{item.title}</Text>
-                    <Text style={[styles.itemDesc, { color: colors.textSecondary }]}>{item.description}</Text>
-
-                    <View style={styles.locationRow}>
-                      <MapPin size={12} color="#10B981" />
-                      <Text style={[styles.locationText, { color: colors.textSecondary }]}>
-                        {item.campus} &bull; {item.location}
-                      </Text>
-                    </View>
-
-                    <View style={styles.bottomRow}>
-                      <View style={styles.dateRow}>
-                        <Clock size={11} color={colors.textMuted} />
-                        <Text style={[styles.dateText, { color: colors.textMuted }]}>{item.date}</Text>
+                        {!isPending && !isRejected && (
+                          <TouchableOpacity
+                            onPress={() => setClaimingItem(item)}
+                            style={[
+                              styles.claimBtn,
+                              item.type === "LOST" && { backgroundColor: "#F59E0B" },
+                            ]}
+                          >
+                            {item.type === "FOUND" ? (
+                              <ShieldCheck size={12} color="#FFFFFF" />
+                            ) : (
+                              <Phone size={12} color="#FFFFFF" />
+                            )}
+                            <Text style={styles.claimBtnText}>
+                              {item.type === "FOUND"
+                                ? t.btnClaim
+                                : (language === "am" ? "አግኝቼዋለሁ" : "I Found This")}
+                            </Text>
+                          </TouchableOpacity>
+                        )}
                       </View>
-
-                      {item.type === "FOUND" ? (
-                        <TouchableOpacity
-                          onPress={() => setClaimingItem(item)}
-                          style={styles.claimBtn}
-                        >
-                          <ShieldCheck size={12} color="#FFFFFF" />
-                          <Text style={styles.claimBtnText}>Claim Item</Text>
-                        </TouchableOpacity>
-                      ) : (
-                        <TouchableOpacity
-                          onPress={() =>
-                            showSuccessToast(
-                              "Desk Alert Sent!",
-                              "Campus rep notified that you may have found this item"
-                            )
-                          }
-                          style={[styles.claimBtn, { backgroundColor: "#F59E0B" }]}
-                        >
-                          <Phone size={12} color="#FFFFFF" />
-                          <Text style={styles.claimBtnText}>I Found This</Text>
-                        </TouchableOpacity>
-                      )}
                     </View>
-                  </View>
-                ))}
+                  );
+                })}
               </View>
             )}
           </ScrollView>
@@ -514,7 +651,7 @@ const styles = StyleSheet.create({
   },
   tabBar: {
     flexDirection: "row",
-    borderRadius: 14,
+    borderRadius: 999,
     padding: 3,
     flex: 1,
   },
@@ -523,7 +660,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     paddingVertical: 7,
-    borderRadius: 11,
+    borderRadius: 999,
   },
   tabItemActive: {
     shadowColor: "#000",
@@ -693,23 +830,23 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   input: {
-    height: 38,
-    borderRadius: 12,
-    borderWidth: 1,
-    paddingHorizontal: 12,
+    height: 42,
+    borderRadius: 21,
+    borderWidth: 0,
+    paddingHorizontal: 14,
     fontSize: 12,
   },
   textArea: {
-    borderRadius: 12,
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    borderRadius: 16,
+    borderWidth: 0,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
     fontSize: 12,
     textAlignVertical: "top",
   },
   submitBtn: {
-    height: 42,
-    borderRadius: 14,
+    height: 44,
+    borderRadius: 999,
     alignItems: "center",
     justifyContent: "center",
     marginTop: 4,
@@ -726,8 +863,8 @@ const styles = StyleSheet.create({
   },
   cancelBtn: {
     flex: 1,
-    height: 40,
-    borderRadius: 12,
+    height: 42,
+    borderRadius: 999,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
@@ -738,8 +875,8 @@ const styles = StyleSheet.create({
   },
   submitClaimBtn: {
     flex: 2,
-    height: 40,
-    borderRadius: 12,
+    height: 42,
+    borderRadius: 999,
     alignItems: "center",
     justifyContent: "center",
   },

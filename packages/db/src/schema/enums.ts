@@ -18,11 +18,39 @@ export const productStatusEnum = pgEnum("product_status", [
   "DRAFT",
   "PENDING_VALUATION",
   "VALUED",
+  "ACCEPTED_AWAITING_FEE",
+  "FEE_SUBMITTED",
   "APPROVED",
   "REJECTED",
   "SOLD",
   "PAUSED",
   "ARCHIVED",
+]);
+
+export const feeTypeEnum = pgEnum("fee_type", [
+  "PERCENTAGE",
+  "FIXED",
+]);
+
+export const paymentPurposeEnum = pgEnum("payment_purpose", [
+  "LISTING_POST_FEE",
+  "ORDER_ESCROW",
+  "EXCHANGE_FEE",
+]);
+
+export const paymentProviderEnum = pgEnum("payment_provider", [
+  "MANUAL_RECEIPT",
+  "CHAPA",
+  "TELEBIRR_API",
+  "CBE_API",
+  "OCR_AUTO",
+]);
+
+export const kycStatusEnum = pgEnum("kyc_status", [
+  "UNVERIFIED",
+  "PENDING",
+  "VERIFIED",
+  "REJECTED",
 ]);
 
 export const listingApprovalStatusEnum = pgEnum("listing_approval_status", [
@@ -53,6 +81,7 @@ export const paymentChannelEnum = pgEnum("payment_channel", [
   "CBE_TRANSFER",
   "AWASH_BIRR",
   "BOA_TRANSFER",
+  "CHAPA",
   "OTHER_BANK",
 ]);
 
@@ -134,9 +163,11 @@ export const disputeStatusEnum = pgEnum("dispute_status", [
 export const lostFoundTypeEnum = pgEnum("lost_found_type", ["LOST", "FOUND"]);
 
 export const lostFoundStatusEnum = pgEnum("lost_found_status", [
+  "PENDING_APPROVAL",
   "OPEN",
   "CLAIM_SUBMITTED",
   "VERIFIED_RECOVERED",
+  "REJECTED",
   "CLOSED",
 ]);
 

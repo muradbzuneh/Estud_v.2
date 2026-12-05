@@ -7,6 +7,8 @@ import {
   categories,
   campuses,
   notifications,
+  payments,
+  paymentEvidence,
   users,
   eq,
   or,
@@ -17,12 +19,15 @@ import {
   type EstudDatabase,
 } from "@estud/db";
 import { recordAuditLog } from "../../core/audit";
-import { resolveRealAdminId } from "../../core/admin-resolver";
+import { resolveRealAdminId, resolveRealStudentId } from "../../core/admin-resolver";
+import { filterAndBackupExpiredActivity } from "../../core/activity-retention";
 import { cloudinary } from "../../core/cloudinary";
+import { calculateCustomFee, getPlatformSettings } from "../../core/fee-engine";
 import type { z } from "zod";
 import type {
   proposeExchangeSchema,
   respondExchangeSchema,
+  submitExchangeFeeSchema,
   adminListExchangesFilterSchema,
   adminModerateExchangeSchema,
 } from "./exchanges.schema";
@@ -343,7 +348,7 @@ export class ExchangesService {
 
     if (!resolvedId) return [];
 
-    return this.db.query.exchanges.findMany({
+    const rows = await this.db.query.exchanges.findMany({
       where: or(
         eq(exchanges.requesterId, resolvedId),
         eq(exchanges.receiverId, resolvedId)
@@ -356,6 +361,28 @@ export class ExchangesService {
         requester: { with: { profile: true } },
         receiver: { with: { profile: true } },
       },
+    });
+
+    return filterAndBackupExpiredActivity({
+      db: this.db,
+      items: rows,
+      actorId: resolvedId,
+      targetType: "order",
+      backupAction: "ACTIVITY_EXCHANGE_BACKED_UP",
+      isDecided: (ex) =>
+        ex.status === "COMPLETED" ||
+        ex.status === "HANDOVER_COMPLETED" ||
+        ex.status === "REJECTED" ||
+        ex.status === "CANCELLED",
+      getDecidedAt: (ex) => ex.updatedAt ?? ex.createdAt,
+      buildBackupSnapshot: (ex) => ({
+        exchangeNumber: ex.exchangeNumber,
+        status: ex.status,
+        offeredTitle: ex.offeredProduct?.title,
+        requestedTitle: ex.requestedProduct?.title,
+        cashDifference: ex.cashDifference,
+        createdAt: ex.createdAt,
+      }),
     });
   }
 
@@ -457,20 +484,49 @@ export class ExchangesService {
       throw new TRPCError({ code: "NOT_FOUND", message: "Exchange proposal not found." });
     }
 
+    const settings = await getPlatformSettings(this.db);
+    const feeType = input.feeType ?? exchange.feeType ?? settings.exchangeFeeType;
+    const feeValue =
+      input.feeValue !== undefined
+        ? input.feeValue
+        : Number(exchange.feeValue || settings.exchangeFeeValue || 0);
+
+    const baseValue = Math.max(
+      Number(exchange.offeredItemApprovedValue || 0),
+      Number(exchange.requestedItemApprovedValue || 0)
+    );
+    const feeCalc = calculateCustomFee(baseValue, feeType, feeValue);
+
+    // If Admin approves/accepts an exchange that has a custom fee > 0, move to PAYMENT_PENDING unless already FEE_CONFIRMED
+    const nextStatus =
+      input.status === "ACCEPTED" && feeCalc.feeAmount > 0
+        ? "PAYMENT_PENDING"
+        : input.status;
+
     const [updated] = await this.db
       .update(exchanges)
       .set({
-        status: input.status,
+        status: nextStatus,
+        feeType: feeCalc.feeType,
+        feeValue: feeCalc.feeValue.toFixed(2),
+        estudFee: feeCalc.feeAmount.toFixed(2),
+        adminNotes: input.notes ?? exchange.adminNotes,
         updatedAt: new Date(),
       })
       .where(eq(exchanges.id, input.exchangeId))
       .returning();
 
-    // When admin approves/accepts an exchange, also activate the offered item if still pending
-    if (input.status === "ACCEPTED") {
+    // When exchange is accepted or fee confirmed with 0 fee, do not bypass posting fee for offered product unless fee settled
+    if (nextStatus === "ACCEPTED" || nextStatus === "FEE_CONFIRMED") {
       await this.db
         .update(products)
-        .set({ status: "APPROVED", updatedAt: new Date() })
+        .set({
+          status: feeCalc.feeAmount > 0 ? "ACCEPTED_AWAITING_FEE" : "APPROVED",
+          postingFeeType: feeCalc.feeType,
+          postingFeeValue: feeCalc.feeValue.toFixed(2),
+          commissionAmount: feeCalc.feeAmount.toFixed(2),
+          updatedAt: new Date(),
+        })
         .where(
           and(
             eq(products.id, exchange.offeredProductId),
@@ -482,12 +538,78 @@ export class ExchangesService {
     await recordAuditLog({
       db: this.db,
       actorId: resolvedAdminId,
-      action: `EXCHANGE_MODERATED_${input.status}`,
+      action: `EXCHANGE_MODERATED_${nextStatus}`,
       targetType: "order",
       targetId: input.exchangeId,
-      metadata: { newStatus: input.status, notes: input.notes },
+      metadata: {
+        newStatus: nextStatus,
+        feeType: feeCalc.feeType,
+        feeValue: feeCalc.feeValue,
+        estudFee: feeCalc.feeAmount,
+        notes: input.notes,
+      },
     });
 
     return updated;
+  }
+
+  async submitExchangeFeeProof(
+    userId: string,
+    input: z.infer<typeof submitExchangeFeeSchema>
+  ) {
+    const resolvedUserId = await resolveRealStudentId(this.db, userId);
+    const exchange = await this.db.query.exchanges.findFirst({
+      where: eq(exchanges.id, input.exchangeId),
+    });
+
+    if (!exchange) {
+      throw new TRPCError({ code: "NOT_FOUND", message: "Exchange not found." });
+    }
+
+    const settings = await getPlatformSettings(this.db);
+    const amountDue = Number(exchange.estudFee || 0);
+    const paymentReference = `EST-EXF-${Date.now().toString(36).toUpperCase()}`;
+    const receivingAccount =
+      input.channel === "TELEBIRR"
+        ? settings.telebirrAccount
+        : settings.cbeAccount;
+
+    const [payment] = await this.db
+      .insert(payments)
+      .values({
+        exchangeId: exchange.id,
+        payerId: resolvedUserId,
+        purpose: "EXCHANGE_FEE",
+        provider: input.channel === "CHAPA" ? "CHAPA" : "MANUAL_RECEIPT",
+        paymentReference,
+        amount: amountDue.toFixed(2),
+        channel: input.channel,
+        status: "SUBMITTED",
+        receivingAccountNumber: receivingAccount,
+      })
+      .returning();
+
+    await this.db.insert(paymentEvidence).values({
+      paymentId: payment.id,
+      uploaderId: resolvedUserId,
+      bankTransactionReference: input.bankTransactionReference.trim(),
+      senderAccountOrPhone: input.senderAccountOrPhone || "Exchange Fee Payer",
+      screenshotUrl:
+        input.screenshotUrl ||
+        "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205488/estud/products/d0oj33bk0mas5z7m8kws.jpg",
+      notes: input.notes || `Exchange fee for ${exchange.exchangeNumber}`,
+      verificationStatus: "PENDING",
+    });
+
+    await recordAuditLog({
+      db: this.db,
+      actorId: resolvedUserId,
+      action: "EXCHANGE_FEE_SUBMITTED",
+      targetType: "payment",
+      targetId: payment.id,
+      metadata: { exchangeId: exchange.id, amountDue, channel: input.channel },
+    });
+
+    return { success: true, payment };
   }
 }

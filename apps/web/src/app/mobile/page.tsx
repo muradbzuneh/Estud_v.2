@@ -29,7 +29,7 @@ import {
   ChevronRight,
   CheckCircle2,
 } from "lucide-react";
-import { EstudLogo } from "@/components/estud-logo";
+import { BekiseLogo } from "@/components/bekise-logo";
 import { EscrowCheckoutModal } from "@/components/escrow-checkout-modal";
 import { useLanguage } from "@/components/language-context";
 import { LanguageToggle } from "@/components/language-toggle";
@@ -48,6 +48,7 @@ const MOBILE_PRODUCTS = [
   {
     id: "mob-1",
     title: "Laptop i5 11th Gen",
+    description: "Fast 11th Gen Intel Core i5 laptop with 16GB RAM, 512GB NVMe SSD, and long battery life.",
     category: "laptops",
     condition: "Used • Like New",
     price: 18000,
@@ -61,6 +62,7 @@ const MOBILE_PRODUCTS = [
   {
     id: "mob-2",
     title: "Wireless Earbuds",
+    description: "Active noise-cancelling Bluetooth earbuds with 24h USB-C charging case and clear call mic.",
     category: "phones",
     condition: "New",
     price: 2500,
@@ -74,6 +76,7 @@ const MOBILE_PRODUCTS = [
   {
     id: "mob-3",
     title: "Calculus Textbook",
+    description: "Clean hardcover engineering calculus textbook with complete worked examples and problem sets.",
     category: "books",
     condition: "Used • Good",
     price: 600,
@@ -87,6 +90,7 @@ const MOBILE_PRODUCTS = [
   {
     id: "mob-4",
     title: "School Backpack",
+    description: "Waterproof campus backpack with padded 15.6-inch laptop sleeve and breathable straps.",
     category: "fashion",
     condition: "New",
     price: 1200,
@@ -100,6 +104,7 @@ const MOBILE_PRODUCTS = [
   {
     id: "mob-5",
     title: "Gym Dumbbells Set (20KG)",
+    description: "Adjustable 20kg spin-lock dumbbell pair with solid steel bars for dorm room fitness.",
     category: "sports",
     condition: "Used • Like New",
     price: 2100,
@@ -113,6 +118,7 @@ const MOBILE_PRODUCTS = [
   {
     id: "mob-6",
     title: "Casio fx-991EX Calculator",
+    description: "Original Casio ClassWiz scientific calculator with natural textbook display and slide cover.",
     category: "laptops",
     condition: "Used • Like New",
     price: 2800,
@@ -155,26 +161,26 @@ export default function MobileAppSimulatorPage() {
   });
 
   return (
-    <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center p-4 sm:p-8">
+    <div className="min-h-screen bg-[#F5F7FB] flex flex-col items-center justify-center p-4 sm:p-8">
       {/* Top Banner Navigation back to Web */}
-      <div className="w-full max-w-4xl flex items-center justify-between text-white mb-6">
+      <div className="w-full max-w-4xl flex flex-wrap items-center justify-between gap-3 text-slate-900 mb-6">
         <div className="flex items-center gap-2.5">
           <Link
             href="/"
-            className="inline-flex items-center gap-2 rounded-full bg-slate-800 px-4 py-2 text-xs font-bold text-slate-200 hover:bg-slate-700 transition"
+            className="inline-flex items-center gap-2 rounded-full bg-white border border-slate-200 px-4 py-2 text-xs font-bold text-[#0A2458] hover:bg-slate-50 transition shadow-xs"
           >
             &larr; Return to Marketplace
           </Link>
           <Link
             href={"/download" as any}
-            className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#FF8738] via-[#FE9901] to-[#FFA05F] px-4 py-2 text-xs font-black text-[#07152B] shadow-md hover:brightness-110 transition"
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#F97316] hover:bg-[#EA580C] px-4 py-2 text-xs font-black text-white shadow-md shadow-orange-500/20 transition"
           >
-            <span>Download APK v2.2.1</span>
+            <span>Download APK v2.5.1</span>
           </Link>
         </div>
-        <div className="flex items-center gap-2 text-xs text-slate-400">
-          <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-          <span>Interactive Estud Mobile Simulator (iOS / Android)</span>
+        <div className="flex items-center gap-2 text-xs text-slate-600">
+          <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+          <span>Interactive Bekise Mobile Simulator (iOS / Android)</span>
         </div>
       </div>
 
@@ -203,7 +209,7 @@ export default function MobileAppSimulatorPage() {
             >
               <Menu className="h-5 w-5" />
             </button>
-            <EstudLogo size={28} showText={true} />
+            <BekiseLogo size={28} showText={true} />
           </div>
 
           <div className="flex items-center gap-2">
@@ -222,7 +228,7 @@ export default function MobileAppSimulatorPage() {
 
             <Link
               href="/auth"
-              className="h-8 w-8 rounded-full bg-slate-100 dark:bg-twilight-750 flex items-center justify-center text-slate-700 dark:text-twilight-200 border border-slate-200 dark:border-twilight-700 hover:text-brand-600 dark:hover:text-brand-400 transition"
+              className="h-8 w-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-700 border border-slate-200 hover:text-brand-600 transition"
               aria-label="Account"
             >
               <User className="h-4 w-4" />
@@ -256,7 +262,7 @@ export default function MobileAppSimulatorPage() {
             <div className="w-3/4 max-w-[280px] bg-white h-full p-4 shadow-2xl flex flex-col justify-between animate-in slide-in-from-left duration-200">
               <div className="space-y-4">
                 <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                  <EstudLogo size={24} showText={true} />
+                  <BekiseLogo size={24} showText={true} />
                   <button
                     type="button"
                     onClick={() => setShowDrawer(false)}
@@ -312,7 +318,7 @@ export default function MobileAppSimulatorPage() {
               </div>
 
               <div className="pt-4 border-t border-slate-100 text-[11px] text-slate-500">
-                <p className="font-bold text-slate-700">Estud Campus Network</p>
+                <p className="font-bold text-slate-700">Bekise Campus Network</p>
                 <p>AAU • ASTU • Hawassa • Jimma</p>
               </div>
             </div>
@@ -497,6 +503,11 @@ export default function MobileAppSimulatorPage() {
                     <div className="p-2.5 space-y-1">
                       <div className="text-[9px] font-bold text-brand-700">{item.condition}</div>
                       <h4 className="text-[11px] font-black text-slate-900 truncate">{item.title}</h4>
+                      {item.description && (
+                        <p className="text-[10px] leading-snug text-slate-500 line-clamp-2">
+                          {item.description}
+                        </p>
+                      )}
                       <div className="flex items-baseline gap-1">
                         <span className="text-xs font-black text-slate-900">ETB {item.price.toLocaleString()}</span>
                         {item.originalPrice && (
