@@ -2,7 +2,7 @@ import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { appRouter } from "./root";
 import { createTRPCContext } from "./core/trpc";
 import { auth } from "./core/auth";
-import { createHttpClient } from "@estud/db";
+import { auditLogs, createHttpClient, desc, eq } from "@estud/db";
 
 const port = Number(process.env.PORT) || 4000;
 
@@ -50,6 +50,27 @@ export default {
         }
       );
       return addCorsHeaders(res);
+    }
+
+    // 2b. Permanent dynamic APK download redirect (/download or /download/*.apk)
+    if (url.pathname === "/download" || url.pathname.startsWith("/download/")) {
+      const fallbackApkUrl =
+        "https://expo.dev/artifacts/eas/SxbcJtzwuYavOiEIZ_6HibhHfngUvKcMxlBys8y_Xdg.apk";
+      try {
+        const db = createHttpClient();
+        const latestLog = await db.query.auditLogs.findFirst({
+          where: eq(auditLogs.action, "APP_RELEASE_PUBLISHED"),
+          orderBy: [desc(auditLogs.createdAt)],
+        });
+        const meta = (latestLog?.metadata || {}) as Record<string, unknown>;
+        const target =
+          typeof meta.downloadUrl === "string" && meta.downloadUrl.trim().startsWith("http")
+            ? meta.downloadUrl.trim()
+            : fallbackApkUrl;
+        return addCorsHeaders(Response.redirect(target, 307));
+      } catch {
+        return addCorsHeaders(Response.redirect(fallbackApkUrl, 307));
+      }
     }
 
     // 3. Better Auth API handler (/api/auth/*)
