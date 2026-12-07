@@ -197,7 +197,7 @@ export default function DownloadPage() {
               </div>
               <div className="font-bold text-[#0A2458]">Download the APK</div>
               <p className="text-slate-500 leading-relaxed">
-                Tap &ldquo;Download Bekise v2.5.1 APK&rdquo; above. If prompted by your browser, tap &ldquo;Download anyway&rdquo;.
+                Tap &ldquo;Download Bekise v{activeVersion} APK&rdquo; above. If prompted by your browser, tap &ldquo;Download anyway&rdquo;.
               </p>
             </div>
 

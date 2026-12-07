@@ -47,7 +47,7 @@ let activeRelease: AppReleaseInfo = {
     "Automatic multi-network & cellular fallback across Ethio Telecom, Safaricom, and Wi-Fi",
     "Automatic in-app Over-The-Air (OTA) updates via expo-updates without manual APK links",
   ],
-  downloadUrl: undefined,
+  downloadUrl: "https://expo.dev/artifacts/eas/swsdMDwJYpLTG96MfBGBVHVSVVz8K_3EXVc2moHxrQg.apk",
   forceUpdate: false,
 };
 

@@ -55,7 +55,7 @@ export default {
     // 2b. Permanent dynamic APK download redirect (/download or /download/*.apk)
     if (url.pathname === "/download" || url.pathname.startsWith("/download/")) {
       const fallbackApkUrl =
-        "https://expo.dev/artifacts/eas/SxbcJtzwuYavOiEIZ_6HibhHfngUvKcMxlBys8y_Xdg.apk";
+        "https://expo.dev/artifacts/eas/swsdMDwJYpLTG96MfBGBVHVSVVz8K_3EXVc2moHxrQg.apk";
       try {
         const db = createHttpClient();
         const latestLog = await db.query.auditLogs.findFirst({

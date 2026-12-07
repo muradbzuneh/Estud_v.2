@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createHttpClient, auditLogs, desc, eq } from "@estud/db";
 
 const FALLBACK_EAS_APK_URL =
-  "https://expo.dev/artifacts/eas/SxbcJtzwuYavOiEIZ_6HibhHfngUvKcMxlBys8y_Xdg.apk";
+  "https://expo.dev/artifacts/eas/swsdMDwJYpLTG96MfBGBVHVSVVz8K_3EXVc2moHxrQg.apk";
 
 export async function GET(
   _request: NextRequest,
