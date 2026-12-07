@@ -10,6 +10,7 @@ import {
   AlertCircle,
   Lock,
   ArrowRight,
+  ExternalLink,
   X,
   UserCheck,
 } from "lucide-react";
@@ -46,6 +47,7 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
     enabled: isOpen,
   });
 
+  const [mode, setMode] = useState<"txsure" | "manual">("txsure");
   const [step, setStep] = useState<1 | 2>(1);
   const [paymentProvider, setPaymentProvider] = useState<"telebirr" | "cbe">("telebirr");
   const [copiedAccount, setCopiedAccount] = useState<string | null>(null);
@@ -55,6 +57,9 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const txsureCheckoutMutation = trpc.orders.initiateTxsureEscrowCheckout.useMutation();
+  const manualCheckoutMutation = trpc.orders.checkoutWithEscrow.useMutation();
 
   if (!isOpen) return null;
 
@@ -69,6 +74,8 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
 
   const telebirrAccount = settingsQuery.data?.telebirrAccount || "0911 002 233";
   const cbeAccount = settingsQuery.data?.cbeAccount || "1000 2345 6789 1";
+  const enabledProviders = settingsQuery.data?.enabledPaymentProviders ?? ["TXSURE", "MANUAL_RECEIPT"];
+  const allowManualFallback = enabledProviders.includes("MANUAL_RECEIPT");
 
   const copyToClipboard = (text: string, key: string) => {
     navigator.clipboard.writeText(text);
@@ -76,10 +83,8 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
     setTimeout(() => setCopiedAccount(null), 2500);
   };
 
-  const checkoutMutation = trpc.orders.checkoutWithEscrow.useMutation();
-
   const cleanErrorMessage = (err: unknown): string => {
-    if (!err) return "Failed to submit payment. Please verify your connection.";
+    if (!err) return "Failed to initialize payment. Please verify your connection.";
     let rawMsg = (err as any)?.message || String(err);
 
     if (typeof rawMsg === "string" && rawMsg.startsWith("TRPCClientError:")) {
@@ -105,15 +110,40 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
     if (typeof rawMsg === "string") {
       const match = rawMsg.match(/["']message["']\s*:\s*["']([^"']+)["']/);
       if (match && match[1]) return match[1];
-      if (rawMsg.trim().startsWith("[") || rawMsg.trim().startsWith("{")) {
-        return "Invalid reference code provided. Please check your SMS and re-enter.";
-      }
     }
 
     return rawMsg;
   };
 
-  const handleSubmitPayment = async (e: React.FormEvent) => {
+  const handleTxsurePay = async () => {
+    if (!termsAccepted) {
+      setErrorMsg("Please accept the Terms of SafeTrade Service before proceeding.");
+      return;
+    }
+
+    setIsSubmitting(true);
+    setErrorMsg(null);
+    try {
+      const result = await txsureCheckoutMutation.mutateAsync({
+        productId: product.id,
+        returnPath: "/activity",
+        webBaseUrl: typeof window !== "undefined" ? window.location.origin : undefined,
+        termsAccepted: true,
+      });
+
+      if (result.checkoutUrl) {
+        window.location.href = result.checkoutUrl;
+        return;
+      }
+      setErrorMsg("TXSure did not return a checkout URL.");
+    } catch (err: unknown) {
+      setErrorMsg(cleanErrorMessage(err));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleManualSubmitPayment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!termsAccepted) {
       setErrorMsg("Please accept the Terms of SafeTrade Service before submitting.");
@@ -135,7 +165,7 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
     };
 
     try {
-      await checkoutMutation.mutateAsync({
+      await manualCheckoutMutation.mutateAsync({
         productId: product.id,
         channel: channelMap[paymentProvider] || "TELEBIRR",
         bankTransactionReference: cleanRef,
@@ -210,7 +240,7 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
               <h3 className="text-xl font-bold text-slate-900">P2P Escrow Proof Submitted!</h3>
               <p className="mt-1.5 text-xs text-slate-500 max-w-sm mx-auto">
                 Your payment of{" "}
-                <strong className="text-slate-900">ETB {totalAmount.toLocaleString()}</strong> is awaiting admin verification and SafeTrade hold.
+                <strong className="text-slate-900">ETB {totalAmount.toLocaleString()}</strong> is awaiting verification and SafeTrade hold.
               </p>
             </div>
 
@@ -220,7 +250,7 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
                 <div className="text-xs text-slate-700 leading-relaxed">
                   <span className="font-bold text-slate-900">Next Step: Verification &amp; Handover PIN</span>
                   <p className="mt-1 text-[11px] text-slate-500">
-                    Once admin verifies reference (<strong>{transactionRef}</strong>), your 4-digit P2P handover PIN unlocks in <strong>My Activity</strong>. Meet the seller, inspect the item, and confirm the PIN to release payout.
+                    Once verified (ref <strong>{transactionRef}</strong>), your 4-digit P2P handover PIN unlocks in <strong>My Activity</strong>.
                   </p>
                 </div>
               </div>
@@ -237,11 +267,127 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
               View P2P Order in My Activity
             </button>
           </div>
+        ) : mode === "txsure" ? (
+          <div className="space-y-5">
+            <div className="text-center space-y-1.5 pt-1">
+              <div className="mx-auto inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-bold text-emerald-700 border border-emerald-200/70">
+                <ShieldCheck className="h-3.5 w-3.5" /> Powered by TXSure Gateway
+              </div>
+              <h2 className="text-xl font-bold text-slate-900">Protected SafeTrade Checkout</h2>
+              <p className="text-xs text-slate-500">
+                Pay securely via Telebirr, CBE, CBE Birr, or Awash on TXSure hosted checkout.
+              </p>
+            </div>
+
+            {errorMsg && (
+              <div className="rounded-2xl bg-rose-50/90 border border-rose-200/80 p-3.5 flex items-start gap-2.5 text-xs text-rose-700">
+                <AlertCircle className="h-4 w-4 shrink-0 text-rose-500 mt-0.5" />
+                <span>{errorMsg}</span>
+              </div>
+            )}
+
+            <div className={CLEAN_SUBCARD}>
+              <div className="flex justify-between items-start gap-3">
+                <div>
+                  <h4 className="font-bold text-slate-900 text-xs sm:text-sm">
+                    {product.title}
+                  </h4>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    Seller: {product.sellerName} &bull; {product.campus}
+                  </p>
+                </div>
+                <span className="text-xs font-extrabold text-slate-900 shrink-0">
+                  ETB {itemPrice.toLocaleString()}
+                </span>
+              </div>
+
+              <div className="mt-3 pt-3 border-t border-slate-200/70 space-y-1.5 text-xs">
+                <div className="flex justify-between text-slate-500">
+                  <span>Platform Escrow Fee</span>
+                  <span className="font-semibold text-emerald-600">
+                    {escrowFee <= 0
+                      ? "ETB 0 (0% Buyer Fee)"
+                      : `ETB ${escrowFee.toLocaleString()}`}
+                  </span>
+                </div>
+                <div className="flex justify-between text-sm font-bold text-slate-900 pt-1">
+                  <span>Total Protected Escrow</span>
+                  <span className="text-[#F97316]">ETB {totalAmount.toLocaleString()}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className={`${CLEAN_SUBCARD} bg-orange-50/50 border-[#F97316]/20 text-xs text-slate-600 space-y-1`}>
+              <div className="font-bold text-slate-900 flex items-center gap-1.5">
+                <Lock className="h-3.5 w-3.5 text-[#F97316]" /> How TXSure SafeTrade Works
+              </div>
+              <p className="text-[11px] leading-relaxed">
+                You will be redirected to TXSure (<strong>txsure.duckdns.org</strong>) to pick Telebirr or CBE, upload your receipt, and once verified, your 4-digit handover PIN unlocks automatically in <strong>My Activity</strong>.
+              </p>
+            </div>
+
+            <div className="space-y-1">
+              <CleanCircleCheck
+                checked={termsAccepted}
+                label="Accept SafeTrade Terms"
+                onChange={() => setTermsAccepted((v) => !v)}
+              />
+              <p className="text-[11px] text-slate-400 pl-1">
+                Read{" "}
+                <Link href="/terms" className="text-[#F97316] font-semibold underline" target="_blank">
+                  Terms of SafeTrade Service
+                </Link>
+                .
+              </p>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-1">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2.5 text-xs font-semibold text-slate-500 hover:text-slate-800 transition cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={handleTxsurePay}
+                className={`${CLEAN_PRIMARY_BTN} flex-1 sm:flex-none`}
+              >
+                {isSubmitting ? (
+                  <span className="flex items-center gap-2">
+                    <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                    Opening TXSure Checkout...
+                  </span>
+                ) : (
+                  <>
+                    Pay ETB {totalAmount.toLocaleString()} via TXSure{" "}
+                    <ExternalLink className="h-4 w-4" />
+                  </>
+                )}
+              </button>
+            </div>
+
+            {allowManualFallback && (
+              <div className="text-center pt-1 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setErrorMsg(null);
+                    setMode("manual");
+                  }}
+                  className="text-[11px] font-semibold text-slate-500 hover:text-[#F97316] transition cursor-pointer"
+                >
+                  Or submit manual SMS receipt proof instead
+                </button>
+              </div>
+            )}
+          </div>
         ) : (
           <div className="space-y-5">
-            {/* Centered Clean Header + Stepper */}
             <div className="text-center space-y-2 pt-1">
-              <h2 className="text-xl font-bold text-slate-900">Protected Checkout</h2>
+              <h2 className="text-xl font-bold text-slate-900">Manual Receipt Checkout</h2>
               <FormStepper
                 currentStep={step}
                 onStepClick={(s) => setStep(s as 1 | 2)}
@@ -261,38 +407,6 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
 
             {step === 1 && (
               <div className="space-y-4">
-                <div className={CLEAN_SUBCARD}>
-                  <div className="flex justify-between items-start gap-3">
-                    <div>
-                      <h4 className="font-bold text-slate-900 text-xs sm:text-sm">
-                        {product.title}
-                      </h4>
-                      <p className="text-[11px] text-slate-500 mt-0.5">
-                        Seller: {product.sellerName} &bull; {product.campus}
-                      </p>
-                    </div>
-                    <span className="text-xs font-extrabold text-slate-900 shrink-0">
-                      ETB {itemPrice.toLocaleString()}
-                    </span>
-                  </div>
-
-                  <div className="mt-3 pt-3 border-t border-slate-200/70 space-y-1.5 text-xs">
-                    <div className="flex justify-between text-slate-500">
-                      <span>Platform Escrow Fee</span>
-                      <span className="font-semibold text-emerald-600">
-                        {escrowFee <= 0
-                          ? "ETB 0 (0% Buyer Fee)"
-                          : `ETB ${escrowFee.toLocaleString()}`}
-                      </span>
-                    </div>
-                    <div className="flex justify-between text-sm font-bold text-slate-900 pt-1">
-                      <span>Total Protected Escrow</span>
-                      <span className="text-[#F97316]">ETB {totalAmount.toLocaleString()}</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Payment Channel Selector with Clean Circle Indicators */}
                 <div className="space-y-2">
                   <label className="block text-[11px] font-semibold text-slate-700">
                     Select Transfer Wallet
@@ -311,7 +425,6 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
                   </div>
                 </div>
 
-                {/* Account Box */}
                 <div className={`${CLEAN_SUBCARD} flex items-center justify-between gap-2 bg-orange-50/50 border-[#F97316]/20`}>
                   <div className="min-w-0">
                     <div className="text-[11px] text-slate-500">
@@ -341,13 +454,13 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
                   </button>
                 </div>
 
-                <div className="flex items-center justify-end gap-3 pt-1">
+                <div className="flex items-center justify-between gap-3 pt-1">
                   <button
                     type="button"
-                    onClick={onClose}
+                    onClick={() => setMode("txsure")}
                     className="px-4 py-2.5 text-xs font-semibold text-slate-500 hover:text-slate-800 transition cursor-pointer"
                   >
-                    Cancel
+                    Use TXSure Instead
                   </button>
                   <button
                     type="button"
@@ -362,7 +475,7 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
             )}
 
             {step === 2 && (
-              <form onSubmit={handleSubmitPayment} className="space-y-4">
+              <form onSubmit={handleManualSubmitPayment} className="space-y-4">
                 <div className={`${CLEAN_SUBCARD} flex items-center justify-between text-xs`}>
                   <span className="font-medium text-slate-600 truncate pr-3">{product.title}</span>
                   <span className="font-bold text-[#F97316] shrink-0">
@@ -404,13 +517,6 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
                   label="Accept SafeTrade Terms"
                   onChange={() => setTermsAccepted((v) => !v)}
                 />
-                <p className="text-[11px] text-slate-400 pl-1">
-                  Read{" "}
-                  <Link href="/terms" className="text-[#F97316] font-semibold underline" target="_blank">
-                    Terms of SafeTrade Service
-                  </Link>
-                  .
-                </p>
 
                 <div className="flex items-center justify-between gap-3 pt-1">
                   <button
@@ -426,14 +532,7 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
                     disabled={isSubmitting}
                     className={`${CLEAN_PRIMARY_BTN} flex-1`}
                   >
-                    {isSubmitting ? (
-                      <span className="flex items-center gap-2">
-                        <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                        Submitting Proof...
-                      </span>
-                    ) : (
-                      "Confirm & Lock in SafePay"
-                    )}
+                    {isSubmitting ? "Submitting Proof..." : "Confirm & Lock in SafePay"}
                   </button>
                 </div>
               </form>

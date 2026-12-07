@@ -44,7 +44,7 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettingsRecord = {
   requireKycForInAppP2P: false,
   ocrAutoVerifyEnabled: false,
   ocrConfidenceThreshold: "0.8500",
-  enabledPaymentProviders: ["MANUAL_RECEIPT"],
+  enabledPaymentProviders: ["TXSURE", "MANUAL_RECEIPT"],
 };
 
 /**

@@ -36,6 +36,8 @@ import {
   Repeat,
   Phone,
   MessageCircle,
+  ExternalLink,
+  RefreshCw,
 } from "lucide-react-native";
 import { useApp } from "../context/AppContext";
 import { showErrorToast, showSuccessToast, showInfoToast } from "../utils/toast";
@@ -48,6 +50,8 @@ export function MobileProductDetailModal() {
     selectedProduct,
     setSelectedProduct,
     createOrder,
+    initiateTxsureEscrowOrder,
+    syncTxsurePayment,
     proposeExchange,
     myListings,
     currentCampus,
@@ -62,7 +66,16 @@ export function MobileProductDetailModal() {
   } = useApp();
 
   const [viewMode, setViewMode] = useState<"detail" | "checkout" | "exchange">("detail");
-  const [paymentMethod, setPaymentMethod] = useState<"telebirr" | "cbe" | "cash">("telebirr");
+  const [paymentMethod, setPaymentMethod] = useState<"txsure" | "telebirr" | "cbe" | "cash">("txsure");
+  const [showManualChannels, setShowManualChannels] = useState(false);
+  const [isInitiatingTxsure, setIsInitiatingTxsure] = useState(false);
+  const [isSyncingTxsure, setIsSyncingTxsure] = useState(false);
+  const [txsureSessionInfo, setTxsureSessionInfo] = useState<{
+    checkoutUrl: string;
+    orderNumber: string;
+    txsureReference?: string;
+    paymentId?: string;
+  } | null>(null);
   const [transactionRef, setTransactionRef] = useState("");
   const [screenshotProof, setScreenshotProof] = useState<string | null>(null);
   const [confirmedRef, setConfirmedRef] = useState<string | null>(null);
@@ -98,6 +111,9 @@ export function MobileProductDetailModal() {
     setIsCheckoutSubmitted(false);
     setConfirmedRef(null);
     setConfirmedScreenshot(null);
+    setTxsureSessionInfo(null);
+    setShowManualChannels(false);
+    setPaymentMethod("txsure");
     setScreenshotProof(null);
     setTransactionRef("");
     setSelectedOfferedListingId(null);
@@ -203,9 +219,27 @@ export function MobileProductDetailModal() {
     setShowInAppMap((prev) => !prev);
   };
 
-  const handleConfirmEscrow = () => {
+  const handleConfirmEscrow = async () => {
     if (!isAuthenticated) {
       setAuthModalVisible(true);
+      return;
+    }
+
+    if (paymentMethod === "txsure") {
+      setIsInitiatingTxsure(true);
+      try {
+        const res = await initiateTxsureEscrowOrder(selectedProduct.id);
+        setTxsureSessionInfo(res);
+        setConfirmedRef(res.txsureReference || res.orderNumber);
+        setIsCheckoutSubmitted(true);
+        if (res.checkoutUrl) {
+          await Linking.openURL(res.checkoutUrl);
+        }
+      } catch (err: any) {
+        showErrorToast("TXSure Checkout Error", err?.message || "Failed to launch TXSure payment gateway.");
+      } finally {
+        setIsInitiatingTxsure(false);
+      }
       return;
     }
 
@@ -372,7 +406,55 @@ export function MobileProductDetailModal() {
                 </View>
               )}
 
-              {/* Action Button */}
+              {/* Action Buttons */}
+              {txsureSessionInfo?.checkoutUrl && (
+                <View style={{ width: "100%", gap: 8, marginBottom: 10 }}>
+                  <TouchableOpacity
+                    onPress={() => Linking.openURL(txsureSessionInfo.checkoutUrl)}
+                    activeOpacity={0.88}
+                    style={[styles.activityButton, { backgroundColor: "#059669", marginTop: 0 }]}
+                  >
+                    <ExternalLink size={15} color="#FFFFFF" />
+                    <Text style={styles.activityButtonText}>
+                      {language === "am" ? "TXSure ክፍያን ክፈት" : "Open TXSure Payment Page"}
+                    </Text>
+                  </TouchableOpacity>
+
+                  {txsureSessionInfo.paymentId && (
+                    <TouchableOpacity
+                      disabled={isSyncingTxsure}
+                      onPress={async () => {
+                        setIsSyncingTxsure(true);
+                        try {
+                          const res = await syncTxsurePayment({
+                            paymentId: txsureSessionInfo.paymentId,
+                          });
+                          showInfoToast("TXSure Status", `Current status: ${res?.txsureStatus || res?.localStatus}`);
+                        } catch (err: any) {
+                          showErrorToast("Sync Error", err?.message || "Could not check TXSure status.");
+                        } finally {
+                          setIsSyncingTxsure(false);
+                        }
+                      }}
+                      activeOpacity={0.88}
+                      style={[
+                        styles.activityButton,
+                        { backgroundColor: colors.cardElevated, borderWidth: 1, borderColor: colors.border, marginTop: 0 },
+                      ]}
+                    >
+                      {isSyncingTxsure ? (
+                        <ActivityIndicator size="small" color={colors.primary} />
+                      ) : (
+                        <RefreshCw size={14} color={colors.primary} />
+                      )}
+                      <Text style={[styles.activityButtonText, { color: colors.primary }]}>
+                        {language === "am" ? "ሁኔታውን አረጋግጥ" : "Sync TXSure Payment Status"}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              )}
+
               <TouchableOpacity
                 onPress={handleGoToActivity}
                 activeOpacity={0.88}
@@ -863,55 +945,31 @@ export function MobileProductDetailModal() {
               {/* Professional Payment Method Selector */}
               <Text style={[styles.sectionHeading, { color: colors.textPrimary }]}>Select Payment Channel</Text>
               <View style={styles.payOptionsCol}>
-                {/* Option 1: Telebirr */}
+                {/* Primary Option: TXSure Gateway */}
                 <TouchableOpacity
-                  onPress={() => setPaymentMethod("telebirr")}
+                  onPress={() => setPaymentMethod("txsure")}
                   activeOpacity={0.8}
                   style={[
                     styles.payOptionCard,
                     {
-                      backgroundColor: paymentMethod === "telebirr" ? "rgba(0, 120, 212, 0.12)" : colors.cardElevated,
-                      borderColor: paymentMethod === "telebirr" ? "#0078D4" : colors.border,
+                      backgroundColor: paymentMethod === "txsure" ? "rgba(5, 150, 105, 0.10)" : colors.cardElevated,
+                      borderColor: paymentMethod === "txsure" ? "#059669" : colors.border,
                     },
                   ]}
                 >
                   <View style={styles.payOptionLeft}>
-                    <View style={[styles.radioCircle, paymentMethod === "telebirr" && { borderColor: "#0078D4" }]}>
-                      {paymentMethod === "telebirr" && <View style={[styles.radioDot, { backgroundColor: "#0078D4" }]} />}
+                    <View style={[styles.radioCircle, paymentMethod === "txsure" && { borderColor: "#059669" }]}>
+                      {paymentMethod === "txsure" && <View style={[styles.radioDot, { backgroundColor: "#059669" }]} />}
                     </View>
-                    <TelebirrLogo size={24} showText={false} />
+                    <ShieldCheck size={24} color="#059669" />
                     <View style={{ flex: 1 }}>
-                      <Text style={[styles.payOptionTitle, { color: colors.textPrimary }]}>Telebirr SuperApp</Text>
-                      <Text style={[styles.payOptionSub, { color: colors.textSecondary }]}>Official Bekise Verified Merchant</Text>
+                      <Text style={[styles.payOptionTitle, { color: colors.textPrimary }]}>TXSure Gateway (Recommended)</Text>
+                      <Text style={[styles.payOptionSub, { color: colors.textSecondary }]}>Pay via Telebirr, CBE, CBE Birr or Awash</Text>
                     </View>
                   </View>
                 </TouchableOpacity>
 
-                {/* Option 2: CBE */}
-                <TouchableOpacity
-                  onPress={() => setPaymentMethod("cbe")}
-                  activeOpacity={0.8}
-                  style={[
-                    styles.payOptionCard,
-                    {
-                      backgroundColor: paymentMethod === "cbe" ? "rgba(88, 19, 106, 0.16)" : colors.cardElevated,
-                      borderColor: paymentMethod === "cbe" ? "#8B2F9E" : colors.border,
-                    },
-                  ]}
-                >
-                  <View style={styles.payOptionLeft}>
-                    <View style={[styles.radioCircle, paymentMethod === "cbe" && { borderColor: "#8B2F9E" }]}>
-                      {paymentMethod === "cbe" && <View style={[styles.radioDot, { backgroundColor: "#8B2F9E" }]} />}
-                    </View>
-                    <CbeLogo size={24} showText={false} />
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.payOptionTitle, { color: colors.textPrimary }]}>Commercial Bank of Ethiopia (CBE)</Text>
-                      <Text style={[styles.payOptionSub, { color: colors.textSecondary }]}>Direct Account / CBE Birr</Text>
-                    </View>
-                  </View>
-                </TouchableOpacity>
-
-                {/* Option 3: Cash at Desk */}
+                {/* Option 2: Cash at Desk */}
                 <TouchableOpacity
                   onPress={() => setPaymentMethod("cash")}
                   activeOpacity={0.8}
@@ -934,10 +992,86 @@ export function MobileProductDetailModal() {
                     </View>
                   </View>
                 </TouchableOpacity>
+
+                {(platformSettings?.enabledPaymentProviders?.includes("MANUAL_RECEIPT") ?? true) && (
+                  <TouchableOpacity
+                    onPress={() => {
+                      const next = !showManualChannels;
+                      setShowManualChannels(next);
+                      setPaymentMethod(next ? "telebirr" : "txsure");
+                    }}
+                    style={{ paddingVertical: 4, alignSelf: "flex-start" }}
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: "700", color: colors.primary }}>
+                      {showManualChannels ? "Hide manual SMS receipt options" : "Or submit manual Telebirr/CBE receipt"}
+                    </Text>
+                  </TouchableOpacity>
+                )}
+
+                {showManualChannels && (
+                  <>
+                    {/* Manual Telebirr */}
+                    <TouchableOpacity
+                      onPress={() => setPaymentMethod("telebirr")}
+                      activeOpacity={0.8}
+                      style={[
+                        styles.payOptionCard,
+                        {
+                          backgroundColor: paymentMethod === "telebirr" ? "rgba(0, 120, 212, 0.12)" : colors.cardElevated,
+                          borderColor: paymentMethod === "telebirr" ? "#0078D4" : colors.border,
+                        },
+                      ]}
+                    >
+                      <View style={styles.payOptionLeft}>
+                        <View style={[styles.radioCircle, paymentMethod === "telebirr" && { borderColor: "#0078D4" }]}>
+                          {paymentMethod === "telebirr" && <View style={[styles.radioDot, { backgroundColor: "#0078D4" }]} />}
+                        </View>
+                        <TelebirrLogo size={24} showText={false} />
+                        <View style={{ flex: 1 }}>
+                          <Text style={[styles.payOptionTitle, { color: colors.textPrimary }]}>Manual Telebirr Receipt</Text>
+                          <Text style={[styles.payOptionSub, { color: colors.textSecondary }]}>Enter SMS ref &amp; upload screenshot</Text>
+                        </View>
+                      </View>
+                    </TouchableOpacity>
+
+                    {/* Manual CBE */}
+                    <TouchableOpacity
+                      onPress={() => setPaymentMethod("cbe")}
+                      activeOpacity={0.8}
+                      style={[
+                        styles.payOptionCard,
+                        {
+                          backgroundColor: paymentMethod === "cbe" ? "rgba(88, 19, 106, 0.16)" : colors.cardElevated,
+                          borderColor: paymentMethod === "cbe" ? "#8B2F9E" : colors.border,
+                        },
+                      ]}
+                    >
+                      <View style={styles.payOptionLeft}>
+                        <View style={[styles.radioCircle, paymentMethod === "cbe" && { borderColor: "#8B2F9E" }]}>
+                          {paymentMethod === "cbe" && <View style={[styles.radioDot, { backgroundColor: "#8B2F9E" }]} />}
+                        </View>
+                        <CbeLogo size={24} showText={false} />
+                        <View style={{ flex: 1 }}>
+                          <Text style={[styles.payOptionTitle, { color: colors.textPrimary }]}>Manual CBE Receipt</Text>
+                          <Text style={[styles.payOptionSub, { color: colors.textSecondary }]}>Enter bank ref &amp; upload screenshot</Text>
+                        </View>
+                      </View>
+                    </TouchableOpacity>
+                  </>
+                )}
               </View>
 
               {/* Transfer Details Card */}
-              {paymentMethod !== "cash" ? (
+              {paymentMethod === "txsure" ? (
+                <View style={[styles.cashNoticeBox, { backgroundColor: "rgba(5, 150, 105, 0.08)", borderColor: "rgba(5, 150, 105, 0.30)" }]}>
+                  <ShieldCheck size={16} color="#059669" />
+                  <Text style={[styles.cashNoticeText, { color: colors.textSecondary }]}>
+                    {language === "am"
+                      ? "ወደ TXSure (txsure.duckdns.org) ክፍያ ገጽ ይወሰዳሉ፤ እዚያ Telebirr ወይም CBE መርጠው ደረሰኝ ያስገባሉ።"
+                      : "You will open TXSure hosted checkout (txsure.duckdns.org) to complete your transfer and upload receipt proof. Your 4-digit PIN unlocks automatically once approved."}
+                  </Text>
+                </View>
+              ) : paymentMethod !== "cash" ? (
                 <View style={[styles.accountCard, { backgroundColor: colors.cardElevated, borderColor: colors.border }]}>
                   <View style={styles.accountCardHeader}>
                     <Text style={[styles.accountLabel, { color: colors.textSecondary }]}>
@@ -1098,6 +1232,7 @@ export function MobileProductDetailModal() {
 
               {/* Checkout Action Button */}
               <TouchableOpacity
+                disabled={isInitiatingTxsure}
                 onPress={() => {
                   if (!termsAccepted) {
                     showErrorToast("Terms Required", "Please accept the SafeTrade terms first.");
@@ -1106,14 +1241,24 @@ export function MobileProductDetailModal() {
                   handleConfirmEscrow();
                 }}
                 activeOpacity={0.88}
-                style={[styles.checkoutBtn, { backgroundColor: colors.primary }]}
+                style={[styles.checkoutBtn, { backgroundColor: paymentMethod === "txsure" ? "#059669" : colors.primary }]}
               >
-                <ShieldCheck size={18} color="#FFFFFF" />
-                <Text style={styles.checkoutBtnText}>
-                  {language === "am"
-                    ? `ETB ${totalAmount.toLocaleString()} ክፈል (በሴፍ ትሬድ)`
-                    : `Pay ETB ${totalAmount.toLocaleString()} (SafeTrade)`}
-                </Text>
+                {isInitiatingTxsure ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <>
+                    <ShieldCheck size={18} color="#FFFFFF" />
+                    <Text style={styles.checkoutBtnText}>
+                      {paymentMethod === "txsure"
+                        ? language === "am"
+                          ? `ETB ${totalAmount.toLocaleString()} በTXSure ክፈል`
+                          : `Pay ETB ${totalAmount.toLocaleString()} via TXSure`
+                        : language === "am"
+                        ? `ETB ${totalAmount.toLocaleString()} ክፈል (በሴፍ ትሬድ)`
+                        : `Pay ETB ${totalAmount.toLocaleString()} (SafeTrade)`}
+                    </Text>
+                  </>
+                )}
               </TouchableOpacity>
             </ScrollView>
           )}

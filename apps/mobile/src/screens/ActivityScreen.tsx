@@ -8,6 +8,7 @@ import {
   Image,
   TextInput,
   ActivityIndicator,
+  Linking,
 } from "react-native";
 import * as Animatable from "react-native-animatable";
 import {
@@ -25,6 +26,7 @@ import {
   CreditCard,
   Upload,
   Send,
+  ExternalLink,
 } from "lucide-react-native";
 import { useApp } from "../context/AppContext";
 import { showSuccessToast, showInfoToast, showErrorToast } from "../utils/toast";
@@ -49,8 +51,11 @@ export function ActivityScreen() {
     platformSettings,
     completeOrder,
     submitPostingFee,
+    initiatePostingFeeTxsure,
     confirmSellerHandover,
     submitExchangeFee,
+    initiateExchangeFeeTxsure,
+    syncTxsurePayment,
     setActiveTab,
     colors,
     t,
@@ -304,14 +309,25 @@ export function ActivityScreen() {
                           <Text style={{ fontWeight: "800", color: "#059669" }}>
                             Posting Fee Due (ETB {feeDue.toFixed(2)}):{" "}
                           </Text>
-                          Telebirr {platformSettings?.telebirrAccount || "+251911002233"} • CBE {platformSettings?.cbeAccount || "1000234567891"}
+                          Pay via TXSure (Telebirr / CBE / Awash) to publish live.
                         </Text>
                       </View>
                       <TouchableOpacity
-                        onPress={() => {
-                          setPayingListingId(isPayOpen ? null : item.id);
-                          setFeeRef("");
-                          setFeeScreenshot(null);
+                        disabled={isSubmittingFee}
+                        onPress={async () => {
+                          setIsSubmittingFee(true);
+                          try {
+                            const res = await initiatePostingFeeTxsure(item.id);
+                            if (res.checkoutUrl) {
+                              await Linking.openURL(res.checkoutUrl);
+                            } else if (res.publishedImmediately) {
+                              showSuccessToast("Published!", "Listing is now live.");
+                            }
+                          } catch (err: any) {
+                            showErrorToast("TXSure Error", err?.message || "Failed to launch TXSure checkout.");
+                          } finally {
+                            setIsSubmittingFee(false);
+                          }
                         }}
                         style={{
                           backgroundColor: "#059669",
@@ -323,12 +339,27 @@ export function ActivityScreen() {
                           gap: 4,
                         }}
                       >
-                        <CreditCard size={12} color="#FFFFFF" />
+                        <ExternalLink size={12} color="#FFFFFF" />
                         <Text style={{ fontSize: 11, fontWeight: "800", color: "#FFFFFF" }}>
-                          {isPayOpen ? "Close" : "Pay Fee"}
+                          {isSubmittingFee ? "Opening..." : "Pay via TXSure"}
                         </Text>
                       </TouchableOpacity>
                     </View>
+
+                    {(platformSettings?.enabledPaymentProviders?.includes("MANUAL_RECEIPT") ?? true) && (
+                      <TouchableOpacity
+                        onPress={() => {
+                          setPayingListingId(isPayOpen ? null : item.id);
+                          setFeeRef("");
+                          setFeeScreenshot(null);
+                        }}
+                        style={{ marginTop: 6, alignSelf: "flex-start" }}
+                      >
+                        <Text style={{ fontSize: 10, fontWeight: "700", color: colors.textSecondary }}>
+                          {isPayOpen ? "Hide manual receipt form" : "Or submit manual SMS receipt"}
+                        </Text>
+                      </TouchableOpacity>
+                    )}
 
                     {isPayOpen && (
                       <View style={{ marginTop: 10, gap: 8 }}>
@@ -571,17 +602,51 @@ export function ActivityScreen() {
 
                 {ex.status === "PAYMENT_PENDING" && (
                   <View style={styles.dividerSection}>
-                    <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                      <Text style={{ fontSize: 12, fontWeight: "800", color: "#2563EB" }}>Exchange Posting Fee Due</Text>
+                    <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                      <Text style={{ fontSize: 12, fontWeight: "800", color: "#2563EB", flex: 1 }}>
+                        Exchange Fee Due (TXSure)
+                      </Text>
                       <TouchableOpacity
-                        onPress={() => setPayingExchangeId(payingExchangeId === ex.id ? null : ex.id)}
-                        style={{ backgroundColor: "#2563EB", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 }}
+                        disabled={isSubmittingExFee}
+                        onPress={async () => {
+                          setIsSubmittingExFee(true);
+                          try {
+                            const res = await initiateExchangeFeeTxsure(ex.id);
+                            if (res.checkoutUrl) {
+                              await Linking.openURL(res.checkoutUrl);
+                            }
+                          } catch (err: any) {
+                            showErrorToast("TXSure Error", err?.message || "Failed to launch TXSure checkout.");
+                          } finally {
+                            setIsSubmittingExFee(false);
+                          }
+                        }}
+                        style={{
+                          backgroundColor: "#2563EB",
+                          paddingHorizontal: 12,
+                          paddingVertical: 6,
+                          borderRadius: 999,
+                          flexDirection: "row",
+                          alignItems: "center",
+                          gap: 4,
+                        }}
                       >
+                        <ExternalLink size={11} color="#FFFFFF" />
                         <Text style={{ fontSize: 10, fontWeight: "800", color: "#FFFFFF" }}>
-                          {payingExchangeId === ex.id ? "Close" : "Pay Fee"}
+                          {isSubmittingExFee ? "Opening..." : "Pay via TXSure"}
                         </Text>
                       </TouchableOpacity>
                     </View>
+                    {(platformSettings?.enabledPaymentProviders?.includes("MANUAL_RECEIPT") ?? true) && (
+                      <TouchableOpacity
+                        onPress={() => setPayingExchangeId(payingExchangeId === ex.id ? null : ex.id)}
+                        style={{ marginTop: 6, alignSelf: "flex-start" }}
+                      >
+                        <Text style={{ fontSize: 10, fontWeight: "700", color: colors.textSecondary }}>
+                          {payingExchangeId === ex.id ? "Hide manual receipt form" : "Or submit manual SMS receipt"}
+                        </Text>
+                      </TouchableOpacity>
+                    )}
                     {payingExchangeId === ex.id && (
                       <View style={{ marginTop: 8, gap: 6 }}>
                         <View style={{ flexDirection: "row", gap: 6 }}>
@@ -785,6 +850,59 @@ export function ActivityScreen() {
                     </Text>
                     {t.pinLockedDesc}
                   </Text>
+                  {order.gatewayProvider === "TXSURE" && order.gatewayCheckoutUrl && (
+                    <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
+                      {order.gatewayPaymentStatus === "PENDING" && (
+                        <TouchableOpacity
+                          onPress={() => Linking.openURL(order.gatewayCheckoutUrl!)}
+                          style={{
+                            flex: 1,
+                            backgroundColor: "#059669",
+                            borderRadius: 999,
+                            paddingVertical: 8,
+                            alignItems: "center",
+                            flexDirection: "row",
+                            justifyContent: "center",
+                            gap: 4,
+                          }}
+                        >
+                          <ExternalLink size={12} color="#FFFFFF" />
+                          <Text style={{ fontSize: 11, fontWeight: "800", color: "#FFFFFF" }}>
+                            Open TXSure
+                          </Text>
+                        </TouchableOpacity>
+                      )}
+                      {order.gatewayPaymentId && (
+                        <TouchableOpacity
+                          onPress={async () => {
+                            try {
+                              const res = await syncTxsurePayment({
+                                paymentId: order.gatewayPaymentId!,
+                              });
+                              showInfoToast("TXSure Status", `Status: ${res?.txsureStatus || res?.localStatus}`);
+                            } catch (err: any) {
+                              showErrorToast("Sync Failed", err?.message || "Could not sync TXSure status.");
+                            }
+                          }}
+                          style={{
+                            flex: 1,
+                            backgroundColor: "#F3F5F9",
+                            borderRadius: 999,
+                            paddingVertical: 8,
+                            alignItems: "center",
+                            flexDirection: "row",
+                            justifyContent: "center",
+                            gap: 4,
+                          }}
+                        >
+                          <RefreshCw size={12} color={colors.textPrimary} />
+                          <Text style={{ fontSize: 11, fontWeight: "700", color: colors.textPrimary }}>
+                            Sync Status
+                          </Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                  )}
                 </View>
               ) : (
                 <View style={styles.dividerSection}>

@@ -153,6 +153,7 @@ export const submitPostingFeeSchema = z.object({
     "AWASH_BIRR",
     "BOA_TRANSFER",
     "CHAPA",
+    "TXSURE",
     "OTHER_BANK",
   ]),
   bankTransactionReference: z.string().min(2, "Enter your payment transaction reference"),
@@ -160,11 +161,17 @@ export const submitPostingFeeSchema = z.object({
   senderAccountOrPhone: z.string().optional(),
   notes: z.string().optional(),
   provider: z
-    .enum(["MANUAL_RECEIPT", "CHAPA", "TELEBIRR_API", "CBE_API", "OCR_AUTO"])
+    .enum(["MANUAL_RECEIPT", "TXSURE", "CHAPA", "TELEBIRR_API", "CBE_API", "OCR_AUTO"])
     .default("MANUAL_RECEIPT"),
   ocrExtractedReference: z.string().optional(),
   ocrExtractedAmount: z.number().optional(),
   ocrConfidence: z.number().optional(),
+});
+
+export const initiatePostingFeeCheckoutSchema = z.object({
+  productId: z.string().uuid(),
+  returnPath: z.string().optional(),
+  webBaseUrl: z.string().url().optional(),
 });
 
 export const adminApproveSchema = z.object({

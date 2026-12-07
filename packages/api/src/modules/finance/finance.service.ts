@@ -13,6 +13,7 @@ import {
   notifications,
   platformSettings,
   eq,
+  or,
   and,
   desc,
   sql,
@@ -21,6 +22,12 @@ import {
 import { recordAuditLog } from "../../core/audit";
 import { resolveRealAdminId } from "../../core/admin-resolver";
 import { getPlatformSettings } from "../../core/fee-engine";
+import {
+  getTxsureBaseUrl,
+  getTxsureClient,
+  isTxsureConfigured,
+  mapTxsureBankCodeToChannel,
+} from "../../core/txsure";
 import type { z } from "zod";
 import type {
   submitPaymentEvidenceSchema,
@@ -29,6 +36,7 @@ import type {
   adminListPaymentsFilterSchema,
   adminListPayoutsFilterSchema,
   updatePlatformSettingsSchema,
+  syncTxsurePaymentSchema,
 } from "./finance.schema";
 
 export class FinanceService {
@@ -94,7 +102,12 @@ export class FinanceService {
   }
 
   async getPlatformSettings() {
-    return getPlatformSettings(this.db);
+    const settings = await getPlatformSettings(this.db);
+    return {
+      ...settings,
+      txsureConfigured: isTxsureConfigured(),
+      txsureUrl: getTxsureBaseUrl(),
+    };
   }
 
   async updatePlatformSettings(
@@ -163,8 +176,34 @@ export class FinanceService {
 
   async adminVerify(adminId: string, input: z.infer<typeof adminVerifyPaymentSchema>) {
     const resolvedAdminId = await resolveRealAdminId(this.db, adminId);
+    if (!input.verified) {
+      return this.rejectSubmittedPayment(
+        input.paymentId,
+        resolvedAdminId,
+        input.rejectionReason || "Payment receipt could not be verified."
+      );
+    }
+    return this.settleVerifiedPayment(input.paymentId, resolvedAdminId);
+  }
+
+  async resolveGatewayActorId(actorId: string | null): Promise<string | null> {
+    if (!actorId || actorId === "txsure-webhook" || actorId === "txsure-sync") {
+      return null;
+    }
+    return resolveRealAdminId(this.db, actorId);
+  }
+
+  async rejectSubmittedPayment(
+    paymentId: string,
+    actorId: string | null,
+    reason: string,
+    gatewayDetails?: {
+      gatewayTransactionId?: string;
+      gatewayMetadata?: Record<string, unknown>;
+    }
+  ) {
     const payment = await this.db.query.payments.findFirst({
-      where: eq(payments.id, input.paymentId),
+      where: eq(payments.id, paymentId),
       with: { order: true, product: true, exchange: true },
     });
 
@@ -172,96 +211,22 @@ export class FinanceService {
       throw new TRPCError({ code: "NOT_FOUND", message: "Payment record not found." });
     }
 
-    if (!input.verified) {
-      const reason = input.rejectionReason || "Payment receipt could not be verified.";
-
-      await this.db
-        .update(payments)
-        .set({ status: "REJECTED", updatedAt: new Date() })
-        .where(eq(payments.id, payment.id));
-
-      await this.db
-        .update(paymentEvidence)
-        .set({
-          verificationStatus: "REJECTED",
-          verifiedByAdminId: resolvedAdminId,
-          verifiedAt: new Date(),
-          rejectionReason: reason,
-        })
-        .where(eq(paymentEvidence.paymentId, payment.id));
-
-      if (payment.purpose === "LISTING_POST_FEE" && payment.product) {
-        await this.db
-          .update(products)
-          .set({ status: "ACCEPTED_AWAITING_FEE", updatedAt: new Date() })
-          .where(eq(products.id, payment.product.id));
-
-        try {
-          await this.db.insert(notifications).values({
-            userId: payment.product.sellerId,
-            title: "Posting Fee Receipt Declined",
-            body: `Your posting fee proof for "${payment.product.title}" was declined: ${reason}. Please re-submit a valid receipt.`,
-            type: "PAYMENT",
-            data: { productId: payment.product.id, status: "ACCEPTED_AWAITING_FEE", reason },
-          });
-        } catch {}
-      } else if (payment.purpose === "EXCHANGE_FEE" && payment.exchange) {
-        await this.db
-          .update(exchanges)
-          .set({ status: "PAYMENT_PENDING", updatedAt: new Date() })
-          .where(eq(exchanges.id, payment.exchange.id));
-      } else if (payment.order) {
-        await this.db
-          .update(orders)
-          .set({
-            status: "CANCELLED",
-            rejectionReason: reason,
-            updatedAt: new Date(),
-          })
-          .where(eq(orders.id, payment.order.id));
-
-        await this.db.insert(orderTimeline).values({
-          orderId: payment.order.id,
-          status: "CANCELLED",
-          actorId: resolvedAdminId,
-          notes: `Payment rejected by admin: ${reason}`,
-        });
-
-        try {
-          await this.db.insert(notifications).values({
-            userId: payment.order.buyerId,
-            title: "Payment Rejected by Admin",
-            body: `Order ${payment.order.orderNumber} payment was declined: ${reason}`,
-            type: "PAYMENT",
-            data: { orderId: payment.order.id, status: "REJECTED", reason },
-          });
-        } catch {}
-      }
-
-      await recordAuditLog({
-        db: this.db,
-        actorId: resolvedAdminId,
-        action: "PAYMENT_REJECTED",
-        targetType: "payment",
-        targetId: payment.id,
-        metadata: {
-          purpose: payment.purpose,
-          productId: payment.product?.id,
-          orderId: payment.order?.id,
-          reason,
-        },
-      });
-
-      return { status: "REJECTED", reason };
+    if (payment.status === "REJECTED") {
+      return { status: "REJECTED", reason, alreadyRejected: true };
     }
 
-    // 1. Confirm payment
+    const resolvedAdminId = await this.resolveGatewayActorId(actorId);
+    const mergedMeta = {
+      ...((payment.gatewayMetadata as Record<string, unknown>) || {}),
+      ...(gatewayDetails?.gatewayMetadata || {}),
+    };
+
     await this.db
       .update(payments)
       .set({
-        status: "VERIFIED",
-        confirmedByAdminId: resolvedAdminId,
-        confirmedAt: new Date(),
+        status: "REJECTED",
+        gatewayTransactionId: gatewayDetails?.gatewayTransactionId || payment.gatewayTransactionId,
+        gatewayMetadata: Object.keys(mergedMeta).length > 0 ? mergedMeta : payment.gatewayMetadata,
         updatedAt: new Date(),
       })
       .where(eq(payments.id, payment.id));
@@ -269,11 +234,157 @@ export class FinanceService {
     await this.db
       .update(paymentEvidence)
       .set({
-        verificationStatus: "VERIFIED",
+        verificationStatus: "REJECTED",
         verifiedByAdminId: resolvedAdminId,
         verifiedAt: new Date(),
+        rejectionReason: reason,
       })
       .where(eq(paymentEvidence.paymentId, payment.id));
+
+    if (payment.purpose === "LISTING_POST_FEE" && payment.product) {
+      await this.db
+        .update(products)
+        .set({ status: "ACCEPTED_AWAITING_FEE", updatedAt: new Date() })
+        .where(eq(products.id, payment.product.id));
+
+      try {
+        await this.db.insert(notifications).values({
+          userId: payment.product.sellerId,
+          title: "Posting Fee Receipt Declined",
+          body: `Your posting fee proof for "${payment.product.title}" was declined: ${reason}. Please try again.`,
+          type: "PAYMENT",
+          data: { productId: payment.product.id, status: "ACCEPTED_AWAITING_FEE", reason },
+        });
+      } catch {}
+    } else if (payment.purpose === "EXCHANGE_FEE" && payment.exchange) {
+      await this.db
+        .update(exchanges)
+        .set({ status: "PAYMENT_PENDING", updatedAt: new Date() })
+        .where(eq(exchanges.id, payment.exchange.id));
+    } else if (payment.order) {
+      await this.db
+        .update(orders)
+        .set({
+          status: "CANCELLED",
+          rejectionReason: reason,
+          updatedAt: new Date(),
+        })
+        .where(eq(orders.id, payment.order.id));
+
+      await this.db.insert(orderTimeline).values({
+        orderId: payment.order.id,
+        status: "CANCELLED",
+        actorId: resolvedAdminId,
+        notes: `Payment rejected: ${reason}`,
+      });
+
+      try {
+        await this.db.insert(notifications).values({
+          userId: payment.order.buyerId,
+          title: "Payment Rejected",
+          body: `Order ${payment.order.orderNumber} payment was declined: ${reason}`,
+          type: "PAYMENT",
+          data: { orderId: payment.order.id, status: "REJECTED", reason },
+        });
+      } catch {}
+    }
+
+    await recordAuditLog({
+      db: this.db,
+      actorId: resolvedAdminId ?? undefined,
+      action: "PAYMENT_REJECTED",
+      targetType: "payment",
+      targetId: payment.id,
+      metadata: {
+        purpose: payment.purpose,
+        productId: payment.product?.id,
+        orderId: payment.order?.id,
+        reason,
+        source: actorId || "admin",
+      },
+    });
+
+    return { status: "REJECTED", reason };
+  }
+
+  async settleVerifiedPayment(
+    paymentId: string,
+    actorId: string | null,
+    gatewayDetails?: {
+      bankCode?: string | null;
+      transactionRef?: string | null;
+      receiptUrl?: string | null;
+      gatewayTransactionId?: string | null;
+      gatewayMetadata?: Record<string, unknown>;
+    }
+  ) {
+    const payment = await this.db.query.payments.findFirst({
+      where: eq(payments.id, paymentId),
+      with: { order: true, product: true, exchange: true },
+    });
+
+    if (!payment) {
+      throw new TRPCError({ code: "NOT_FOUND", message: "Payment record not found." });
+    }
+
+    if (payment.status === "VERIFIED") {
+      return { status: "VERIFIED", alreadyVerified: true };
+    }
+
+    const resolvedAdminId = await this.resolveGatewayActorId(actorId);
+    const resolvedChannel = gatewayDetails?.bankCode
+      ? mapTxsureBankCodeToChannel(gatewayDetails.bankCode)
+      : payment.channel;
+    const mergedMeta = {
+      ...((payment.gatewayMetadata as Record<string, unknown>) || {}),
+      ...(gatewayDetails?.gatewayMetadata || {}),
+    };
+
+    // 1. Confirm payment
+    await this.db
+      .update(payments)
+      .set({
+        status: "VERIFIED",
+        channel: resolvedChannel,
+        gatewayTransactionId: gatewayDetails?.gatewayTransactionId || payment.gatewayTransactionId,
+        gatewayMetadata: Object.keys(mergedMeta).length > 0 ? mergedMeta : payment.gatewayMetadata,
+        confirmedByAdminId: resolvedAdminId,
+        confirmedAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .where(eq(payments.id, payment.id));
+
+    const existingEvidence = await this.db.query.paymentEvidence.findFirst({
+      where: eq(paymentEvidence.paymentId, payment.id),
+    });
+
+    if (existingEvidence) {
+      await this.db
+        .update(paymentEvidence)
+        .set({
+          verificationStatus: "VERIFIED",
+          verifiedByAdminId: resolvedAdminId,
+          verifiedAt: new Date(),
+        })
+        .where(eq(paymentEvidence.paymentId, payment.id));
+    } else if (gatewayDetails?.transactionRef || gatewayDetails?.receiptUrl) {
+      const uploaderId =
+        payment.payerId || payment.order?.buyerId || payment.product?.sellerId || payment.exchange?.requesterId;
+      if (uploaderId) {
+        await this.db.insert(paymentEvidence).values({
+          paymentId: payment.id,
+          uploaderId,
+          bankTransactionReference: gatewayDetails.transactionRef || payment.paymentReference,
+          senderAccountOrPhone: "TXSure Gateway",
+          screenshotUrl: gatewayDetails.receiptUrl || "",
+          notes: "Verified via TXSure Payment Gateway",
+          verificationStatus: "VERIFIED",
+          verifiedByAdminId: resolvedAdminId,
+          verifiedAt: new Date(),
+          verificationMethod: "TXSURE",
+        });
+      }
+    }
 
     // 2A. Seller Listing Posting Fee -> Earn fee & publish product to Marketplace
     if (payment.purpose === "LISTING_POST_FEE" && payment.product) {
@@ -296,11 +407,14 @@ export class FinanceService {
         })
         .where(eq(products.id, payment.product.id));
 
+      const approvalAdminId = resolvedAdminId || (await resolveRealAdminId(this.db, ""));
       await this.db.insert(listingApprovals).values({
         productId: payment.product.id,
-        adminId: resolvedAdminId,
+        adminId: approvalAdminId,
         status: "APPROVED",
-        feedbackMessage: "Posting fee verified. Listing published live to marketplace.",
+        feedbackMessage: resolvedAdminId
+          ? "Posting fee verified. Listing published live to marketplace."
+          : "Posting fee verified via TXSure. Listing published live to marketplace.",
       });
 
       try {
@@ -315,11 +429,11 @@ export class FinanceService {
 
       await recordAuditLog({
         db: this.db,
-        actorId: resolvedAdminId,
+        actorId: resolvedAdminId ?? undefined,
         action: "POSTING_FEE_VERIFIED_AND_PUBLISHED",
         targetType: "product",
         targetId: payment.product.id,
-        metadata: { paymentId: payment.id, amount: payment.amount },
+        metadata: { paymentId: payment.id, amount: payment.amount, source: actorId || "admin" },
       });
 
       return { status: "VERIFIED", publishedProductId: payment.product.id };
@@ -344,11 +458,11 @@ export class FinanceService {
 
       await recordAuditLog({
         db: this.db,
-        actorId: resolvedAdminId,
+        actorId: resolvedAdminId ?? undefined,
         action: "EXCHANGE_FEE_VERIFIED",
         targetType: "payment",
         targetId: payment.id,
-        metadata: { exchangeId: payment.exchange.id, amount: payment.amount },
+        metadata: { exchangeId: payment.exchange.id, amount: payment.amount, source: actorId || "admin" },
       });
 
       return { status: "VERIFIED" };
@@ -373,21 +487,31 @@ export class FinanceService {
         .set({ status: "IN_DELIVERY", updatedAt: new Date() })
         .where(eq(orders.id, payment.order.id));
 
-      const trackingNumber = `EST-DEL-${Date.now().toString(36).toUpperCase()}`;
-      const handoverPin = Math.floor(1000 + Math.random() * 9000).toString();
-
-      await this.db.insert(deliveries).values({
-        orderId: payment.order.id,
-        trackingNumber,
-        status: "SCHEDULED",
-        recipientHandoverCode: handoverPin,
+      const existingDelivery = await this.db.query.deliveries.findFirst({
+        where: eq(deliveries.orderId, payment.order.id),
       });
+
+      const handoverPin =
+        existingDelivery?.recipientHandoverCode ||
+        Math.floor(1000 + Math.random() * 9000).toString();
+
+      if (!existingDelivery) {
+        const trackingNumber = `EST-DEL-${Date.now().toString(36).toUpperCase()}`;
+        await this.db.insert(deliveries).values({
+          orderId: payment.order.id,
+          trackingNumber,
+          status: "SCHEDULED",
+          recipientHandoverCode: handoverPin,
+        });
+      }
 
       await this.db.insert(orderTimeline).values({
         orderId: payment.order.id,
         status: "IN_DELIVERY",
         actorId: resolvedAdminId,
-        notes: "Escrow payment confirmed by admin. Handover PIN unlocked.",
+        notes: resolvedAdminId
+          ? "Escrow payment confirmed by admin. Handover PIN unlocked."
+          : "Escrow payment approved via TXSure. Handover PIN unlocked.",
       });
 
       try {
@@ -402,15 +526,247 @@ export class FinanceService {
 
       await recordAuditLog({
         db: this.db,
-        actorId: resolvedAdminId,
+        actorId: resolvedAdminId ?? undefined,
         action: "PAYMENT_VERIFIED",
         targetType: "payment",
         targetId: payment.id,
-        metadata: { orderId: payment.order.id, amount: payment.amount },
+        metadata: { orderId: payment.order.id, amount: payment.amount, source: actorId || "admin" },
       });
     }
 
     return { status: "VERIFIED" };
+  }
+
+  async findPaymentForTxsureEvent(data: Record<string, unknown>) {
+    const metadata = (data.metadata as Record<string, unknown>) || {};
+    const localPaymentId =
+      typeof metadata.paymentId === "string" ? metadata.paymentId : undefined;
+    const txsurePaymentId =
+      typeof data.paymentId === "string"
+        ? data.paymentId
+        : typeof data.id === "string"
+        ? data.id
+        : undefined;
+
+    if (localPaymentId) {
+      const byId = await this.db.query.payments.findFirst({
+        where: eq(payments.id, localPaymentId),
+        with: { order: true, product: true, exchange: true },
+      });
+      if (byId) return byId;
+    }
+
+    if (txsurePaymentId) {
+      return this.db.query.payments.findFirst({
+        where: eq(payments.gatewayTransactionId, txsurePaymentId),
+        with: { order: true, product: true, exchange: true },
+      });
+    }
+
+    return null;
+  }
+
+  async handleTxsureSubmitted(paymentId: string, data: Record<string, unknown>) {
+    const payment = await this.db.query.payments.findFirst({
+      where: eq(payments.id, paymentId),
+      with: { order: true, product: true, exchange: true },
+    });
+
+    if (!payment) return null;
+    if (payment.status === "VERIFIED") return payment;
+
+    const bankCode = typeof data.bankCode === "string" ? data.bankCode : null;
+    const transactionRef =
+      typeof data.transactionRef === "string"
+        ? data.transactionRef
+        : typeof data.reference === "string"
+        ? data.reference
+        : payment.paymentReference;
+    const receiptUrl = typeof data.receiptUrl === "string" ? data.receiptUrl : "";
+    const txsurePaymentId =
+      typeof data.paymentId === "string"
+        ? data.paymentId
+        : typeof data.id === "string"
+        ? data.id
+        : payment.gatewayTransactionId;
+
+    const mappedChannel = mapTxsureBankCodeToChannel(bankCode);
+    const mergedMeta = {
+      ...((payment.gatewayMetadata as Record<string, unknown>) || {}),
+      txsureStatus: "submitted",
+      bankCode,
+      transactionRef,
+      receiptUrl: receiptUrl || undefined,
+    };
+
+    await this.db
+      .update(payments)
+      .set({
+        status: "SUBMITTED",
+        channel: mappedChannel,
+        gatewayTransactionId: txsurePaymentId || payment.gatewayTransactionId,
+        gatewayMetadata: mergedMeta,
+        updatedAt: new Date(),
+      })
+      .where(eq(payments.id, payment.id));
+
+    const existingEvidence = await this.db.query.paymentEvidence.findFirst({
+      where: eq(paymentEvidence.paymentId, payment.id),
+    });
+
+    const uploaderId =
+      payment.payerId || payment.order?.buyerId || payment.product?.sellerId || payment.exchange?.requesterId;
+
+    if (!existingEvidence && uploaderId) {
+      await this.db.insert(paymentEvidence).values({
+        paymentId: payment.id,
+        uploaderId,
+        bankTransactionReference: transactionRef,
+        senderAccountOrPhone: bankCode ? `TXSure (${bankCode})` : "TXSure Checkout",
+        screenshotUrl: receiptUrl || "",
+        notes: "Submitted via TXSure hosted checkout",
+        verificationStatus: "PENDING",
+        verificationMethod: "TXSURE",
+      });
+    }
+
+    if (payment.order && payment.order.status === "PAYMENT_PENDING") {
+      await this.db
+        .update(orders)
+        .set({ status: "PAYMENT_SUBMITTED", updatedAt: new Date() })
+        .where(eq(orders.id, payment.order.id));
+      await this.db.insert(orderTimeline).values({
+        orderId: payment.order.id,
+        status: "PAYMENT_SUBMITTED",
+        actorId: uploaderId ?? null,
+        notes: `Buyer submitted payment proof via TXSure (${transactionRef}). Awaiting verification.`,
+      });
+    } else if (payment.purpose === "LISTING_POST_FEE" && payment.product?.status === "ACCEPTED_AWAITING_FEE") {
+      await this.db
+        .update(products)
+        .set({ status: "FEE_SUBMITTED", updatedAt: new Date() })
+        .where(eq(products.id, payment.product.id));
+    }
+
+    return payment;
+  }
+
+  async handleTxsureExpiredOrCanceled(paymentId: string, status: "expired" | "canceled") {
+    const payment = await this.db.query.payments.findFirst({
+      where: eq(payments.id, paymentId),
+      with: { order: true },
+    });
+    if (!payment || payment.status === "VERIFIED" || payment.status === "REJECTED") {
+      return;
+    }
+
+    await this.db
+      .update(payments)
+      .set({
+        status: "REJECTED",
+        gatewayMetadata: {
+          ...((payment.gatewayMetadata as Record<string, unknown>) || {}),
+          txsureStatus: status,
+        },
+        updatedAt: new Date(),
+      })
+      .where(eq(payments.id, payment.id));
+
+    if (payment.order && payment.order.status === "PAYMENT_PENDING") {
+      await this.db
+        .update(orders)
+        .set({
+          status: "CANCELLED",
+          cancellationReason: `TXSure checkout session ${status}`,
+          cancelledAt: new Date(),
+          updatedAt: new Date(),
+        })
+        .where(eq(orders.id, payment.order.id));
+    }
+  }
+
+  async syncTxsurePayment(input: z.infer<typeof syncTxsurePaymentSchema>) {
+    if (!input.paymentId && !input.sessionId) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "Provide paymentId or sessionId to sync TXSure status.",
+      });
+    }
+
+    const payment = await this.db.query.payments.findFirst({
+      where: input.paymentId
+        ? eq(payments.id, input.paymentId)
+        : eq(payments.gatewayTransactionId, input.sessionId!),
+      with: { order: true, product: true, exchange: true },
+    });
+
+    if (!payment) {
+      throw new TRPCError({ code: "NOT_FOUND", message: "Payment record not found." });
+    }
+
+    const lookupId = input.sessionId || payment.gatewayTransactionId;
+    if (!lookupId) {
+      return {
+        paymentId: payment.id,
+        localStatus: payment.status,
+        txsureStatus: "unknown",
+        checkoutUrl: payment.gatewayCheckoutUrl,
+        purpose: payment.purpose,
+      };
+    }
+
+    const client = getTxsureClient();
+    const session = await client.checkout.sessions.retrieve(lookupId);
+
+    const payloadData = {
+      paymentId: session.id,
+      reference: session.reference,
+      bankCode: session.bankCode,
+      transactionRef: session.transactionRef,
+      receiptUrl: session.receiptUrl || session.screenshotUrl,
+      reason: session.rejectionReason,
+      metadata: session.metadata,
+    };
+
+    if (session.status === "submitted") {
+      await this.handleTxsureSubmitted(payment.id, payloadData);
+    } else if (session.status === "approved") {
+      await this.settleVerifiedPayment(payment.id, "txsure-sync", {
+        bankCode: session.bankCode,
+        transactionRef: session.transactionRef || session.reference,
+        receiptUrl: session.receiptUrl || session.screenshotUrl,
+        gatewayTransactionId: session.id,
+        gatewayMetadata: { txsureStatus: "approved", reference: session.reference },
+      });
+    } else if (session.status === "rejected") {
+      await this.rejectSubmittedPayment(
+        payment.id,
+        "txsure-sync",
+        session.rejectionReason || "Payment rejected in TXSure.",
+        {
+          gatewayTransactionId: session.id,
+          gatewayMetadata: { txsureStatus: "rejected", reference: session.reference },
+        }
+      );
+    } else if (session.status === "expired" || session.status === "canceled") {
+      await this.handleTxsureExpiredOrCanceled(payment.id, session.status);
+    }
+
+    const updated = await this.db.query.payments.findFirst({
+      where: eq(payments.id, payment.id),
+    });
+
+    return {
+      paymentId: payment.id,
+      localStatus: updated?.status || payment.status,
+      txsureStatus: session.status,
+      checkoutUrl: session.checkoutUrl,
+      reference: session.reference,
+      purpose: payment.purpose,
+      orderId: payment.orderId,
+      productId: payment.productId,
+      exchangeId: payment.exchangeId,
+    };
   }
 
   async adminExecutePayout(adminId: string, input: z.infer<typeof adminExecutePayoutSchema>) {

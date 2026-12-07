@@ -2,6 +2,7 @@ import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { appRouter } from "./root";
 import { createTRPCContext } from "./core/trpc";
 import { auth } from "./core/auth";
+import { handleTxsureWebhookRequest } from "./core/txsure-webhook";
 import { auditLogs, createHttpClient, desc, eq } from "@estud/db";
 
 const port = Number(process.env.PORT) || 4000;
@@ -88,6 +89,22 @@ export default {
           }
         );
         return addCorsHeaders(errRes);
+      }
+    }
+
+    // 3b. TXSure Payment Webhook handler (/api/webhooks/txsure)
+    if (url.pathname === "/api/webhooks/txsure" && req.method === "POST") {
+      try {
+        return await handleTxsureWebhookRequest(req);
+      } catch (err: any) {
+        console.error("[TXSure Webhook] Server error:", err);
+        return new Response(
+          JSON.stringify({ error: err?.message || "Webhook processing failed" }),
+          {
+            status: 500,
+            headers: { "Content-Type": "application/json" },
+          }
+        );
       }
     }
 

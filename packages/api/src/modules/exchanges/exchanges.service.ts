@@ -23,11 +23,13 @@ import { resolveRealAdminId, resolveRealStudentId } from "../../core/admin-resol
 import { filterAndBackupExpiredActivity } from "../../core/activity-retention";
 import { cloudinary } from "../../core/cloudinary";
 import { calculateCustomFee, getPlatformSettings } from "../../core/fee-engine";
+import { createTxsureCheckoutSession } from "../../core/txsure";
 import type { z } from "zod";
 import type {
   proposeExchangeSchema,
   respondExchangeSchema,
   submitExchangeFeeSchema,
+  initiateExchangeFeeCheckoutSchema,
   adminListExchangesFilterSchema,
   adminModerateExchangeSchema,
 } from "./exchanges.schema";
@@ -611,5 +613,113 @@ export class ExchangesService {
     });
 
     return { success: true, payment };
+  }
+
+  async initiateExchangeFeeCheckout(
+    userId: string,
+    input: z.infer<typeof initiateExchangeFeeCheckoutSchema>
+  ) {
+    const resolvedUserId = await resolveRealStudentId(this.db, userId);
+    const exchange = await this.db.query.exchanges.findFirst({
+      where: eq(exchanges.id, input.exchangeId),
+    });
+
+    if (!exchange) {
+      throw new TRPCError({ code: "NOT_FOUND", message: "Exchange not found." });
+    }
+
+    const amountDue = Number(exchange.estudFee || 0);
+    if (amountDue <= 0) {
+      await this.db
+        .update(exchanges)
+        .set({ status: "FEE_CONFIRMED", updatedAt: new Date() })
+        .where(eq(exchanges.id, exchange.id));
+      return {
+        success: true,
+        checkoutUrl: null,
+        amountDue: 0,
+        confirmedImmediately: true,
+      };
+    }
+
+    const paymentReference = `EST-EXF-${Date.now().toString(36).toUpperCase()}`;
+    const [payment] = await this.db
+      .insert(payments)
+      .values({
+        exchangeId: exchange.id,
+        payerId: resolvedUserId,
+        purpose: "EXCHANGE_FEE",
+        provider: "TXSURE",
+        paymentReference,
+        amount: amountDue.toFixed(2),
+        channel: "TXSURE",
+        status: "PENDING",
+        receivingAccountNumber: "TXSure Gateway",
+      })
+      .returning();
+
+    let session;
+    try {
+      session = await createTxsureCheckoutSession({
+        db: this.db,
+        userId: resolvedUserId,
+        amount: amountDue,
+        paymentId: payment.id,
+        paymentReference,
+        purpose: "EXCHANGE_FEE",
+        entityId: exchange.id,
+        returnPath: input.returnPath || "/activity",
+        webBaseUrl: input.webBaseUrl,
+        metadata: {
+          exchangeId: exchange.id,
+          exchangeNumber: exchange.exchangeNumber,
+        },
+      });
+    } catch (err) {
+      await this.db
+        .update(payments)
+        .set({ status: "REJECTED", updatedAt: new Date() })
+        .where(eq(payments.id, payment.id));
+      throw err;
+    }
+
+    const [updatedPayment] = await this.db
+      .update(payments)
+      .set({
+        gatewayCheckoutUrl: session.checkoutUrl,
+        gatewayTransactionId: session.id,
+        gatewayMetadata: {
+          reference: session.reference,
+          txsureStatus: session.status,
+          expiresAt: session.expiresAt,
+        },
+        updatedAt: new Date(),
+      })
+      .where(eq(payments.id, payment.id))
+      .returning();
+
+    await recordAuditLog({
+      db: this.db,
+      actorId: resolvedUserId,
+      action: "EXCHANGE_FEE_TXSURE_SESSION_CREATED",
+      targetType: "payment",
+      targetId: payment.id,
+      metadata: {
+        exchangeId: exchange.id,
+        amountDue,
+        txsureSessionId: session.id,
+        txsureReference: session.reference,
+      },
+    });
+
+    return {
+      success: true,
+      checkoutUrl: session.checkoutUrl,
+      txsureSessionId: session.id,
+      txsureReference: session.reference,
+      payment: updatedPayment,
+      amountDue,
+      confirmedImmediately: false,
+    };
   }
 }

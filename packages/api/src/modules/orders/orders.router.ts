@@ -5,6 +5,7 @@ import { resolveRealStudentId } from "../../core/admin-resolver";
 import {
   createPurchaseRequestSchema,
   checkoutWithEscrowSchema,
+  initiateTxsureEscrowSchema,
   confirmP2PHandoverSchema,
   sellerRespondOrderSchema,
   adminListOrdersFilterSchema,
@@ -18,6 +19,14 @@ export const ordersRouter = router({
       const service = new OrdersService(ctx.db);
       const buyerId = await resolveRealStudentId(ctx.db, ctx.user?.id);
       return service.checkoutWithEscrow(buyerId, input);
+    }),
+
+  initiateTxsureEscrowCheckout: publicProcedure
+    .input(initiateTxsureEscrowSchema)
+    .mutation(async ({ ctx, input }) => {
+      const service = new OrdersService(ctx.db);
+      const buyerId = await resolveRealStudentId(ctx.db, ctx.user?.id);
+      return service.initiateTxsureEscrowCheckout(buyerId, input);
     }),
 
   createPurchaseRequest: protectedProcedure

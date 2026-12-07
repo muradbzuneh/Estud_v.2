@@ -18,10 +18,12 @@ import { recordAuditLog } from "../../core/audit";
 import { resolveRealAdminId } from "../../core/admin-resolver";
 import { filterAndBackupExpiredActivity } from "../../core/activity-retention";
 import { calculateCustomFee, getPlatformSettings } from "../../core/fee-engine";
+import { createTxsureCheckoutSession } from "../../core/txsure";
 import type { z } from "zod";
 import type {
   createPurchaseRequestSchema,
   checkoutWithEscrowSchema,
+  initiateTxsureEscrowSchema,
   confirmP2PHandoverSchema,
   sellerRespondOrderSchema,
   adminListOrdersFilterSchema,
@@ -271,6 +273,175 @@ export class OrdersService {
       success: true,
       order: newOrder,
       payment,
+      orderNumber,
+    };
+  }
+
+  async initiateTxsureEscrowCheckout(
+    buyerId: string,
+    input: z.infer<typeof initiateTxsureEscrowSchema>
+  ) {
+    const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    let product = null;
+    if (input.productId && UUID_REGEX.test(input.productId)) {
+      product = await this.db.query.products.findFirst({
+        where: eq(products.id, input.productId),
+      });
+      if (product && product.status !== "APPROVED") {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "This listing must be approved by Admin before it can be purchased.",
+        });
+      }
+    }
+
+    if (!product) {
+      product = await this.db.query.products.findFirst({
+        where: eq(products.status, "APPROVED"),
+      });
+    }
+
+    if (!product) {
+      throw new TRPCError({
+        code: "NOT_FOUND",
+        message: "No product found to create order.",
+      });
+    }
+
+    const settings = await getPlatformSettings(this.db);
+    const itemValue = Number(product.approvedItemValue || product.proposedPrice || 0);
+    const escrowFee = calculateCustomFee(
+      itemValue,
+      settings.escrowFeeType,
+      Number(settings.escrowFeeValue)
+    );
+    const totalAmount = Number((itemValue + escrowFee.feeAmount).toFixed(2));
+    const orderNumber = `EST-ORD-${Date.now().toString(36).toUpperCase()}`;
+
+    const [newOrder] = await this.db
+      .insert(orders)
+      .values({
+        orderNumber,
+        buyerId,
+        sellerId: product.sellerId,
+        productId: product.id,
+        status: "PAYMENT_PENDING",
+        itemValue: itemValue.toFixed(2),
+        feeType: escrowFee.feeType,
+        feeValue: escrowFee.feeValue.toFixed(2),
+        commissionRate: escrowFee.effectiveRate.toFixed(4),
+        commissionAmount: escrowFee.feeAmount.toFixed(2),
+        deliveryFee: "0.00",
+        totalAmount: totalAmount.toFixed(2),
+        termsAcceptedAt: input.termsAccepted ? new Date() : null,
+      })
+      .returning();
+
+    await this.db.insert(orderItems).values({
+      orderId: newOrder.id,
+      productId: product.id,
+      quantity: 1,
+      unitItemValue: itemValue.toFixed(2),
+      unitCommissionAmount: escrowFee.feeAmount.toFixed(2),
+      totalPrice: totalAmount.toFixed(2),
+    });
+
+    const paymentReference = `EST-PAY-${Date.now().toString(36).toUpperCase()}`;
+    const [payment] = await this.db
+      .insert(payments)
+      .values({
+        orderId: newOrder.id,
+        payerId: buyerId,
+        purpose: "ORDER_ESCROW",
+        provider: "TXSURE",
+        paymentReference,
+        amount: totalAmount.toFixed(2),
+        channel: "TXSURE",
+        status: "PENDING",
+        receivingAccountNumber: "TXSure Gateway",
+      })
+      .returning();
+
+    let session;
+    try {
+      session = await createTxsureCheckoutSession({
+        db: this.db,
+        userId: buyerId,
+        amount: totalAmount,
+        paymentId: payment.id,
+        paymentReference,
+        purpose: "ORDER_ESCROW",
+        entityId: newOrder.id,
+        returnPath: input.returnPath || "/activity",
+        webBaseUrl: input.webBaseUrl,
+        metadata: {
+          orderId: newOrder.id,
+          orderNumber,
+          productId: product.id,
+          productTitle: product.title.slice(0, 80),
+        },
+      });
+    } catch (err) {
+      await this.db
+        .update(payments)
+        .set({ status: "REJECTED", updatedAt: new Date() })
+        .where(eq(payments.id, payment.id));
+      await this.db
+        .update(orders)
+        .set({
+          status: "CANCELLED",
+          cancellationReason: "Failed to initialize TXSure checkout session",
+          cancelledAt: new Date(),
+          updatedAt: new Date(),
+        })
+        .where(eq(orders.id, newOrder.id));
+      throw err;
+    }
+
+    const [updatedPayment] = await this.db
+      .update(payments)
+      .set({
+        gatewayCheckoutUrl: session.checkoutUrl,
+        gatewayTransactionId: session.id,
+        gatewayMetadata: {
+          reference: session.reference,
+          txsureStatus: session.status,
+          expiresAt: session.expiresAt,
+        },
+        updatedAt: new Date(),
+      })
+      .where(eq(payments.id, payment.id))
+      .returning();
+
+    await this.db.insert(orderTimeline).values({
+      orderId: newOrder.id,
+      status: "PAYMENT_PENDING",
+      actorId: buyerId,
+      notes: `TXSure checkout session created (${session.reference}). Awaiting payer transfer.`,
+    });
+
+    await recordAuditLog({
+      db: this.db,
+      actorId: buyerId,
+      action: "ESCROW_TXSURE_SESSION_CREATED",
+      targetType: "payment",
+      targetId: payment.id,
+      metadata: {
+        orderId: newOrder.id,
+        orderNumber,
+        totalAmount,
+        txsureSessionId: session.id,
+        txsureReference: session.reference,
+      },
+    });
+
+    return {
+      success: true,
+      checkoutUrl: session.checkoutUrl,
+      txsureSessionId: session.id,
+      txsureReference: session.reference,
+      order: newOrder,
+      payment: updatedPayment,
       orderNumber,
     };
   }

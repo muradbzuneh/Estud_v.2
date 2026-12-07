@@ -57,10 +57,17 @@ export const submitExchangeFeeSchema = z.object({
     "AWASH_BIRR",
     "BOA_TRANSFER",
     "CHAPA",
+    "TXSURE",
     "OTHER_BANK",
   ]),
   bankTransactionReference: z.string().min(2),
   screenshotUrl: z.string().optional(),
   senderAccountOrPhone: z.string().optional(),
   notes: z.string().optional(),
+});
+
+export const initiateExchangeFeeCheckoutSchema = z.object({
+  exchangeId: z.string().uuid(),
+  returnPath: z.string().optional(),
+  webBaseUrl: z.string().url().optional(),
 });

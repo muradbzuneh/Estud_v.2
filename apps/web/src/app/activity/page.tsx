@@ -19,6 +19,8 @@ import {
   CreditCard,
   BadgeCheck,
   Send,
+  ExternalLink,
+  RefreshCw,
 } from "lucide-react";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
@@ -39,6 +41,8 @@ export default function ActivityPage() {
   const [feeRef, setFeeRef] = useState("");
   const [feeScreenshots, setFeeScreenshots] = useState<string[]>([]);
   const [feeStatusMsg, setFeeStatusMsg] = useState<string | null>(null);
+  const [txsureNotice, setTxsureNotice] = useState<string | null>(null);
+  const [txsureError, setTxsureError] = useState<string | null>(null);
 
   // Exchange Fee Proof state
   const [payingExchangeId, setPayingExchangeId] = useState<string | null>(null);
@@ -104,6 +108,23 @@ export default function ActivityPage() {
     },
   });
 
+  const initiatePostingFeeMutation = trpc.products.initiatePostingFeeCheckout.useMutation({
+    onSuccess: (res) => {
+      setTxsureError(null);
+      if (res.checkoutUrl) {
+        window.location.href = res.checkoutUrl;
+        return;
+      }
+      if (res.publishedImmediately) {
+        setFeeStatusMsg("Listing published live!");
+        myListingsQuery.refetch();
+      }
+    },
+    onError: (err) => {
+      setTxsureError(err.message || "Could not start TXSure checkout.");
+    },
+  });
+
   const confirmHandoverMutation = trpc.orders.confirmP2PHandover.useMutation({
     onSuccess: (_, vars) => {
       if (vars.role === "BUYER") {
@@ -122,6 +143,67 @@ export default function ActivityPage() {
     },
   });
 
+  const initiateExchangeFeeMutation = trpc.exchanges.initiateExchangeFeeCheckout.useMutation({
+    onSuccess: (res) => {
+      setTxsureError(null);
+      if (res.checkoutUrl) {
+        window.location.href = res.checkoutUrl;
+        return;
+      }
+      if (res.confirmedImmediately) {
+        exchangesQuery.refetch();
+      }
+    },
+    onError: (err) => {
+      setTxsureError(err.message || "Could not start TXSure checkout.");
+    },
+  });
+
+  const syncTxsureMutation = trpc.finance.syncTxsurePayment.useMutation({
+    onSuccess: (res) => {
+      setTxsureError(null);
+      if (res.txsureStatus === "approved" || res.localStatus === "VERIFIED") {
+        setTxsureNotice("TXSure payment approved! Your item/order has been unlocked.");
+      } else if (res.txsureStatus === "submitted" || res.localStatus === "SUBMITTED") {
+        setTxsureNotice("Payment proof submitted on TXSure and awaiting merchant approval.");
+      } else if (res.txsureStatus === "rejected") {
+        setTxsureError("TXSure payment was rejected. Please submit a valid transfer.");
+      } else if (res.txsureStatus === "canceled" || res.txsureStatus === "expired") {
+        setTxsureError(`TXSure checkout session ${res.txsureStatus}. You can start a new payment.`);
+      } else {
+        setTxsureNotice(`TXSure status: ${res.txsureStatus}`);
+      }
+      if (res.purpose === "LISTING_POST_FEE") setActiveTab("sales");
+      if (res.purpose === "EXCHANGE_FEE") setActiveTab("exchanges");
+      ordersQuery.refetch();
+      myListingsQuery.refetch();
+      exchangesQuery.refetch();
+    },
+    onError: (err) => {
+      setTxsureError(err.message || "Could not verify TXSure payment status.");
+    },
+  });
+
+  React.useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const sessionId = params.get("txsure_session");
+    const paymentId = params.get("payment_id");
+    const txsureStatus = params.get("txsure_status");
+
+    if (sessionId || paymentId) {
+      if (txsureStatus === "canceled") {
+        setTxsureError("TXSure checkout was canceled. You can retry whenever ready.");
+      }
+      syncTxsureMutation.mutate({
+        paymentId: paymentId || undefined,
+        sessionId: sessionId && !sessionId.includes("{") ? sessionId : undefined,
+      });
+      window.history.replaceState({}, "", "/activity");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const submitCredentialsMutation = trpc.auth.submitCredentials.useMutation({
     onSuccess: () => {
       setKycSuccessMsg("Trader credentials submitted for optional verification!");
@@ -138,6 +220,8 @@ export default function ActivityPage() {
 
   const telebirrAccount = settingsQuery.data?.telebirrAccount || "+251911002233 (Bekise Escrow)";
   const cbeAccount = settingsQuery.data?.cbeAccount || "1000234567891 (Bekise Marketplace)";
+  const allowManualFallback =
+    settingsQuery.data?.enabledPaymentProviders?.includes("MANUAL_RECEIPT") ?? true;
 
   const togglePinVisibility = (orderId: string) => {
     setShowPin((prev) => ({ ...prev, [orderId]: !prev[orderId] }));
@@ -179,6 +263,35 @@ export default function ActivityPage() {
             <Sparkles className="h-3.5 w-3.5" /> Post a New Item
           </Link>
         </div>
+
+        {txsureNotice && (
+          <div className="mb-5 rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-xs font-semibold text-emerald-700 flex items-center justify-between gap-3">
+            <span className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              {txsureNotice}
+            </span>
+            <button
+              type="button"
+              onClick={() => setTxsureNotice(null)}
+              className="text-emerald-600 hover:underline cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        {txsureError && (
+          <div className="mb-5 rounded-2xl bg-rose-50 border border-rose-200 px-4 py-3 text-xs font-semibold text-rose-700 flex items-center justify-between gap-3">
+            <span>{txsureError}</span>
+            <button
+              type="button"
+              onClick={() => setTxsureError(null)}
+              className="text-rose-600 hover:underline cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
 
         {/* Navigation Tabs */}
         <div className="flex flex-wrap border-b border-slate-200 gap-6 sm:gap-8 text-sm font-bold mb-6">
@@ -251,8 +364,15 @@ export default function ActivityPage() {
             )}
             {realOrders.map((order: any) => {
               const isCompleted = completedOrderIds[order.id] || order.status === "COMPLETED";
-              const pin: string | null = order.recipientHandoverCode ?? null;
+              const pin: string | null =
+                order.delivery?.recipientHandoverCode ?? order.recipientHandoverCode ?? null;
               const isLocked = !pin;
+              const latestPayment = order.payments?.[0];
+              const pendingTxsureUrl =
+                latestPayment?.provider === "TXSURE" &&
+                (latestPayment?.status === "PENDING" || latestPayment?.status === "SUBMITTED")
+                  ? latestPayment?.gatewayCheckoutUrl
+                  : null;
 
               return (
                 <div
@@ -306,10 +426,39 @@ export default function ActivityPage() {
                           : order.status ?? "Pending"}
                       </span>
                       <span className="text-sm font-black text-slate-900">
-                        ETB {Number(order.totalPayable ?? order.itemValue ?? 0).toLocaleString()}
+                        ETB {Number(order.totalAmount ?? order.totalPayable ?? order.itemValue ?? 0).toLocaleString()}
                       </span>
                     </div>
                   </div>
+
+                  {pendingTxsureUrl && latestPayment && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-orange-50/70 border border-[#F97316]/20 px-4 py-2.5 text-xs">
+                      <span className="text-slate-700">
+                        <strong>TXSure Checkout:</strong>{" "}
+                        {latestPayment.status === "PENDING"
+                          ? "Complete your Telebirr / CBE transfer on TXSure."
+                          : "Receipt submitted — awaiting verification."}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        {latestPayment.status === "PENDING" && (
+                          <a
+                            href={pendingTxsureUrl}
+                            className="inline-flex items-center gap-1 rounded-full bg-[#F97316] hover:bg-[#EA580C] text-white px-3.5 py-1.5 font-bold transition"
+                          >
+                            Pay on TXSure <ExternalLink className="h-3 w-3" />
+                          </a>
+                        )}
+                        <button
+                          type="button"
+                          disabled={syncTxsureMutation.isPending}
+                          onClick={() => syncTxsureMutation.mutate({ paymentId: latestPayment.id })}
+                          className="inline-flex items-center gap-1 rounded-full bg-white border border-slate-200 px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                        >
+                          <RefreshCw className="h-3 w-3" /> Sync Status
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Clean Paragraph & Bold Text PIN / Status Row (no nested boxes) */}
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs">
@@ -466,20 +615,42 @@ export default function ActivityPage() {
                             <strong className="text-slate-900">
                               Posting Fee Due (ETB {feeDue.toFixed(2)}):
                             </strong>{" "}
-                            Transfer to Telebirr (<strong>{telebirrAccount}</strong>) or CBE (<strong>{cbeAccount}</strong>) and submit your SMS reference.
+                            Pay instantly via TXSure (Telebirr / CBE / Awash) to publish your listing.
                           </p>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setPayingListingId(isFormOpen ? null : listing.id);
-                              setFeeRef("");
-                              setFeeScreenshots([]);
-                            }}
-                            className="inline-flex items-center gap-1.5 rounded-full bg-[#059669] hover:bg-[#047857] text-white px-4 py-2 text-xs font-bold cursor-pointer shrink-0"
-                          >
-                            <CreditCard className="h-3.5 w-3.5" />
-                            {isFormOpen ? "Close Payment Form" : "Pay Posting Fee"}
-                          </button>
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              disabled={initiatePostingFeeMutation.isPending}
+                              onClick={() =>
+                                initiatePostingFeeMutation.mutate({
+                                  productId: listing.id,
+                                  returnPath: "/activity",
+                                  webBaseUrl:
+                                    typeof window !== "undefined" ? window.location.origin : undefined,
+                                })
+                              }
+                              className="inline-flex items-center gap-1.5 rounded-full bg-[#059669] hover:bg-[#047857] text-white px-4 py-2 text-xs font-bold cursor-pointer disabled:opacity-50"
+                            >
+                              <ExternalLink className="h-3.5 w-3.5" />
+                              {initiatePostingFeeMutation.isPending
+                                ? "Opening TXSure..."
+                                : `Pay ETB ${feeDue.toFixed(2)} via TXSure`}
+                            </button>
+                            {allowManualFallback && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPayingListingId(isFormOpen ? null : listing.id);
+                                  setFeeRef("");
+                                  setFeeScreenshots([]);
+                                }}
+                                className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-3.5 py-2 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                              >
+                                <CreditCard className="h-3 w-3" />
+                                {isFormOpen ? "Close Manual" : "Manual Proof"}
+                              </button>
+                            )}
+                          </div>
                         </div>
 
                         {isFormOpen && (
@@ -495,6 +666,9 @@ export default function ActivityPage() {
                             }}
                             className="space-y-3.5 pt-2 border-t border-slate-100"
                           >
+                            <p className="text-[11px] text-slate-500">
+                              Manual fallback: Transfer to Telebirr (<strong>{telebirrAccount}</strong>) or CBE (<strong>{cbeAccount}</strong>) and enter your SMS ref.
+                            </p>
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                               <div>
                                 <label className="block text-[11px] font-semibold text-slate-700 mb-1.5">Payment Channel</label>
@@ -644,13 +818,33 @@ export default function ActivityPage() {
                     </div>
                   </div>
                   {ex.status === "PAYMENT_PENDING" && (
-                    <button
-                      type="button"
-                      onClick={() => setPayingExchangeId(payingExchangeId === ex.id ? null : ex.id)}
-                      className="rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white px-4 py-1.5 text-xs font-bold cursor-pointer"
-                    >
-                      {payingExchangeId === ex.id ? "Close" : "Pay Exchange Fee"}
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={initiateExchangeFeeMutation.isPending}
+                        onClick={() =>
+                          initiateExchangeFeeMutation.mutate({
+                            exchangeId: ex.id,
+                            returnPath: "/activity",
+                            webBaseUrl:
+                              typeof window !== "undefined" ? window.location.origin : undefined,
+                          })
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white px-4 py-1.5 text-xs font-bold cursor-pointer disabled:opacity-50"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        {initiateExchangeFeeMutation.isPending ? "Opening TXSure..." : "Pay Exchange Fee via TXSure"}
+                      </button>
+                      {allowManualFallback && (
+                        <button
+                          type="button"
+                          onClick={() => setPayingExchangeId(payingExchangeId === ex.id ? null : ex.id)}
+                          className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                        >
+                          {payingExchangeId === ex.id ? "Close" : "Manual Proof"}
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
 

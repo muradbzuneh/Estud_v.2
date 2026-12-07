@@ -348,10 +348,24 @@ export default function AdminSettingsPage() {
                   </div>
                 </label>
 
-                <div className="pt-2 border-t border-border/60 space-y-1.5">
-                  <span className="font-semibold text-muted-foreground block">Active Payment Providers</span>
+                <div className="pt-2 border-t border-border/60 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-muted-foreground">Active Payment Providers</span>
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                        (settingsQuery.data as any)?.txsureConfigured
+                          ? "bg-emerald-500/10 text-emerald-600"
+                          : "bg-amber-500/10 text-amber-600"
+                      }`}
+                    >
+                      {(settingsQuery.data as any)?.txsureConfigured
+                        ? "TXSure Key Configured"
+                        : "Set TXSURE_SECRET_KEY in .env"}
+                    </span>
+                  </div>
                   <div className="flex flex-wrap gap-2">
                     {[
+                      { id: "TXSURE", label: "TXSure Gateway" },
                       { id: "MANUAL_RECEIPT", label: "Manual Receipt Proof" },
                       { id: "CHAPA", label: "Chapa Gateway" },
                       { id: "TELEBIRR_API", label: "Telebirr API" },

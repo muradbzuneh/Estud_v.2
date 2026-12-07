@@ -1,6 +1,7 @@
 export * from "./core/trpc";
 export * from "./core/auth";
 export * from "./core/audit";
+export * from "./core/txsure-webhook";
 export * from "./root";
 
 // Re-export all module schemas for mobile and web forms

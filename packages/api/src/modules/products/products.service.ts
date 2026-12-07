@@ -31,12 +31,14 @@ import { resolveRealAdminId, resolveRealStudentId } from "../../core/admin-resol
 import { filterAndBackupExpiredActivity } from "../../core/activity-retention";
 import { cloudinary } from "../../core/cloudinary";
 import { calculateCustomFee, getPlatformSettings } from "../../core/fee-engine";
+import { createTxsureCheckoutSession } from "../../core/txsure";
 import type { z } from "zod";
 import type {
   listProductsFilterSchema,
   submitListingSchema,
   submitMobileListingSchema,
   submitPostingFeeSchema,
+  initiatePostingFeeCheckoutSchema,
   adminValuationSchema,
   adminApproveSchema,
   adminListProductsFilterSchema,
@@ -752,6 +754,133 @@ export class ProductsService {
       payment,
       status: "FEE_SUBMITTED",
       amountDue,
+    };
+  }
+
+  async initiatePostingFeeCheckout(
+    sellerId: string,
+    input: z.infer<typeof initiatePostingFeeCheckoutSchema>
+  ) {
+    const resolvedSellerId = await resolveRealStudentId(this.db, sellerId);
+    const product = await this.db.query.products.findFirst({
+      where: eq(products.id, input.productId),
+    });
+
+    if (!product) {
+      throw new TRPCError({ code: "NOT_FOUND", message: "Listing not found." });
+    }
+
+    if (
+      product.status !== "ACCEPTED_AWAITING_FEE" &&
+      product.status !== "VALUED" &&
+      product.status !== "FEE_SUBMITTED"
+    ) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "This listing must be accepted online before paying the posting fee.",
+      });
+    }
+
+    const baseValue = Number(product.approvedItemValue || product.proposedPrice || 0);
+    const feeCalc = calculateCustomFee(
+      baseValue,
+      product.postingFeeType,
+      Number(product.postingFeeValue)
+    );
+    const amountDue = Number(product.commissionAmount || feeCalc.feeAmount);
+
+    if (amountDue <= 0) {
+      await this.db
+        .update(products)
+        .set({ status: "APPROVED", postingFeePaidAt: new Date(), updatedAt: new Date() })
+        .where(eq(products.id, product.id));
+      listCache.clear();
+      return {
+        success: true,
+        checkoutUrl: null,
+        amountDue: 0,
+        publishedImmediately: true,
+      };
+    }
+
+    const paymentReference = `EST-POST-${Date.now().toString(36).toUpperCase()}`;
+    const [payment] = await this.db
+      .insert(payments)
+      .values({
+        productId: product.id,
+        payerId: resolvedSellerId,
+        purpose: "LISTING_POST_FEE",
+        provider: "TXSURE",
+        paymentReference,
+        amount: amountDue.toFixed(2),
+        channel: "TXSURE",
+        status: "PENDING",
+        receivingAccountNumber: "TXSure Gateway",
+      })
+      .returning();
+
+    let session;
+    try {
+      session = await createTxsureCheckoutSession({
+        db: this.db,
+        userId: resolvedSellerId,
+        amount: amountDue,
+        paymentId: payment.id,
+        paymentReference,
+        purpose: "LISTING_POST_FEE",
+        entityId: product.id,
+        returnPath: input.returnPath || "/activity",
+        webBaseUrl: input.webBaseUrl,
+        metadata: {
+          productId: product.id,
+          productTitle: product.title.slice(0, 80),
+        },
+      });
+    } catch (err) {
+      await this.db
+        .update(payments)
+        .set({ status: "REJECTED", updatedAt: new Date() })
+        .where(eq(payments.id, payment.id));
+      throw err;
+    }
+
+    const [updatedPayment] = await this.db
+      .update(payments)
+      .set({
+        gatewayCheckoutUrl: session.checkoutUrl,
+        gatewayTransactionId: session.id,
+        gatewayMetadata: {
+          reference: session.reference,
+          txsureStatus: session.status,
+          expiresAt: session.expiresAt,
+        },
+        updatedAt: new Date(),
+      })
+      .where(eq(payments.id, payment.id))
+      .returning();
+
+    await recordAuditLog({
+      db: this.db,
+      actorId: resolvedSellerId,
+      action: "POSTING_FEE_TXSURE_SESSION_CREATED",
+      targetType: "payment",
+      targetId: payment.id,
+      metadata: {
+        productId: product.id,
+        amountDue,
+        txsureSessionId: session.id,
+        txsureReference: session.reference,
+      },
+    });
+
+    return {
+      success: true,
+      checkoutUrl: session.checkoutUrl,
+      txsureSessionId: session.id,
+      txsureReference: session.reference,
+      payment: updatedPayment,
+      amountDue,
+      publishedImmediately: false,
     };
   }
 

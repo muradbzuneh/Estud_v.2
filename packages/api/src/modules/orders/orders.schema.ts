@@ -14,12 +14,20 @@ export const checkoutWithEscrowSchema = z.object({
     "AWASH_BIRR",
     "BOA_TRANSFER",
     "CHAPA",
+    "TXSURE",
     "OTHER_BANK",
   ]).default("TELEBIRR"),
   bankTransactionReference: z.string().min(1, "Please enter your bank or mobile transaction reference code"),
   screenshotUrl: z.string().optional(),
   senderAccountOrPhone: z.string().optional(),
   notes: z.string().optional(),
+  termsAccepted: z.boolean().default(true),
+});
+
+export const initiateTxsureEscrowSchema = z.object({
+  productId: z.string(),
+  returnPath: z.string().optional(),
+  webBaseUrl: z.string().url().optional(),
   termsAccepted: z.boolean().default(true),
 });
 

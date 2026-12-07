@@ -7,6 +7,7 @@ import {
   adminListPaymentsFilterSchema,
   adminListPayoutsFilterSchema,
   updatePlatformSettingsSchema,
+  syncTxsurePaymentSchema,
 } from "./finance.schema";
 
 export const financeRouter = router({
@@ -60,6 +61,13 @@ export const financeRouter = router({
     .query(async ({ ctx, input }) => {
       const service = new FinanceService(ctx.db);
       return service.adminListPayouts(input);
+    }),
+
+  syncTxsurePayment: publicProcedure
+    .input(syncTxsurePaymentSchema)
+    .mutation(async ({ ctx, input }) => {
+      const service = new FinanceService(ctx.db);
+      return service.syncTxsurePayment(input);
     }),
 });
 

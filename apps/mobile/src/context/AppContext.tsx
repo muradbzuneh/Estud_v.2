@@ -7,6 +7,10 @@ import { Language, Translations, translations } from "../i18n/translations";
 import { showSuccessToast, showErrorToast, showInfoToast, showUpdateToast } from "../utils/toast";
 import {
   checkoutWithEscrowMobile,
+  initiateTxsureEscrowMobile,
+  initiatePostingFeeTxsureMobile,
+  initiateExchangeFeeTxsureMobile,
+  syncTxsurePaymentMobile,
   fetchLiveProductsMobile,
   fetchLiveBroadcastsMobile,
   submitProductMobile,
@@ -71,6 +75,10 @@ export interface EscrowOrder {
   transactionReference?: string;
   screenshotUrl?: string;
   rejectionReason?: string;
+  gatewayCheckoutUrl?: string | null;
+  gatewayPaymentId?: string | null;
+  gatewayPaymentStatus?: string | null;
+  gatewayProvider?: string | null;
   decidedAt?: number;
   status: "payment_pending" | "secured" | "at_hub" | "ready_inspection" | "completed" | "rejected" | "disputed";
   createdAt: string;
@@ -294,6 +302,23 @@ interface AppContextType {
   // Escrow Orders & Expiration
   orders: EscrowOrder[];
   createOrder: (order: Omit<EscrowOrder, "id" | "orderNumber" | "secretPin" | "expiresAt" | "expiresFormatted" | "status" | "createdAt">) => EscrowOrder;
+  initiateTxsureEscrowOrder: (productId: string) => Promise<{
+    checkoutUrl: string;
+    orderNumber: string;
+    txsureReference?: string;
+    paymentId?: string;
+  }>;
+  initiatePostingFeeTxsure: (productId: string) => Promise<{
+    checkoutUrl: string | null;
+    txsureReference?: string;
+    publishedImmediately?: boolean;
+  }>;
+  initiateExchangeFeeTxsure: (exchangeId: string) => Promise<{
+    checkoutUrl: string | null;
+    txsureReference?: string;
+    confirmedImmediately?: boolean;
+  }>;
+  syncTxsurePayment: (payload: { paymentId?: string; sessionId?: string }) => Promise<any>;
   completeOrder: (orderId: string) => void;
 
   // Notifications
@@ -675,6 +700,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
           isExpired: false,
           transactionReference: o.payments?.[0]?.paymentReference,
           rejectionReason,
+          gatewayCheckoutUrl: o.payments?.[0]?.gatewayCheckoutUrl || null,
+          gatewayPaymentId: o.payments?.[0]?.id || null,
+          gatewayPaymentStatus: o.payments?.[0]?.status || null,
+          gatewayProvider: o.payments?.[0]?.provider || null,
           decidedAt,
           status: mappedStatus,
           createdAt: o.createdAt
@@ -1292,6 +1321,43 @@ export function AppProvider({ children }: { children: ReactNode }) {
     );
   };
 
+  const initiateTxsureEscrowOrder = async (productId: string) => {
+    const res = await initiateTxsureEscrowMobile({ productId, returnPath: "/activity", termsAccepted: true });
+    await refreshLiveOrders();
+    return {
+      checkoutUrl: res.checkoutUrl as string,
+      orderNumber: res.orderNumber as string,
+      txsureReference: res.txsureReference as string | undefined,
+      paymentId: res.payment?.id as string | undefined,
+    };
+  };
+
+  const initiatePostingFeeTxsure = async (productId: string) => {
+    const res = await initiatePostingFeeTxsureMobile({ productId, returnPath: "/activity" });
+    await refreshMyListings();
+    return {
+      checkoutUrl: (res.checkoutUrl as string | null) ?? null,
+      txsureReference: res.txsureReference as string | undefined,
+      publishedImmediately: Boolean(res.publishedImmediately),
+    };
+  };
+
+  const initiateExchangeFeeTxsure = async (exchangeId: string) => {
+    const res = await initiateExchangeFeeTxsureMobile({ exchangeId, returnPath: "/activity" });
+    await refreshLiveExchanges();
+    return {
+      checkoutUrl: (res.checkoutUrl as string | null) ?? null,
+      txsureReference: res.txsureReference as string | undefined,
+      confirmedImmediately: Boolean(res.confirmedImmediately),
+    };
+  };
+
+  const syncTxsurePayment = async (payload: { paymentId?: string; sessionId?: string }) => {
+    const res = await syncTxsurePaymentMobile(payload);
+    await Promise.all([refreshLiveOrders(), refreshMyListings(), refreshLiveExchanges()]);
+    return res;
+  };
+
   const submitPostingFee = async (payload: {
     productId: string;
     channel: "TELEBIRR" | "CBE_BIRR" | "CBE_TRANSFER" | "CHAPA" | "OTHER_BANK";
@@ -1396,6 +1462,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setSelectedProduct,
         orders,
         createOrder,
+        initiateTxsureEscrowOrder,
+        initiatePostingFeeTxsure,
+        initiateExchangeFeeTxsure,
+        syncTxsurePayment,
         completeOrder,
         notifications,
         isNotificationsModalVisible,

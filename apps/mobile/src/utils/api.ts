@@ -42,6 +42,9 @@ export interface MobilePlatformSettings {
   telebirrAccount: string;
   cbeAccount: string;
   escrowTimeoutHours?: number;
+  enabledPaymentProviders?: string[];
+  txsureConfigured?: boolean;
+  txsureUrl?: string;
 }
 
 export interface MobileExchangePayload {
@@ -361,6 +364,61 @@ export async function checkoutWithEscrowMobile(payload: MobileCheckoutPayload) {
       termsAccepted: payload.termsAccepted ?? true,
     },
     "Server rejected checkout submission."
+  );
+}
+
+export async function initiateTxsureEscrowMobile(payload: {
+  productId: string;
+  returnPath?: string;
+  termsAccepted?: boolean;
+}) {
+  return postTrpcMutation(
+    "orders.initiateTxsureEscrowCheckout",
+    {
+      productId: payload.productId,
+      returnPath: payload.returnPath || "/activity",
+      termsAccepted: payload.termsAccepted ?? true,
+    },
+    "Failed to start TXSure checkout session."
+  );
+}
+
+export async function initiatePostingFeeTxsureMobile(payload: {
+  productId: string;
+  returnPath?: string;
+}) {
+  return postTrpcMutation(
+    "products.initiatePostingFeeCheckout",
+    {
+      productId: payload.productId,
+      returnPath: payload.returnPath || "/activity",
+    },
+    "Failed to start TXSure posting fee checkout."
+  );
+}
+
+export async function initiateExchangeFeeTxsureMobile(payload: {
+  exchangeId: string;
+  returnPath?: string;
+}) {
+  return postTrpcMutation(
+    "exchanges.initiateExchangeFeeCheckout",
+    {
+      exchangeId: payload.exchangeId,
+      returnPath: payload.returnPath || "/activity",
+    },
+    "Failed to start TXSure exchange fee checkout."
+  );
+}
+
+export async function syncTxsurePaymentMobile(payload: {
+  paymentId?: string;
+  sessionId?: string;
+}) {
+  return postTrpcMutation(
+    "finance.syncTxsurePayment",
+    payload,
+    "Failed to sync TXSure payment status."
   );
 }
 

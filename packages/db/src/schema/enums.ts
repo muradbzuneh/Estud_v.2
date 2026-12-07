@@ -40,6 +40,7 @@ export const paymentPurposeEnum = pgEnum("payment_purpose", [
 
 export const paymentProviderEnum = pgEnum("payment_provider", [
   "MANUAL_RECEIPT",
+  "TXSURE",
   "CHAPA",
   "TELEBIRR_API",
   "CBE_API",
@@ -82,6 +83,7 @@ export const paymentChannelEnum = pgEnum("payment_channel", [
   "AWASH_BIRR",
   "BOA_TRANSFER",
   "CHAPA",
+  "TXSURE",
   "OTHER_BANK",
 ]);
 

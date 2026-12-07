@@ -7,6 +7,7 @@ export const paymentChannels = [
   "AWASH_BIRR",
   "BOA_TRANSFER",
   "CHAPA",
+  "TXSURE",
   "OTHER_BANK",
 ] as const;
 
@@ -71,6 +72,11 @@ export const adminListPayoutsFilterSchema = z.object({
   status: z.enum(["ALL", "PENDING", "PROCESSING", "COMPLETED", "FAILED", "PAUSED_DISPUTE"]).default("ALL"),
   page: z.number().int().min(1).default(1),
   pageSize: z.number().int().min(1).max(100).default(10),
+});
+
+export const syncTxsurePaymentSchema = z.object({
+  paymentId: z.string().uuid().optional(),
+  sessionId: z.string().min(1).optional(),
 });
 
 
