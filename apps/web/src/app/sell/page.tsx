@@ -133,7 +133,7 @@ export default function SellPage() {
     }
 
     if (!showSellerContact && !allowInAppP2P) {
-      setErrorMessage("Please enable at least one trade option: Direct Contact or In-App P2P SafeTrade.");
+      setErrorMessage("Please enable at least one option: Direct Contact or Protected Online Checkout.");
       return;
     }
 
@@ -171,7 +171,7 @@ export default function SellPage() {
         fair: "FAIR",
       };
 
-      await submitListingMutation.mutateAsync({
+      const res = await submitListingMutation.mutateAsync({
         title: title.trim(),
         description: description.trim() || `Pre-owned ${title.trim()} on ${campus}.`,
         categoryId: activeCatId,
@@ -190,7 +190,14 @@ export default function SellPage() {
         sellerContactAddress: sellerContactAddress.trim() || undefined,
         allowInAppP2P,
         termsAccepted: true,
+        initiatePayment: true,
+        webBaseUrl: typeof window !== "undefined" ? window.location.origin : undefined,
       });
+
+      if ((res as any)?.checkoutUrl) {
+        window.location.href = (res as any).checkoutUrl;
+        return;
+      }
 
       setIsSubmitting(false);
       setIsSuccess(true);
@@ -250,10 +257,10 @@ export default function SellPage() {
 
             <div>
               <h2 className="text-2xl font-bold text-slate-900">
-                Listing Submitted for Online Acceptance!
+                Listing Submitted for Review!
               </h2>
               <p className="mt-2 text-xs sm:text-sm text-slate-600 leading-relaxed font-normal">
-                Your item <strong className="text-slate-900">"{title}"</strong> is awaiting admin online review. Once accepted, pay the posting fee in <strong>Activity</strong> to go live.
+                Your item <strong className="text-slate-900">"{title}"</strong> has been sent to Admin for quick approval before going live.
               </p>
             </div>
 
@@ -283,7 +290,7 @@ export default function SellPage() {
                 onClick={() => router.push("/activity")}
                 className="rounded-xl bg-brand-600 hover:bg-brand-500 px-6 py-3 text-xs font-semibold text-white transition cursor-pointer"
               >
-                Track &amp; Pay Fee in Activity
+                Track Status in Activity
               </button>
               <button
                 onClick={() => {
@@ -559,10 +566,19 @@ export default function SellPage() {
                     <CleanCircleCheck
                       accent="emerald"
                       checked={allowInAppP2P}
-                      label="Allow In-App P2P SafeTrade Escrow"
+                      label="Allow Protected Online Checkout"
                       onChange={() => setAllowInAppP2P((v) => !v)}
                     />
                   </div>
+
+                  {estimatedPostingFee > 0 && (
+                    <div className="rounded-2xl bg-emerald-50/70 border border-emerald-200/80 px-4 py-3 text-xs text-slate-700 flex items-center justify-between">
+                      <span>
+                        One-Time Listing Fee ({feeType === "FIXED" ? `ETB ${feeValue.toFixed(2)} flat` : `${feeValue}%`})
+                      </span>
+                      <strong className="text-[#059669]">ETB {estimatedPostingFee.toFixed(2)} via TXSure</strong>
+                    </div>
+                  )}
 
                   {/* Terms Acceptance */}
                   <div className="space-y-1.5">
@@ -607,7 +623,10 @@ export default function SellPage() {
                         </span>
                       ) : (
                         <>
-                          Submit Listing <ArrowRight className="h-4 w-4" />
+                          {estimatedPostingFee > 0
+                            ? `Submit & Pay ETB ${estimatedPostingFee.toFixed(2)}`
+                            : "Submit Listing"}{" "}
+                          <ArrowRight className="h-4 w-4" />
                         </>
                       )}
                     </button>

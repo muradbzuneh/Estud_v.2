@@ -28,10 +28,9 @@ import {
 } from "@estud/db";
 import { recordAuditLog } from "../../core/audit";
 import { resolveRealAdminId, resolveRealStudentId } from "../../core/admin-resolver";
-import { filterAndBackupExpiredActivity } from "../../core/activity-retention";
-import { cloudinary } from "../../core/cloudinary";
+import { cloudinary, ensureCloudinaryConfigured } from "../../core/cloudinary";
 import { calculateCustomFee, getPlatformSettings } from "../../core/fee-engine";
-import { createTxsureCheckoutSession } from "../../core/txsure";
+import { createTxsureCheckoutSession, isTxsureConfigured } from "../../core/txsure";
 import type { z } from "zod";
 import type {
   listProductsFilterSchema,
@@ -67,25 +66,128 @@ export class ProductsService {
   constructor(private db: EstudDatabase) {}
 
   private async uploadImagesToCloudinary(rawImages: string[]): Promise<string[]> {
+    const cfg = ensureCloudinaryConfigured();
+    const hasCloudinary = Boolean(cfg.cloud_name && cfg.api_key && cfg.api_secret);
     const processed: string[] = [];
+
     for (const img of rawImages) {
-      if (img && (img.startsWith("data:") || img.length > 500)) {
-        try {
-          const uploadRes = await cloudinary.uploader.upload(img, {
-            folder: "estud/products",
-            timeout: 12000,
-            transformation: [{ width: 1000, crop: "limit", quality: "auto" }],
-          });
-          processed.push(uploadRes.secure_url);
-        } catch (err) {
-          console.error("[ProductsService] Cloudinary upload failed:", err);
+      if (!img) continue;
+      if (img.startsWith("http://") || img.startsWith("https://")) {
+        processed.push(img);
+        continue;
+      }
+
+      if (img.startsWith("data:") || img.length > 500) {
+        if (hasCloudinary) {
+          try {
+            const uploadRes = await cloudinary.uploader.upload(img, {
+              folder: "estud/products",
+              timeout: 25000,
+              transformation: [{ width: 1000, crop: "limit", quality: "auto" }],
+            });
+            processed.push(uploadRes.secure_url);
+            continue;
+          } catch (err) {
+            console.error("[ProductsService] Cloudinary upload failed:", err);
+          }
+        }
+        // Preserve valid data URI if small enough rather than discarding the user's real photo
+        if (img.startsWith("data:image/") && img.length < 1_500_000) {
+          processed.push(img);
+        } else {
           processed.push(DEFAULT_PRODUCT_PLACEHOLDER);
         }
-      } else if (img) {
+      } else {
         processed.push(img);
       }
     }
     return processed;
+  }
+
+  private async createInitialPostingFeeCheckout(params: {
+    sellerId: string;
+    productId: string;
+    productTitle: string;
+    amountDue: number;
+    returnPath?: string;
+    webBaseUrl?: string;
+  }) {
+    const paymentReference = `EST-POST-${Date.now().toString(36).toUpperCase()}`;
+    const [payment] = await this.db
+      .insert(payments)
+      .values({
+        productId: params.productId,
+        payerId: params.sellerId,
+        purpose: "LISTING_POST_FEE",
+        provider: "TXSURE",
+        paymentReference,
+        amount: params.amountDue.toFixed(2),
+        channel: "TXSURE",
+        status: "PENDING",
+        receivingAccountNumber: "TXSure Gateway",
+      })
+      .returning();
+
+    let session;
+    try {
+      session = await createTxsureCheckoutSession({
+        db: this.db,
+        userId: params.sellerId,
+        amount: params.amountDue,
+        paymentId: payment.id,
+        paymentReference,
+        purpose: "LISTING_POST_FEE",
+        entityId: params.productId,
+        returnPath: params.returnPath || "/activity",
+        webBaseUrl: params.webBaseUrl,
+        metadata: {
+          productId: params.productId,
+          productTitle: params.productTitle.slice(0, 80),
+        },
+      });
+    } catch (err) {
+      await this.db
+        .update(payments)
+        .set({ status: "REJECTED", updatedAt: new Date() })
+        .where(eq(payments.id, payment.id));
+      throw err;
+    }
+
+    const [updatedPayment] = await this.db
+      .update(payments)
+      .set({
+        gatewayCheckoutUrl: session.checkoutUrl,
+        gatewayTransactionId: session.id,
+        gatewayMetadata: {
+          reference: session.reference,
+          txsureStatus: session.status,
+          expiresAt: session.expiresAt,
+        },
+        updatedAt: new Date(),
+      })
+      .where(eq(payments.id, payment.id))
+      .returning();
+
+    await recordAuditLog({
+      db: this.db,
+      actorId: params.sellerId,
+      action: "POSTING_FEE_TXSURE_SESSION_CREATED",
+      targetType: "payment",
+      targetId: payment.id,
+      metadata: {
+        productId: params.productId,
+        amountDue: params.amountDue,
+        txsureSessionId: session.id,
+        txsureReference: session.reference,
+      },
+    });
+
+    return {
+      checkoutUrl: session.checkoutUrl,
+      txsureSessionId: session.id,
+      txsureReference: session.reference,
+      payment: updatedPayment,
+    };
   }
 
   async list(input: z.infer<typeof listProductsFilterSchema>) {
@@ -140,7 +242,10 @@ export class ProductsService {
       sellerContactAddress: item.showSellerContact ? item.sellerContactAddress : null,
       images: (item.images || []).map((img) => ({
         ...img,
-        imageUrl: img.imageUrl && img.imageUrl.length > 4000 ? DEFAULT_PRODUCT_PLACEHOLDER : img.imageUrl,
+        imageUrl:
+          img.imageUrl && !img.imageUrl.startsWith("data:") && img.imageUrl.length > 4000
+            ? DEFAULT_PRODUCT_PLACEHOLDER
+            : img.imageUrl,
       })),
     }));
 
@@ -242,14 +347,14 @@ export class ProductsService {
       Number(settings.postingFeeValue)
     );
 
-    // 4. Insert Product (Always starts in PENDING_VALUATION; requires Admin online acceptance + posting fee)
+    // 4. Insert Product (Uses global platform posting fee; requires Admin review to publish)
     const [newProduct] = await this.db
       .insert(products)
       .values({
         sellerId,
         categoryId: category.id,
         title: input.title,
-        description: input.description || `${input.title} - Listed via Bekise Mobile Campus Marketplace`,
+        description: input.description || `${input.title} - Listed via Bekise Campus Marketplace`,
         condition: input.condition,
         proposedPrice: input.price.toFixed(2),
         approvedItemValue: input.price.toFixed(2),
@@ -258,6 +363,7 @@ export class ProductsService {
         postingFeeValue: feeCalc.feeValue.toFixed(2),
         commissionRate: feeCalc.effectiveRate.toFixed(4),
         commissionAmount: feeCalc.feeAmount.toFixed(2),
+        postingFeePaidAt: feeCalc.feeAmount <= 0 ? new Date() : null,
         status: "PENDING_VALUATION",
         campusId,
         institutionId,
@@ -329,10 +435,40 @@ export class ProductsService {
 
     listCache.clear();
 
+    let paymentInfo: {
+      checkoutUrl: string | null;
+      txsureSessionId?: string;
+      txsureReference?: string;
+      paymentId?: string;
+    } = { checkoutUrl: null };
+
+    if (feeCalc.feeAmount > 0 && input.initiatePayment !== false && isTxsureConfigured()) {
+      try {
+        const res = await this.createInitialPostingFeeCheckout({
+          sellerId,
+          productId: newProduct.id,
+          productTitle: newProduct.title,
+          amountDue: feeCalc.feeAmount,
+          returnPath: "/activity",
+          webBaseUrl: input.webBaseUrl,
+        });
+        paymentInfo = {
+          checkoutUrl: res.checkoutUrl,
+          txsureSessionId: res.txsureSessionId,
+          txsureReference: res.txsureReference,
+          paymentId: res.payment.id,
+        };
+      } catch (err) {
+        console.warn("[ProductsService] Initial TXSure checkout session error:", err);
+      }
+    }
+
     return {
       ...newProduct,
       images: processedImages.map((url, i) => ({ imageUrl: url, isPrimary: i === 0 })),
       category,
+      postingFeeAmount: feeCalc.feeAmount,
+      ...paymentInfo,
     };
   }
 
@@ -411,6 +547,7 @@ export class ProductsService {
         postingFeeValue: feeCalc.feeValue.toFixed(2),
         commissionRate: feeCalc.effectiveRate.toFixed(4),
         commissionAmount: feeCalc.feeAmount.toFixed(2),
+        postingFeePaidAt: feeCalc.feeAmount <= 0 ? new Date() : null,
         isExchangeEligible: input.isExchangeEligible,
         isEducationalMaterial: input.isEducationalMaterial,
         status: "PENDING_VALUATION",
@@ -473,10 +610,42 @@ export class ProductsService {
       action: "LISTING_SUBMITTED",
       targetType: "product",
       targetId: newProduct.id,
-      metadata: { proposedPrice: input.proposedPrice },
+      metadata: { proposedPrice: input.proposedPrice, postingFeeAmount: feeCalc.feeAmount },
     });
 
-    return newProduct;
+    let paymentInfo: {
+      checkoutUrl: string | null;
+      txsureSessionId?: string;
+      txsureReference?: string;
+      paymentId?: string;
+    } = { checkoutUrl: null };
+
+    if (feeCalc.feeAmount > 0 && input.initiatePayment !== false && isTxsureConfigured()) {
+      try {
+        const res = await this.createInitialPostingFeeCheckout({
+          sellerId,
+          productId: newProduct.id,
+          productTitle: newProduct.title,
+          amountDue: feeCalc.feeAmount,
+          returnPath: "/activity",
+          webBaseUrl: input.webBaseUrl,
+        });
+        paymentInfo = {
+          checkoutUrl: res.checkoutUrl,
+          txsureSessionId: res.txsureSessionId,
+          txsureReference: res.txsureReference,
+          paymentId: res.payment.id,
+        };
+      } catch (err) {
+        console.warn("[ProductsService] Initial TXSure checkout session error:", err);
+      }
+    }
+
+    return {
+      ...newProduct,
+      postingFeeAmount: feeCalc.feeAmount,
+      ...paymentInfo,
+    };
   }
 
   /**
@@ -581,6 +750,12 @@ export class ProductsService {
     const resolvedAdminId = await resolveRealAdminId(this.db, adminId);
     const product = await this.db.query.products.findFirst({
       where: eq(products.id, input.productId),
+      with: {
+        payments: {
+          orderBy: [desc(payments.createdAt)],
+          limit: 5,
+        },
+      },
     });
 
     if (!product) {
@@ -588,12 +763,20 @@ export class ProductsService {
     }
 
     const postingFeeDue = Number(product.commissionAmount || 0);
-    const feeSettled = Boolean(product.postingFeePaidAt) || postingFeeDue <= 0;
-    const nextStatus = feeSettled ? "APPROVED" : "ACCEPTED_AWAITING_FEE";
+    const hasVerifiedPayment = (product.payments || []).some(
+      (p) => p.purpose === "LISTING_POST_FEE" && p.status === "VERIFIED"
+    );
+    const feeSettled = Boolean(product.postingFeePaidAt) || hasVerifiedPayment || postingFeeDue <= 0;
+    // Once admin approves: publish immediately if fee is already paid/0; otherwise mark FEE_SUBMITTED (waiting for TXSure payment confirmation, no admin send-back needed)
+    const nextStatus = feeSettled ? "APPROVED" : "FEE_SUBMITTED";
 
     await this.db
       .update(products)
-      .set({ status: nextStatus, updatedAt: new Date() })
+      .set({
+        status: nextStatus,
+        postingFeePaidAt: feeSettled ? product.postingFeePaidAt || new Date() : product.postingFeePaidAt,
+        updatedAt: new Date(),
+      })
       .where(eq(products.id, input.productId));
 
     await this.db.insert(listingApprovals).values({
@@ -604,17 +787,17 @@ export class ProductsService {
         input.feedbackMessage ||
         (feeSettled
           ? "Approved and published to marketplace."
-          : "Product accepted online. Awaiting seller posting fee payment."),
+          : "Approved by admin. Waiting for TXSure fee confirmation to go live."),
     });
 
     if (product.sellerId) {
       try {
         await this.db.insert(notifications).values({
           userId: product.sellerId,
-          title: feeSettled ? "Listing Published Live" : "Accepted Online • Pay Posting Fee",
+          title: feeSettled ? "Listing Published Live" : "Listing Approved • Confirming Payment",
           body: feeSettled
-            ? `"${product.title}" is now live in the student marketplace.${input.feedbackMessage ? ` Note: ${input.feedbackMessage}` : ""}`
-            : `"${product.title}" is accepted online! Complete the ETB ${postingFeeDue.toFixed(2)} posting fee to publish.`,
+            ? `"${product.title}" is now live in the marketplace.${input.feedbackMessage ? ` Note: ${input.feedbackMessage}` : ""}`
+            : `"${product.title}" was approved! It will go live automatically as soon as your ETB ${postingFeeDue.toFixed(2)} fee payment confirms.`,
           type: "LISTING",
           data: { productId: product.id, status: nextStatus, postingFeeDue },
         });
@@ -626,9 +809,10 @@ export class ProductsService {
     await recordAuditLog({
       db: this.db,
       actorId: resolvedAdminId,
-      action: feeSettled ? "LISTING_APPROVED" : "LISTING_ACCEPTED_AWAITING_FEE",
+      action: feeSettled ? "LISTING_APPROVED" : "LISTING_APPROVED_AWAITING_PAYMENT_CONFIRM",
       targetType: "product",
       targetId: input.productId,
+      metadata: { adminNotes: input.adminNotes },
     });
 
     return { success: true, status: nextStatus };
@@ -771,13 +955,14 @@ export class ProductsService {
     }
 
     if (
+      product.status !== "PENDING_VALUATION" &&
       product.status !== "ACCEPTED_AWAITING_FEE" &&
       product.status !== "VALUED" &&
       product.status !== "FEE_SUBMITTED"
     ) {
       throw new TRPCError({
         code: "BAD_REQUEST",
-        message: "This listing must be accepted online before paying the posting fee.",
+        message: "Posting fee payment is only available for pending listings.",
       });
     }
 
@@ -792,14 +977,18 @@ export class ProductsService {
     if (amountDue <= 0) {
       await this.db
         .update(products)
-        .set({ status: "APPROVED", postingFeePaidAt: new Date(), updatedAt: new Date() })
+        .set({
+          status: product.status === "PENDING_VALUATION" ? "PENDING_VALUATION" : "APPROVED",
+          postingFeePaidAt: new Date(),
+          updatedAt: new Date(),
+        })
         .where(eq(products.id, product.id));
       listCache.clear();
       return {
         success: true,
         checkoutUrl: null,
         amountDue: 0,
-        publishedImmediately: true,
+        publishedImmediately: product.status !== "PENDING_VALUATION",
       };
     }
 
@@ -959,6 +1148,10 @@ export class ProductsService {
               },
             },
           },
+          payments: {
+            orderBy: [desc(payments.createdAt)],
+            limit: 3,
+          },
         },
       }),
       this.db
@@ -971,7 +1164,10 @@ export class ProductsService {
       ...item,
       images: (item.images || []).map((img) => ({
         ...img,
-        imageUrl: img.imageUrl && img.imageUrl.length > 4000 ? DEFAULT_PRODUCT_PLACEHOLDER : img.imageUrl,
+        imageUrl:
+          img.imageUrl && !img.imageUrl.startsWith("data:") && img.imageUrl.length > 4000
+            ? DEFAULT_PRODUCT_PLACEHOLDER
+            : img.imageUrl,
       })),
     }));
 
@@ -1561,14 +1757,14 @@ export class ProductsService {
   }
 
   /**
-   * Mobile: List recent listings submitted by a student (retains approved/rejected cards for 7 days, then backs up & removes)
+   * Mobile: List all listings submitted by a student (preserves full history including rejected/pending/published)
    */
   async listMobileSubmittedListings(sellerId?: string) {
     const resolvedSellerId = await resolveRealStudentId(this.db, sellerId);
 
     const rows = await this.db.query.products.findMany({
       where: eq(products.sellerId, resolvedSellerId),
-      limit: 30,
+      limit: 100,
       orderBy: [desc(products.createdAt)],
       with: {
         images: true,
@@ -1590,36 +1786,6 @@ export class ProductsService {
       },
     });
 
-    return filterAndBackupExpiredActivity({
-      db: this.db,
-      items: rows,
-      actorId: resolvedSellerId,
-      targetType: "product",
-      backupAction: "ACTIVITY_LISTING_BACKED_UP",
-      isDecided: (p) =>
-        p.status === "APPROVED" || p.status === "REJECTED" || p.status === "ARCHIVED",
-      getDecidedAt: (p) =>
-        p.approvals?.[0]?.approvedAt ?? p.updatedAt ?? p.createdAt,
-      buildBackupSnapshot: (p) => ({
-        title: p.title,
-        status: p.status,
-        proposedPrice: p.proposedPrice,
-        approvedItemValue: p.approvedItemValue,
-        feedback: p.approvals?.[0]?.feedbackMessage,
-        createdAt: p.createdAt,
-      }),
-      onExpired: async (expired) => {
-        const rejectedIds = expired
-          .filter((p) => p.status === "REJECTED")
-          .map((p) => p.id);
-        if (rejectedIds.length > 0) {
-          await this.db
-            .update(products)
-            .set({ status: "ARCHIVED", updatedAt: new Date() })
-            .where(inArray(products.id, rejectedIds));
-          listCache.clear();
-        }
-      },
-    });
+    return rows;
   }
 }

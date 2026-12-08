@@ -6,7 +6,7 @@ import { Footer } from "@/components/footer";
 
 export const metadata = {
   title: "Privacy Policy | Bekise Ethiopian Campus Marketplace",
-  description: "How Bekise protects student privacy, escrow credentials, and educational transaction data.",
+  description: "How Bekise protects student privacy, checkout details, and transaction data.",
 };
 
 export default function PrivacyPolicyPage() {
@@ -57,7 +57,7 @@ export default function PrivacyPolicyPage() {
                 <strong>Student Identification:</strong> Full name, university email address (e.g., student@aau.edu.et or personal email), campus location, and optional Ethiopian phone number (e.g. 09xxxxxxxx) for Telebirr/CBE payment receipt matching.
               </li>
               <li>
-                <strong>Marketplace &amp; Escrow Activity:</strong> Listings submitted, item valuations, condition photos, physical hub inspection choices, and payment transaction references submitted for admin escrow verification.
+                <strong>Marketplace Activity:</strong> Listings submitted, item details, condition photos, campus pickup choices, and payment references submitted for verification.
               </li>
               <li>
                 <strong>Trader Credentials (Optional KYC):</strong> Any student or trader may optionally submit Student ID, National ID, Telegram/WhatsApp handle, and payout account info for a Verified Trader badge. Unverified accounts can still list items in Beta.
@@ -75,15 +75,15 @@ export default function PrivacyPolicyPage() {
             <p>We use student data solely to deliver trust and security in peer-to-peer campus commerce:</p>
             <ul className="list-disc pl-5 space-y-2">
               <li>Verifying student identity and enforcing campus anti-fraud measures.</li>
-              <li>Holding buyer payment proof safely in escrow pending physical item inspection.</li>
-              <li>Sending transactional notifications regarding order verification, PIN unlocking, and delivery status.</li>
+              <li>Holding buyer payment safely under Buyer Protection pending item check.</li>
+              <li>Sending notifications regarding order verification, pickup codes, and handover status.</li>
               <li>We <strong>never sell, lease, or monetize</strong> student data to third-party marketing companies.</li>
             </ul>
           </section>
 
           <section className="space-y-3">
             <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-              <CheckCircle2 className="h-5 w-5 text-emerald-500" /> 4. Escrow PIN &amp; Payment Proof Security
+              <CheckCircle2 className="h-5 w-5 text-emerald-500" /> 4. Pickup Code &amp; Payment Proof Security
             </h2>
             <p>
               Telebirr and CBE transaction screenshots submitted by students are stored securely on our enterprise Cloudinary CDN storage and are only accessible by vetted Bekise administrative personnel for payment matching. Secret 4-digit inspection PINs remain locked until payment receipt approval.

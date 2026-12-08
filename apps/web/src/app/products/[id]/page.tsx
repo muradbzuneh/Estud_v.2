@@ -289,7 +289,7 @@ export default function ProductDetailPage() {
         specs: [
           { label: "Item Condition", value: dbProd.condition },
           { label: "Campus Location", value: dbProd.campus?.name || "Campus Gate Hub" },
-          { label: "Exchange / Barter", value: dbProd.isExchangeEligible ? "Open for trade" : "Cash purchase only" },
+          { label: "Item Swap", value: dbProd.isExchangeEligible ? "Open for swap" : "Cash purchase only" },
         ],
       }
     : FALLBACK_CATALOG[productId] || {
@@ -333,10 +333,10 @@ export default function ProductDetailPage() {
                 </div>
                 <div className="flex-1">
                   <h3 className="text-xs font-bold text-slate-900">
-                    Direct Deal or Optional P2P SafeTrade Escrow
+                    Direct Contact or Protected Checkout
                   </h3>
                   <p className="mt-0.5 text-[11px] text-slate-600 leading-relaxed">
-                    Meet near <span className="font-semibold text-slate-900">{product.campus}</span> or use optional in-app P2P SafeTrade where funds are held safely until mutual handover PIN confirmation.
+                    Meet near <span className="font-semibold text-slate-900">{product.campus}</span> or pay safely in the app where your money is protected until you check the item and confirm your pickup code.
                   </p>
                   <div className="mt-2 flex flex-wrap gap-3 text-[11px] font-semibold text-brand-700">
                     <span className="flex items-center gap-1"><Check className="h-3.5 w-3.5" /> 0% Buyer Markup</span>
@@ -430,7 +430,7 @@ export default function ProductDetailPage() {
                     type="button"
                     onClick={() => setIsMapOpen(true)}
                     className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-brand-600 bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200/60 transition cursor-pointer"
-                    title="View Campus SafeTrade Hub on Google Map"
+                    title="View Campus Pickup Hub on Google Map"
                   >
                     <MapPin className="h-3.5 w-3.5 text-brand-600" />
                     <span className="font-medium underline underline-offset-2">{product.campus}</span>
@@ -456,7 +456,7 @@ export default function ProductDetailPage() {
                   )}
                 </div>
                 <div className="mt-1 flex items-center justify-between text-[11px] text-muted-foreground">
-                  <span>In-App P2P Escrow Fee:</span>
+                  <span>Protection Service Fee:</span>
                   <span className="font-semibold text-emerald-600">
                     {escrowFee <= 0 ? "ETB 0 (Buyer pays item price only)" : `+ETB ${escrowFee.toLocaleString()}`}
                   </span>
@@ -510,7 +510,7 @@ export default function ProductDetailPage() {
                 </div>
               ) : (
                 <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/60 text-[11px] text-slate-500">
-                  Seller contact is hidden — trade securely via In-App P2P SafeTrade below.
+                  Seller phone number is hidden — buy safely using Protected Checkout below.
                 </div>
               )}
 
@@ -521,7 +521,7 @@ export default function ProductDetailPage() {
                     onClick={() => setIsCheckoutOpen(true)}
                     className="w-full h-11 rounded-full bg-[#F97316] hover:bg-[#EA580C] text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md shadow-orange-500/20 transition cursor-pointer"
                   >
-                    <Lock className="h-4 w-4" /> Buy via In-App P2P SafeTrade
+                    <Lock className="h-4 w-4" /> Buy with Buyer Protection
                   </button>
                 )}
 

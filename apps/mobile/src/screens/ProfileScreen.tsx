@@ -198,8 +198,8 @@ export function ProfileScreen() {
           </Text>
           <Text style={[styles.guestSubtitle, { color: colors.textSecondary }]}>
             {language === "am"
-              ? "የ100% ሴፍ ትሬድ ኤስክሮው ጥበቃን ይክፈቱ እና ዕቃዎችን በካምፓስ ይሽጡ።"
-              : "Unlock 100% SafeTrade Buyer Protection, create campus listings, and track your secret pickup PINs."}
+              ? "100% የገዢ ጥበቃን ይክፈቱ እና ዕቃዎችን በካምፓስ ይሽጡ።"
+              : "Unlock 100% Buyer Protection, list campus items, and track your pickup codes."}
           </Text>
           <TouchableOpacity
             onPress={() => setAuthModalVisible(true)}
@@ -229,12 +229,12 @@ export function ProfileScreen() {
             </View>
             <View>
               <Text style={[styles.menuItemTitle, { color: colors.textPrimary }]}>
-                {language === "am" ? "ትዕዛዞቼ እና ኤስክሮው" : "My Orders & SafeTrade"}
+                {language === "am" ? "ትዕዛዞቼ እና እንቅስቃሴ" : "My Orders & Activity"}
               </Text>
               <Text style={[styles.menuItemSubtitle, { color: colors.textSecondary }]}>
                 {language === "am"
-                  ? "የካምፓስ መረከቢያ ፒኖችን ይከታተሉ"
-                  : "Track escrow protection & pickup PINs"}
+                  ? "የካምፓስ መረከቢያ ኮዶችን ይከታተሉ"
+                  : "Track protected orders & pickup codes"}
               </Text>
             </View>
           </View>
@@ -305,7 +305,7 @@ export function ProfileScreen() {
                 {language === "am" ? "ማሳወቂያዎች" : "Notifications"}
               </Text>
               <Text style={[styles.menuItemSubtitle, { color: colors.textSecondary }]}>
-                {language === "am" ? "የካምፓስ ማንቂያዎች እና የትዕዛዝ ሁኔታ" : "Campus alerts & escrow updates"}
+                {language === "am" ? "የካምፓስ ማንቂያዎች እና የትዕዛዝ ሁኔታ" : "Campus alerts & order updates"}
               </Text>
             </View>
           </View>
@@ -679,8 +679,8 @@ export function ProfileScreen() {
         <TouchableOpacity
           onPress={() =>
             showInfoToast(
-              "SafeTrade Guarantee",
-              "100% escrow buyer protection with campus intermediary verification."
+              "Buyer Protection Guarantee",
+              "Your payment is held safely until you inspect the item in person at campus."
             )
           }
           activeOpacity={0.7}
@@ -705,7 +705,7 @@ export function ProfileScreen() {
         <TouchableOpacity
           onPress={() =>
             showInfoToast(
-              language === "am" ? "የካምፓስ ደላላ ዴስክ" : "Campus SafeTrade Desk",
+              language === "am" ? "የካምፓስ ድጋፍ ዴስክ" : "Campus Support Desk",
               language === "am"
                 ? "ለዕቃ ርክክብ በዩኒቨርሲቲዎ ቤተ መጻሕፍት ዴስክ ይጠቀሙ።"
                 : "Visit your campus library desk for safe handover."
@@ -723,7 +723,7 @@ export function ProfileScreen() {
                 {t.campusIntermediarySupport}
               </Text>
               <Text style={[styles.menuItemSubtitle, { color: colors.textSecondary }]}>
-                {language === "am" ? "የካምፓስ ድጋፍ እና P2P መመሪያ" : "Campus P2P Desk & Support"}
+                {language === "am" ? "የካምፓስ ድጋፍ እና መመሪያ" : "Campus Desk & Support"}
               </Text>
             </View>
           </View>
@@ -795,7 +795,7 @@ export function ProfileScreen() {
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                 <ShieldCheck size={14} color="#10B981" />
                 <Text style={{ fontSize: 11, color: colors.textPrimary, fontWeight: "700" }}>
-                  {language === "am" ? "የተጠበቀ የሴፍ ትሬድ ግንኙነት" : "Encrypted SafeTrade Channel"}
+                  {language === "am" ? "የተጠበቀ ግንኙነት" : "Secure Connection"}
                 </Text>
               </View>
               <Text style={{ fontSize: 11, fontWeight: "700", color: isLiveConnected ? "#10B981" : "#F97316" }}>
@@ -806,7 +806,7 @@ export function ProfileScreen() {
             <Text style={{ fontSize: 11, color: colors.textSecondary, marginBottom: 10 }}>
               {language === "am"
                 ? `የመተግበሪያ ስሪት: ${appVersion} • ሁሉም ግብይቶች በአድሚን ማረጋገጫ የተጠበቁ ናቸው።`
-                : `Release ${appVersion} • Admin-verified SafeTrade & encrypted session active.`}
+                : `Release ${appVersion} • Protected checkout & encrypted session active.`}
             </Text>
 
             <TouchableOpacity

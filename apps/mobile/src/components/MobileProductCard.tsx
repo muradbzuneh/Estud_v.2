@@ -21,6 +21,7 @@ export interface MobileProductItem {
   badge?: string;
   location: string;
   imageUrl: string;
+  images?: string[];
   description?: string;
   sellerName?: string;
   sellerTrust?: number;
@@ -29,6 +30,10 @@ export interface MobileProductItem {
   adminFeedback?: string;
   decidedAt?: number;
   postingFeeAmount?: number;
+  postingFeePaid?: boolean;
+  gatewayCheckoutUrl?: string | null;
+  gatewayPaymentId?: string | null;
+  gatewayPaymentStatus?: string | null;
   showSellerContact?: boolean;
   sellerContactPhone?: string | null;
   sellerContactHandle?: string | null;

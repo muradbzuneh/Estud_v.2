@@ -4,12 +4,20 @@ const cloud_name = process.env.CLOUDINARY_CLOUD_NAME?.trim();
 const api_key = process.env.CLOUDINARY_API_KEY?.trim();
 const api_secret = process.env.CLOUDINARY_API_SECRET?.trim();
 
-cloudinary.config({
-  cloud_name,
-  api_key,
-  api_secret,
-  secure: true,
-});
+export function ensureCloudinaryConfigured() {
+  const cn = (process.env.CLOUDINARY_CLOUD_NAME || cloud_name || "").trim();
+  const ak = (process.env.CLOUDINARY_API_KEY || api_key || "").trim();
+  const as = (process.env.CLOUDINARY_API_SECRET || api_secret || "").trim();
+  cloudinary.config({
+    cloud_name: cn,
+    api_key: ak,
+    api_secret: as,
+    secure: true,
+  });
+  return { cloud_name: cn, api_key: ak, api_secret: as };
+}
+
+ensureCloudinaryConfigured();
 
 export interface UploadSignatureResult {
   timestamp: number;

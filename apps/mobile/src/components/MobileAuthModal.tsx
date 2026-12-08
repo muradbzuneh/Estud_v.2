@@ -411,8 +411,8 @@ export function MobileAuthModal() {
               <ShieldCheck size={14} color="#10B981" />
               <Text style={[styles.securityText, { color: colors.textSecondary }]}>
                 {language === "am"
-                  ? "የካምፓስ ደላላ እና 100% የኤስክሮው ጥበቃ ያለው"
-                  : "Protected by Bekise SafeTrade & Verified Campus ID"}
+                  ? "የካምፓስ መታወቂያ እና 100% የገዢ ጥበቃ ያለው"
+                  : "Protected by Bekise Buyer Protection & Campus ID"}
               </Text>
             </View>
           </ScrollView>

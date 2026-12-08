@@ -117,7 +117,7 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
 
   const handleTxsurePay = async () => {
     if (!termsAccepted) {
-      setErrorMsg("Please accept the Terms of SafeTrade Service before proceeding.");
+      setErrorMsg("Please accept the Terms of Service before proceeding.");
       return;
     }
 
@@ -146,7 +146,7 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
   const handleManualSubmitPayment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!termsAccepted) {
-      setErrorMsg("Please accept the Terms of SafeTrade Service before submitting.");
+      setErrorMsg("Please accept the Terms of Service before submitting.");
       return;
     }
 
@@ -202,10 +202,10 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
 
             <div>
               <h3 className="text-xl font-bold tracking-tight text-slate-900">
-                Sign In Required for P2P SafeTrade
+                Sign In Required for Protected Checkout
               </h3>
               <p className="mt-2 text-xs text-slate-500 max-w-sm mx-auto leading-relaxed">
-                Bekise SafeTrade protects your money by holding it securely until you confirm item handover with your secret PIN. Please sign in to continue.
+                Bekise protects your money by holding it securely until you check the item and confirm pickup with your code. Please sign in to continue.
               </p>
             </div>
 
@@ -237,10 +237,10 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
             </div>
 
             <div>
-              <h3 className="text-xl font-bold text-slate-900">P2P Escrow Proof Submitted!</h3>
+              <h3 className="text-xl font-bold text-slate-900">Payment Proof Submitted!</h3>
               <p className="mt-1.5 text-xs text-slate-500 max-w-sm mx-auto">
                 Your payment of{" "}
-                <strong className="text-slate-900">ETB {totalAmount.toLocaleString()}</strong> is awaiting verification and SafeTrade hold.
+                <strong className="text-slate-900">ETB {totalAmount.toLocaleString()}</strong> is awaiting verification under Buyer Protection.
               </p>
             </div>
 
@@ -248,9 +248,9 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
               <div className="flex items-start gap-2.5">
                 <Lock className="h-4 w-4 text-[#F97316] shrink-0 mt-0.5" />
                 <div className="text-xs text-slate-700 leading-relaxed">
-                  <span className="font-bold text-slate-900">Next Step: Verification &amp; Handover PIN</span>
+                  <span className="font-bold text-slate-900">Next Step: Verification &amp; Pickup Code</span>
                   <p className="mt-1 text-[11px] text-slate-500">
-                    Once verified (ref <strong>{transactionRef}</strong>), your 4-digit P2P handover PIN unlocks in <strong>My Activity</strong>.
+                    Once verified (ref <strong>{transactionRef}</strong>), your 4-digit pickup code unlocks in <strong>My Activity</strong>.
                   </p>
                 </div>
               </div>
@@ -264,7 +264,7 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
               }}
               className={`${CLEAN_PRIMARY_BTN} w-full`}
             >
-              View P2P Order in My Activity
+              View Order in My Activity
             </button>
           </div>
         ) : mode === "txsure" ? (
@@ -273,7 +273,7 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
               <div className="mx-auto inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-bold text-emerald-700 border border-emerald-200/70">
                 <ShieldCheck className="h-3.5 w-3.5" /> Powered by TXSure Gateway
               </div>
-              <h2 className="text-xl font-bold text-slate-900">Protected SafeTrade Checkout</h2>
+              <h2 className="text-xl font-bold text-slate-900">Protected Checkout</h2>
               <p className="text-xs text-slate-500">
                 Pay securely via Telebirr, CBE, CBE Birr, or Awash on TXSure hosted checkout.
               </p>
@@ -303,7 +303,7 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
 
               <div className="mt-3 pt-3 border-t border-slate-200/70 space-y-1.5 text-xs">
                 <div className="flex justify-between text-slate-500">
-                  <span>Platform Escrow Fee</span>
+                  <span>Service Fee</span>
                   <span className="font-semibold text-emerald-600">
                     {escrowFee <= 0
                       ? "ETB 0 (0% Buyer Fee)"
@@ -311,7 +311,7 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
                   </span>
                 </div>
                 <div className="flex justify-between text-sm font-bold text-slate-900 pt-1">
-                  <span>Total Protected Escrow</span>
+                  <span>Total Protected Payment</span>
                   <span className="text-[#F97316]">ETB {totalAmount.toLocaleString()}</span>
                 </div>
               </div>
@@ -319,23 +319,23 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
 
             <div className={`${CLEAN_SUBCARD} bg-orange-50/50 border-[#F97316]/20 text-xs text-slate-600 space-y-1`}>
               <div className="font-bold text-slate-900 flex items-center gap-1.5">
-                <Lock className="h-3.5 w-3.5 text-[#F97316]" /> How TXSure SafeTrade Works
+                <Lock className="h-3.5 w-3.5 text-[#F97316]" /> How Buyer Protection Works
               </div>
               <p className="text-[11px] leading-relaxed">
-                You will be redirected to TXSure (<strong>txsure.duckdns.org</strong>) to pick Telebirr or CBE, upload your receipt, and once verified, your 4-digit handover PIN unlocks automatically in <strong>My Activity</strong>.
+                You will be redirected to TXSure (<strong>txsure.duckdns.org</strong>) to pick Telebirr or CBE, upload your receipt, and once verified, your 4-digit pickup code unlocks automatically in <strong>My Activity</strong>.
               </p>
             </div>
 
             <div className="space-y-1">
               <CleanCircleCheck
                 checked={termsAccepted}
-                label="Accept SafeTrade Terms"
+                label="Accept Checkout Terms"
                 onChange={() => setTermsAccepted((v) => !v)}
               />
               <p className="text-[11px] text-slate-400 pl-1">
                 Read{" "}
                 <Link href="/terms" className="text-[#F97316] font-semibold underline" target="_blank">
-                  Terms of SafeTrade Service
+                  Terms of Service
                 </Link>
                 .
               </p>
@@ -428,7 +428,7 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
                 <div className={`${CLEAN_SUBCARD} flex items-center justify-between gap-2 bg-orange-50/50 border-[#F97316]/20`}>
                   <div className="min-w-0">
                     <div className="text-[11px] text-slate-500">
-                      Transfer to {paymentProvider === "telebirr" ? "Telebirr Escrow" : "CBE Escrow"}:
+                      Transfer to {paymentProvider === "telebirr" ? "Telebirr Account" : "CBE Account"}:
                     </div>
                     <div className="text-sm font-mono font-bold text-slate-900 truncate mt-0.5">
                       {paymentProvider === "telebirr" ? telebirrAccount : cbeAccount}
@@ -514,7 +514,7 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
 
                 <CleanCircleCheck
                   checked={termsAccepted}
-                  label="Accept SafeTrade Terms"
+                  label="Accept Checkout Terms"
                   onChange={() => setTermsAccepted((v) => !v)}
                 />
 
@@ -532,7 +532,7 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
                     disabled={isSubmitting}
                     className={`${CLEAN_PRIMARY_BTN} flex-1`}
                   >
-                    {isSubmitting ? "Submitting Proof..." : "Confirm & Lock in SafePay"}
+                    {isSubmitting ? "Submitting Proof..." : "Confirm & Pay Safely"}
                   </button>
                 </div>
               </form>

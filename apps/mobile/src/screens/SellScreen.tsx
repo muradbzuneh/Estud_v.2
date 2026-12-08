@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Image,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   ScrollView,
   StyleSheet,
@@ -20,12 +21,14 @@ import {
   Check,
   CheckCircle2,
   Compass,
+  ExternalLink,
   FolderOpen,
   Image as ImageIcon,
   LogIn,
   Package,
   Plus,
   PlusCircle,
+  RefreshCw,
   ShieldCheck,
   Store,
   XCircle,
@@ -53,6 +56,7 @@ export function SellScreen() {
     isAuthenticated,
     setAuthModalVisible,
     addProduct,
+    syncTxsurePayment,
     currentCampus,
     campuses,
     setActiveTab,
@@ -89,7 +93,12 @@ export function SellScreen() {
     price: number;
     campus: string;
     address?: string;
+    checkoutUrl?: string | null;
+    paymentId?: string;
+    txsureReference?: string;
+    postingFeeAmount?: number;
   } | null>(null);
+  const [isSyncingFee, setIsSyncingFee] = useState(false);
 
   const campusChoices = useMemo(() => {
     const list = campuses.length > 0 ? campuses : [currentCampus || "Sidist Kilo"];
@@ -220,8 +229,8 @@ export function SellScreen() {
     // Dynamic validation based on user preference switches
     if (!showSellerContact && !allowInAppP2P) {
       showErrorToast(
-        "Visibility Required",
-        "Enable at least one option: Direct Contact or In-App P2P Escrow."
+        "Buyer Option Required",
+        "Enable at least one option: Direct Contact or Protected Online Checkout."
       );
       return;
     }
@@ -279,6 +288,7 @@ export function SellScreen() {
         location: selectedCampus,
         condition,
         imageUrl: orderedPhotos[0],
+        images: orderedPhotos,
         isExchangeEligible: allowBarter,
         description: description.trim(),
         contactPhone: cleanPhone,
@@ -290,14 +300,23 @@ export function SellScreen() {
         termsAccepted: true,
       };
 
-      await addProduct(payload);
-      showSuccessToast("Listing Submitted!", "Your item is queued for admin approval.");
+      const res = await addProduct(payload);
       setSubmittedProduct({
         title: title.trim(),
         price: numericPrice,
         campus: selectedCampus,
         address: cleanAddress,
+        checkoutUrl: res.checkoutUrl,
+        paymentId: res.paymentId,
+        txsureReference: res.txsureReference,
+        postingFeeAmount: res.postingFeeAmount,
       });
+
+      if (res.checkoutUrl) {
+        await Linking.openURL(res.checkoutUrl);
+      } else {
+        showSuccessToast("Listing Submitted!", "Your item has been sent to Admin for review.");
+      }
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "Could not submit your listing. Please try again.";
@@ -326,7 +345,7 @@ export function SellScreen() {
               Sign In to Sell on Campus
             </Text>
             <Text style={[styles.authRequiredSub, { color: colors.textMuted }]}>
-              Post items with zero buyer markup and choose direct contact or in-app P2P escrow.
+              Post items with zero extra buyer fees and choose direct contact or protected online checkout.
             </Text>
             <TouchableOpacity
               onPress={() => setAuthModalVisible(true)}
@@ -353,9 +372,13 @@ export function SellScreen() {
           >
             <CheckCircle2 size={56} color="#10B981" />
           </Animatable.View>
-          <Text style={[styles.successTitle, { color: colors.textPrimary }]}>Listing Submitted</Text>
+          <Text style={[styles.successTitle, { color: colors.textPrimary }]}>
+            {submittedProduct.checkoutUrl ? "Listing Sent • Complete Fee" : "Listing Submitted"}
+          </Text>
           <Text style={[styles.successSub, { color: colors.textMuted }]}>
-            Your listing is under quick admin verification before going live on campus.
+            {submittedProduct.checkoutUrl
+              ? `Pay your one-time ETB ${(submittedProduct.postingFeeAmount ?? 0).toFixed(2)} listing fee on TXSure. Admin will approve your item to go live.`
+              : "Your listing is under quick admin review before going live on campus."}
           </Text>
 
           <View
@@ -368,7 +391,7 @@ export function SellScreen() {
               {submittedProduct.title}
             </Text>
             <Text style={[styles.summaryMetaText, { color: colors.cobalt }]}>
-              {submittedProduct.price.toLocaleString()} ETB • 0% Buyer Markup
+              {submittedProduct.price.toLocaleString()} ETB • 0% Extra Buyer Fee
             </Text>
             <Text style={[styles.summaryMetaSub, { color: colors.textMuted }]}>
               Campus: {submittedProduct.campus}
@@ -376,16 +399,60 @@ export function SellScreen() {
             </Text>
           </View>
 
+          {submittedProduct.checkoutUrl && (
+            <>
+              <TouchableOpacity
+                onPress={() => Linking.openURL(submittedProduct.checkoutUrl!)}
+                style={[styles.actionBtnPrimary, { backgroundColor: "#059669" }]}
+                activeOpacity={0.85}
+              >
+                <ExternalLink size={18} color="#FFFFFF" />
+                <Text style={styles.actionBtnPrimaryText}>Open TXSure Payment Page</Text>
+              </TouchableOpacity>
+
+              {submittedProduct.paymentId && (
+                <TouchableOpacity
+                  disabled={isSyncingFee}
+                  onPress={async () => {
+                    setIsSyncingFee(true);
+                    try {
+                      const res = await syncTxsurePayment({ paymentId: submittedProduct.paymentId });
+                      showSuccessToast("Payment Status", `TXSure status: ${res?.txsureStatus || res?.localStatus}`);
+                    } catch (e: any) {
+                      showErrorToast("Sync Error", e?.message || "Could not check payment status.");
+                    } finally {
+                      setIsSyncingFee(false);
+                    }
+                  }}
+                  style={[
+                    styles.actionBtnSecondary,
+                    { backgroundColor: colors.card, borderColor: colors.border },
+                  ]}
+                  activeOpacity={0.85}
+                >
+                  {isSyncingFee ? (
+                    <ActivityIndicator size="small" color={colors.primary} />
+                  ) : (
+                    <RefreshCw size={18} color={colors.primary} />
+                  )}
+                  <Text style={[styles.actionBtnSecondaryText, { color: colors.primary }]}>
+                    Check TXSure Payment Status
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </>
+          )}
+
           <TouchableOpacity
             onPress={() => {
               resetForm();
-              setActiveTab("home");
+              setActiveTab("activity");
             }}
             style={[styles.actionBtnPrimary, { backgroundColor: colors.cobalt }]}
             activeOpacity={0.85}
           >
             <Compass size={18} color="#FFFFFF" />
-            <Text style={styles.actionBtnPrimaryText}>Browse Campus Market</Text>
+            <Text style={styles.actionBtnPrimaryText}>View Status in Activity</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -692,10 +759,10 @@ export function SellScreen() {
                 <View style={styles.switchRow}>
                   <View style={{ flex: 1, paddingRight: 12 }}>
                     <Text style={[styles.switchTitle, { color: colors.textPrimary }]}>
-                      Open to Barter / Exchange
+                      Open to Item Swap / Trade
                     </Text>
                     <Text style={[styles.switchSub, { color: colors.textMuted }]}>
-                      Let campus buyers propose item swaps with optional cash top-up.
+                      Let campus buyers offer another item in trade with cash difference.
                     </Text>
                   </View>
                   <Switch
@@ -816,7 +883,7 @@ export function SellScreen() {
                 <View style={[styles.switchRow, { marginTop: 12 }]}>
                   <View style={{ flex: 1, paddingRight: 12 }}>
                     <Text style={[styles.switchTitle, { color: colors.textPrimary }]}>
-                      Allow In-App P2P Escrow
+                      Allow Protected Online Checkout
                     </Text>
                   </View>
                   <Switch
@@ -826,6 +893,19 @@ export function SellScreen() {
                     thumbColor="#FFFFFF"
                   />
                 </View>
+
+                {estimatedPostingFee > 0 && (
+                  <View style={[styles.feeNoticeBox, { backgroundColor: colors.background, borderColor: colors.border, marginTop: 12 }]}>
+                    <View style={styles.feeRow}>
+                      <Text style={[styles.feeLabel, { color: colors.textMuted }]}>
+                        One-Time Listing Fee ({postingFeeLabel})
+                      </Text>
+                      <Text style={[styles.feeValue, { color: "#059669" }]}>
+                        {estimatedPostingFee.toFixed(2)} ETB via TXSure
+                      </Text>
+                    </View>
+                  </View>
+                )}
 
                 <View style={[styles.switchRow, { marginTop: 12 }]}>
                   <View style={{ flex: 1, paddingRight: 12 }}>
@@ -875,7 +955,11 @@ export function SellScreen() {
                   ) : (
                     <>
                       <CheckCircle2 size={18} color="#FFFFFF" />
-                      <Text style={styles.submitBtnText}>Submit Listing</Text>
+                      <Text style={styles.submitBtnText}>
+                        {estimatedPostingFee > 0
+                          ? `Submit & Pay ${estimatedPostingFee.toFixed(2)} ETB`
+                          : "Submit Listing"}
+                      </Text>
                     </>
                   )}
                 </TouchableOpacity>

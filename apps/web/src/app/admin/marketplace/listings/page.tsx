@@ -255,6 +255,14 @@ export default function AdminListingsPage() {
       year: "numeric",
     }),
     image: prod.images?.[0]?.imageUrl || "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205480/estud/products/i1rk4m8ywq8mccyfzuv1.jpg",
+    images: (prod.images || []).map((img: any) => img.imageUrl).filter(Boolean),
+    description: prod.description || "",
+    condition: prod.condition || "LIKE_NEW",
+    postingFeePaidAt: prod.postingFeePaidAt ? String(prod.postingFeePaidAt) : null,
+    commissionAmount: Number(prod.commissionAmount || 0),
+    postingFeeType: prod.postingFeeType || "PERCENTAGE",
+    postingFeeValue: Number(prod.postingFeeValue || 0),
+    latestPaymentStatus: prod.payments?.[0]?.status || null,
   }));
 
   return (
@@ -550,7 +558,7 @@ export default function AdminListingsPage() {
                           setSelectedProduct(item);
                           setIsValuationModalOpen(true);
                         }}
-                        title="Valuate & Review"
+                        title="Review & Approve"
                         className="h-7 w-7 text-primary hover:text-primary hover:bg-primary/10 cursor-pointer"
                       >
                         <Eye className="h-3.5 w-3.5" />

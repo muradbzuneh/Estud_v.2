@@ -198,8 +198,8 @@ export function MobileSidebarDrawer({ visible, onClose }: MobileSidebarDrawerPro
                 </View>
                 <Text style={[styles.guestSub, { color: colors.textSecondary }]}>
                   {language === "am"
-                    ? "ዕቃ ለመሸጥ፣ በሴፍ ትሬድ ጥበቃ ለመግዛትና ፒን ለመቀበል ይግቡ።"
-                    : "Sign in with your campus account for SafeTrade Buyer Protection."}
+                    ? "ዕቃ ለመሸጥ፣ በገዢ ጥበቃ ለመግዛትና ኮድ ለመቀበል ይግቡ።"
+                    : "Sign in with your campus account for Buyer Protection."}
                 </Text>
                 <TouchableOpacity
                   onPress={handleAuthPress}
@@ -323,7 +323,7 @@ export function MobileSidebarDrawer({ visible, onClose }: MobileSidebarDrawerPro
                       },
                     ]}
                   >
-                    {language === "am" ? "የተጠበቁ ትዕዛዞች" : "SafeTrade Orders"}
+                    {language === "am" ? "የተጠበቁ ትዕዛዞች" : "My Orders & Activity"}
                   </Text>
                   {activeOrdersCount > 0 && (
                     <View style={styles.badgePill}>
@@ -360,7 +360,7 @@ export function MobileSidebarDrawer({ visible, onClose }: MobileSidebarDrawerPro
                 <View style={styles.navItemRow}>
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.navItemText, { color: colors.textPrimary }]}>
-                      {language === "am" ? "የካምፓስ ደላላ ዴስክ" : "Campus SafeTrade Desk"}
+                      {language === "am" ? "የካምፓስ ድጋፍ ዴስክ" : "Campus Support Desk"}
                     </Text>
                     <Text numberOfLines={1} style={[styles.subValue, { color: colors.textMuted }]}>
                       {currentCampus.split("(")[0].trim()}

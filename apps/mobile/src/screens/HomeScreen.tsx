@@ -354,7 +354,7 @@ export function HomeScreen() {
                     {language === "am" ? "የጠፉ ዕቃዎች" : "Lost & Found"}
                   </Text>
                   <Text numberOfLines={1} style={[styles.quickActionSub, { color: "#93C5FD" }]}>
-                    {language === "am" ? "ካምፓስ ማዕከል" : "SafeTrade Hubs"}
+                    {language === "am" ? "ካምፓስ ማዕከል" : "Campus Hubs"}
                   </Text>
                 </View>
                 <ArrowUpRight size={14} color="#FB923C" />
@@ -389,12 +389,12 @@ export function HomeScreen() {
                 <ShieldCheck size={16} color="#10B981" />
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.trustTitle, { color: colors.textPrimary }]}>
-                    {language === "am" ? "100% የኤስክሮው ጥበቃ" : "100% SafeTrade Escrow"}
+                    {language === "am" ? "100% የገዢ ጥበቃ" : "100% Buyer Protection"}
                   </Text>
                   <Text style={[styles.trustSub, { color: colors.textSecondary }]}>
                     {language === "am"
                       ? "ገንዘብ የሚለቀቀው እቃውን አይተው ሲረከቡ ብቻ ነው"
-                      : "Funds held securely until in-person campus handover PIN verification"}
+                      : "Your money stays safe until you check the item and confirm pickup"}
                   </Text>
                 </View>
               </View>

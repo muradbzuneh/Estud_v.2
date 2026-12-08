@@ -34,6 +34,10 @@ export default function ActivityPage() {
   const [showPin, setShowPin] = useState<Record<string, boolean>>({});
   const [copiedPin, setCopiedPin] = useState<string | null>(null);
   const [completedOrderIds, setCompletedOrderIds] = useState<Record<string, boolean>>({});
+  const [showAllPurchases, setShowAllPurchases] = useState(false);
+  const [showAllListings, setShowAllListings] = useState(false);
+  const [showAllSellerOrders, setShowAllSellerOrders] = useState(false);
+  const [showAllExchanges, setShowAllExchanges] = useState(false);
 
   // Posting Fee Proof state (per listing)
   const [payingListingId, setPayingListingId] = useState<string | null>(null);
@@ -206,7 +210,7 @@ export default function ActivityPage() {
 
   const submitCredentialsMutation = trpc.auth.submitCredentials.useMutation({
     onSuccess: () => {
-      setKycSuccessMsg("Trader credentials submitted for optional verification!");
+      setKycSuccessMsg("Verification details submitted!");
       credentialsQuery.refetch();
       setTimeout(() => setKycSuccessMsg(null), 4000);
     },
@@ -216,9 +220,13 @@ export default function ActivityPage() {
   const realSellerOrders = sellerOrdersQuery.data ?? [];
   const realListings = myListingsQuery.data ?? [];
   const realExchanges = exchangesQuery.data ?? [];
+  const displayedOrders = showAllPurchases ? realOrders : realOrders.slice(0, 3);
+  const displayedListings = showAllListings ? realListings : realListings.slice(0, 3);
+  const displayedSellerOrders = showAllSellerOrders ? realSellerOrders : realSellerOrders.slice(0, 3);
+  const displayedExchanges = showAllExchanges ? realExchanges : realExchanges.slice(0, 3);
   const creds: any = credentialsQuery.data;
 
-  const telebirrAccount = settingsQuery.data?.telebirrAccount || "+251911002233 (Bekise Escrow)";
+  const telebirrAccount = settingsQuery.data?.telebirrAccount || "+251911002233 (Bekise Account)";
   const cbeAccount = settingsQuery.data?.cbeAccount || "1000234567891 (Bekise Marketplace)";
   const allowManualFallback =
     settingsQuery.data?.enabledPaymentProviders?.includes("MANUAL_RECEIPT") ?? true;
@@ -242,17 +250,17 @@ export default function ActivityPage() {
         <div className="flex items-center gap-2 text-xs text-slate-500 mb-6">
           <Link href="/" className="hover:text-brand-600 transition">Home</Link>
           <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
-          <span className="text-slate-900 font-bold">Listings, P2P Orders &amp; Credentials</span>
+          <span className="text-slate-900 font-bold">Orders, Listings &amp; Verification</span>
         </div>
 
         {/* Title & Trust Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
           <div>
             <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-              Orders, Listings &amp; P2P Activity
+              Orders, Listings &amp; Swaps
             </h1>
             <p className="mt-1 text-xs sm:text-sm text-slate-500">
-              Manage purchases, seller posting fees, barter swaps, and optional trader verification.
+              Track your purchases, item listings, swaps, and optional account verification.
             </p>
           </div>
 
@@ -337,11 +345,11 @@ export default function ActivityPage() {
             }`}
           >
             <BadgeCheck className="h-4 w-4" />
-            Trader Credentials ({creds?.kycStatus || "UNVERIFIED"})
+            Account Verification ({creds?.kycStatus || "UNVERIFIED"})
           </button>
         </div>
 
-        {/* Tab 1: Purchases & Escrow PINs */}
+        {/* Tab 1: Purchases & Pickup Codes */}
         {activeTab === "purchases" && (
           <div className="space-y-4">
             {ordersQuery.isLoading && (
@@ -350,9 +358,9 @@ export default function ActivityPage() {
             {!ordersQuery.isLoading && realOrders.length === 0 && (
               <div className="bg-white rounded-3xl border border-slate-200/90 p-10 text-center shadow-xs">
                 <Package className="h-10 w-10 mx-auto mb-3 text-slate-300" />
-                <p className="font-bold text-slate-900 mb-1">No in-app P2P purchases yet</p>
+                <p className="font-bold text-slate-900 mb-1">No protected purchases yet</p>
                 <p className="text-xs text-slate-500 mb-4">
-                  Browse the marketplace — deal directly with sellers or choose optional SafeTrade Escrow.
+                  Browse the marketplace — message sellers directly or buy safely with Buyer Protection.
                 </p>
                 <Link
                   href="/"
@@ -362,7 +370,7 @@ export default function ActivityPage() {
                 </Link>
               </div>
             )}
-            {realOrders.map((order: any) => {
+            {displayedOrders.map((order: any) => {
               const isCompleted = completedOrderIds[order.id] || order.status === "COMPLETED";
               const pin: string | null =
                 order.delivery?.recipientHandoverCode ?? order.recipientHandoverCode ?? null;
@@ -466,7 +474,7 @@ export default function ActivityPage() {
                       <div className="flex flex-wrap items-center gap-3">
                         <span className="inline-flex items-center gap-1.5 font-bold text-slate-900">
                           <Lock className="h-3.5 w-3.5 text-[#F97316]" />
-                          P2P Handover PIN:
+                          Pickup Code:
                         </span>
                         <span className="font-mono text-lg font-black tracking-widest text-slate-900">
                           {isLocked ? "• • • •" : showPin[order.id] ? pin : "••••"}
@@ -499,7 +507,7 @@ export default function ActivityPage() {
                           </>
                         ) : (
                           <>
-                            <strong className="text-slate-800">SafeTrade Rule:</strong> Inspect the item in person before confirming handover and releasing funds.
+                            <strong className="text-slate-800">Buyer Tip:</strong> Inspect the item in person before confirming handover and releasing payment.
                           </>
                         )}
                       </p>
@@ -524,6 +532,17 @@ export default function ActivityPage() {
                 </div>
               );
             })}
+            {realOrders.length > 3 && (
+              <div className="pt-2 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setShowAllPurchases((prev) => !prev)}
+                  className="rounded-full border border-slate-200 bg-white hover:bg-slate-50 px-6 py-2 text-xs font-bold text-slate-700 transition cursor-pointer"
+                >
+                  {showAllPurchases ? "View Less" : `View More (${realOrders.length - 3} older)`}
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -562,11 +581,19 @@ export default function ActivityPage() {
                 </div>
               )}
 
-              {realListings.map((listing: any) => {
+              {displayedListings.map((listing: any) => {
                 const feeDue = Number(listing.commissionAmount ?? 0);
+                const latestListingPayment = listing.payments?.[0];
+                const isPaid = Boolean(
+                  listing.postingFeePaidAt || latestListingPayment?.status === "VERIFIED"
+                );
                 const isAwaitingFee = listing.status === "ACCEPTED_AWAITING_FEE";
                 const isFeeSubmitted = listing.status === "FEE_SUBMITTED";
+                const isRejected = listing.status === "REJECTED" || listing.status === "ARCHIVED";
+                const isPendingReview = listing.status === "PENDING_VALUATION";
                 const isFormOpen = payingListingId === listing.id;
+                const needsOneTimePayment =
+                  (isPendingReview || isFeeSubmitted) && !isPaid && feeDue > 0;
 
                 return (
                   <div
@@ -587,26 +614,78 @@ export default function ActivityPage() {
                         className={`text-xs font-bold ${
                           listing.status === "APPROVED"
                             ? "text-[#059669]"
-                            : listing.status === "REJECTED"
+                            : isRejected
                             ? "text-rose-600"
-                            : isFeeSubmitted
+                            : isPaid || isFeeSubmitted
                             ? "text-[#2563EB]"
                             : "text-[#F97316]"
                         }`}
                       >
                         {listing.status === "APPROVED"
                           ? "Live on Marketplace"
-                          : listing.status === "ACCEPTED_AWAITING_FEE"
-                          ? `Accepted · Pay ETB ${feeDue.toFixed(2)} Fee`
-                          : listing.status === "FEE_SUBMITTED"
-                          ? "Fee Proof Submitted · Verifying"
-                          : listing.status === "REJECTED"
+                          : isAwaitingFee
+                          ? `Pay ETB ${feeDue.toFixed(2)} Fee`
+                          : isPaid && isPendingReview
+                          ? "Fee Paid ✓ · Waiting for Admin Review"
+                          : isFeeSubmitted
+                          ? "Confirming Payment"
+                          : isRejected
                           ? "Rejected by Admin"
-                          : listing.status === "PENDING_VALUATION"
-                          ? "Pending Online Review"
+                          : isPendingReview
+                          ? "Pending Admin Review"
                           : listing.status ?? "Pending"}
                       </span>
                     </div>
+
+                    {needsOneTimePayment && (
+                      <div className="border-t border-slate-100 pt-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                        <p className="text-slate-600 leading-relaxed">
+                          <strong className="text-slate-900">
+                            One-Time Listing Fee (ETB {feeDue.toFixed(2)}):
+                          </strong>{" "}
+                          Complete payment via TXSure so your item goes live right after Admin approves.
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          {latestListingPayment?.gatewayCheckoutUrl ? (
+                            <a
+                              href={latestListingPayment.gatewayCheckoutUrl}
+                              className="inline-flex items-center gap-1.5 rounded-full bg-[#059669] hover:bg-[#047857] text-white px-4 py-2 text-xs font-bold transition"
+                            >
+                              <ExternalLink className="h-3.5 w-3.5" /> Pay on TXSure
+                            </a>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={initiatePostingFeeMutation.isPending}
+                              onClick={() =>
+                                initiatePostingFeeMutation.mutate({
+                                  productId: listing.id,
+                                  returnPath: "/activity",
+                                  webBaseUrl:
+                                    typeof window !== "undefined" ? window.location.origin : undefined,
+                                })
+                              }
+                              className="inline-flex items-center gap-1.5 rounded-full bg-[#059669] hover:bg-[#047857] text-white px-4 py-2 text-xs font-bold cursor-pointer disabled:opacity-50"
+                            >
+                              <ExternalLink className="h-3.5 w-3.5" />
+                              {initiatePostingFeeMutation.isPending
+                                ? "Opening TXSure..."
+                                : `Pay ETB ${feeDue.toFixed(2)} via TXSure`}
+                            </button>
+                          )}
+                          {latestListingPayment?.id && (
+                            <button
+                              type="button"
+                              disabled={syncTxsureMutation.isPending}
+                              onClick={() => syncTxsureMutation.mutate({ paymentId: latestListingPayment.id })}
+                              className="inline-flex items-center gap-1 rounded-full bg-white border border-slate-200 px-3 py-2 font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                            >
+                              <RefreshCw className="h-3 w-3" /> Sync Status
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
 
                     {isAwaitingFee && (
                       <div className="border-t border-slate-100 pt-3.5 space-y-3 text-xs">
@@ -712,28 +791,50 @@ export default function ActivityPage() {
                       </div>
                     )}
 
-                    {isFeeSubmitted && (
+                    {listing.adminNotes && (
                       <p className="border-t border-slate-100 pt-3 text-xs text-slate-600">
-                        <strong className="text-[#2563EB]">In Verification Queue:</strong> Your posting fee receipt is being reviewed by Admin and will go live automatically once verified.
+                        <strong className={isRejected ? "text-rose-600" : "text-[#059669]"}>
+                          Admin Note:
+                        </strong>{" "}
+                        {listing.adminNotes}
+                      </p>
+                    )}
+
+                    {isFeeSubmitted && !needsOneTimePayment && (
+                      <p className="border-t border-slate-100 pt-3 text-xs text-slate-600">
+                        <strong className="text-[#2563EB]">Confirming Payment:</strong> Your listing will go live automatically once payment is confirmed.
                       </p>
                     )}
                   </div>
                 );
               })}
+
+              {realListings.length > 3 && (
+                <div className="pt-1 flex justify-center">
+                  <button
+                    type="button"
+                    onClick={() => setShowAllListings((prev) => !prev)}
+                    className="rounded-full border border-slate-200 bg-white hover:bg-slate-50 px-6 py-2 text-xs font-bold text-slate-700 transition cursor-pointer"
+                  >
+                    {showAllListings ? "View Less" : `View More (${realListings.length - 3} older)`}
+                  </button>
+                </div>
+              )}
             </div>
 
-            {/* Incoming Seller Orders (In-App P2P SafeTrade) */}
+            {/* Incoming Seller Orders */}
             <div className="space-y-4 pt-4 border-t border-slate-200">
               <h2 className="text-sm font-bold uppercase tracking-wider text-slate-500">
-                Incoming P2P SafeTrade Orders ({realSellerOrders.length})
+                Incoming Buyer Orders ({realSellerOrders.length})
               </h2>
 
               {realSellerOrders.length === 0 ? (
                 <p className="text-xs text-slate-500">
-                  No incoming in-app P2P orders yet. Buyers can also contact you directly if enabled on your listing.
+                  No incoming buyer orders yet. Buyers can also message or call you directly if enabled on your listing.
                 </p>
               ) : (
-                realSellerOrders.map((order: any) => (
+                <>
+                  {displayedSellerOrders.map((order: any) => (
                   <div
                     key={order.id}
                     className="bg-white rounded-[24px] border border-slate-200/80 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs"
@@ -763,7 +864,21 @@ export default function ActivityPage() {
                       </button>
                     )}
                   </div>
-                ))
+                  ))}
+                  {realSellerOrders.length > 3 && (
+                    <div className="pt-1 flex justify-center">
+                      <button
+                        type="button"
+                        onClick={() => setShowAllSellerOrders((prev) => !prev)}
+                        className="rounded-full border border-slate-200 bg-white hover:bg-slate-50 px-6 py-2 text-xs font-bold text-slate-700 transition cursor-pointer"
+                      >
+                        {showAllSellerOrders
+                          ? "View Less"
+                          : `View More (${realSellerOrders.length - 3} older)`}
+                      </button>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           </div>
@@ -778,13 +893,13 @@ export default function ActivityPage() {
             {!exchangesQuery.isLoading && realExchanges.length === 0 && (
               <div className="bg-white rounded-3xl border border-slate-200/90 p-10 text-center shadow-xs">
                 <ArrowLeftRight className="h-10 w-10 mx-auto mb-3 text-slate-300" />
-                <p className="font-bold text-slate-900 mb-1">No exchange proposals yet</p>
+                <p className="font-bold text-slate-900 mb-1">No swap proposals yet</p>
                 <p className="text-xs text-slate-500">
-                  Open any product and propose an item exchange.
+                  Open any product and propose an item swap.
                 </p>
               </div>
             )}
-            {realExchanges.map((ex: any) => (
+            {displayedExchanges.map((ex: any) => (
               <div
                 key={ex.id}
                 className="bg-white rounded-[24px] border border-slate-200/80 p-6 shadow-xs space-y-3"
@@ -893,19 +1008,30 @@ export default function ActivityPage() {
                 )}
               </div>
             ))}
+            {realExchanges.length > 3 && (
+              <div className="pt-2 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setShowAllExchanges((prev) => !prev)}
+                  className="rounded-full border border-slate-200 bg-white hover:bg-slate-50 px-6 py-2 text-xs font-bold text-slate-700 transition cursor-pointer"
+                >
+                  {showAllExchanges ? "View Less" : `View More (${realExchanges.length - 3} older)`}
+                </button>
+              </div>
+            )}
           </div>
         )}
 
-        {/* Tab 4: Optional Trader Credentials / KYC */}
+        {/* Tab 4: Optional Account Verification */}
         {activeTab === "credentials" && (
           <div className="bg-white rounded-[28px] border border-slate-100 p-6 sm:p-8 shadow-[0_16px_48px_-16px_rgba(15,23,42,0.10)] max-w-2xl space-y-5">
             <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
               <div>
                 <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                  <BadgeCheck className="h-5 w-5 text-[#F97316]" /> Trader Credentials (Optional KYC)
+                  <BadgeCheck className="h-5 w-5 text-[#F97316]" /> Account Verification (Optional)
                 </h2>
                 <p className="text-xs text-slate-500 mt-1">
-                  Optional in Beta — you can list and buy without completing KYC. Verifying earns a Verified Trader badge and prepares your account for future instant auto-publishing.
+                  Optional — you can buy and sell right away without filling this out. Adding your student ID and payout details gives you a Verified Seller badge.
                 </p>
               </div>
               <span className="rounded-full px-3 py-1 text-xs font-bold border bg-orange-50 text-[#F97316] border-orange-200/70 shrink-0">

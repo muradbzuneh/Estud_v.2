@@ -130,7 +130,7 @@ export function MobileProductDetailModal() {
     if (!isAuthenticated) {
       showErrorToast(
         language === "am" ? "መግባት ያስፈልጋል" : "Sign In Required",
-        "Please sign in to propose a student barter exchange."
+        "Please sign in to propose an item swap."
       );
       setAuthModalVisible(true);
       return;
@@ -175,7 +175,7 @@ export function MobileProductDetailModal() {
       showErrorToast(
         language === "am" ? "መግባት ያስፈልጋል" : "Sign In Required",
         language === "am"
-          ? "ዕቃ በሴፍ ትሬድ ለመግዛት እባክዎ አስቀድመው ይግቡ"
+          ? "ዕቃ በገዢ ጥበቃ ለመግዛት እባክዎ አስቀድመው ይግቡ"
           : "Please sign in with your verified student account to purchase with buyer protection."
       );
       setAuthModalVisible(true);
@@ -307,7 +307,7 @@ export function MobileProductDetailModal() {
       : platformSettings?.cbeAccount || "1000234567891";
   const currentAccountName =
     paymentMethod === "telebirr"
-      ? "BEKISE SAFETRADE (Telebirr Escrow)"
+      ? "BEKISE ACCOUNT (Telebirr)"
       : "BEKISE MARKETPLACE (CBE)";
 
   return (
@@ -478,7 +478,7 @@ export function MobileProductDetailModal() {
                 />
                 <View style={styles.escrowBadgeTop}>
                   <ShieldCheck size={12} color="#FFFFFF" />
-                  <Text style={styles.escrowBadgeTopText}>100% SafeTrade Protection</Text>
+                  <Text style={styles.escrowBadgeTopText}>100% Buyer Protection</Text>
                 </View>
               </View>
 
@@ -591,7 +591,7 @@ export function MobileProductDetailModal() {
                     {language === "am" ? "መረከቢያ:" : "Pickup Desk:"}
                   </Text>
                   <Text style={[styles.specValue, { color: "#10B981" }]}>
-                    {language === "am" ? "የካምፓስ ሴፍ ትሬድ ማዕከል" : "Campus SafeTrade Hub"}
+                    {language === "am" ? "የካምፓስ መረከቢያ ማዕከል" : "Campus Pickup Hub"}
                   </Text>
                 </View>
               </View>
@@ -648,28 +648,28 @@ export function MobileProductDetailModal() {
                 >
                   <Text style={{ fontSize: 11, color: colors.textSecondary }}>
                     {language === "am"
-                      ? "የሻጭ ስልክ ተደብቋል — ከታች በIn-App P2P SafeTrade ይገበያዩ።"
-                      : "Seller contact hidden — trade securely via In-App P2P SafeTrade below."}
+                      ? "የሻጭ ስልክ ተደብቋል — ከታች በገዢ ጥበቃ ይግዙ።"
+                      : "Seller contact hidden — buy safely using Protected Checkout below."}
                   </Text>
                 </View>
               )}
 
-              {/* SafeTrade P2P Guarantee */}
+              {/* Buyer Protection Guarantee */}
               <View style={[styles.guaranteeBox, { backgroundColor: "rgba(16, 185, 129, 0.08)", borderColor: "rgba(16, 185, 129, 0.25)" }]}>
                 <ShieldCheck size={20} color="#10B981" />
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.guaranteeTitle, { color: "#10B981" }]}>
-                    {language === "am" ? "0% የገዢ ክፍያ • P2P SafeTrade" : "0% Buyer Markup • Direct or P2P SafeTrade"}
+                    {language === "am" ? "0% የገዢ ክፍያ • የገዢ ጥበቃ" : "0% Buyer Markup • Direct or Protected Checkout"}
                   </Text>
                   <Text style={[styles.guaranteeSub, { color: colors.textSecondary }]}>
                     {language === "am"
-                      ? "ገዢዎች ከዕቃው ዋጋ በላይ ተጨማሪ ክፍያ አይከፍሉም። በP2P SafeTrade ገንዘቡ ፒን እስኪረጋገጥ ይጠበቃል።"
-                      : "Buyers pay item price only. Optional In-App P2P SafeTrade holds funds until handover PIN confirmation."}
+                      ? "ገዢዎች ከዕቃው ዋጋ በላይ ተጨማሪ ክፍያ አይከፍሉም። በጥበቃ ክፍያ ገንዘቡ ዕቃው እስኪረጋገጥ ይጠበቃል።"
+                      : "Pay item price only. Optional Buyer Protection holds funds safely until you inspect the item and enter your pickup code."}
                   </Text>
                 </View>
               </View>
 
-              {/* Primary Action Buttons: Buy with SafeTrade + Propose Exchange */}
+              {/* Primary Action Buttons: Buy Protected + Propose Exchange */}
               <View style={styles.bottomBar}>
                 <TouchableOpacity
                   onPress={() => toggleFavorite(selectedProduct.id)}
@@ -692,7 +692,7 @@ export function MobileProductDetailModal() {
                 >
                   <Repeat size={16} color="#2563EB" />
                   <Text style={[styles.exchangeBtnText, { color: "#2563EB" }]}>
-                    {language === "am" ? "ልውውጥ" : "Exchange"}
+                    {language === "am" ? "ልውውጥ" : "Swap"}
                   </Text>
                 </TouchableOpacity>
 
@@ -704,7 +704,7 @@ export function MobileProductDetailModal() {
                   >
                     <ShieldCheck size={17} color="#FFFFFF" />
                     <Text style={styles.buyBtnText} numberOfLines={1}>
-                      {language === "am" ? "በP2P SafeTrade ግዛ" : "Buy P2P SafeTrade"}
+                      {language === "am" ? "በጥበቃ ግዛ" : "Buy Protected"}
                     </Text>
                     <ArrowRight size={15} color="#FFFFFF" />
                   </TouchableOpacity>
@@ -712,19 +712,19 @@ export function MobileProductDetailModal() {
               </View>
             </ScrollView>
           ) : viewMode === "exchange" ? (
-            /* VIEW 3: Propose Barter / Exchange (Queued for Admin Activation) */
+            /* VIEW 3: Propose Item Swap */
             exchangeSubmittedDone ? (
               <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.successScroll}>
                 <Animatable.View animation="zoomIn" duration={450} style={styles.successIconCircle}>
                   <Repeat size={42} color="#10B981" />
                 </Animatable.View>
                 <Text style={[styles.successTitle, { color: colors.textPrimary }]}>
-                  {language === "am" ? "የልውውጥ ጥያቄ ቀርቧል!" : "Exchange Queued for Admin Activation!"}
+                  {language === "am" ? "የልውውጥ ጥያቄ ቀርቧል!" : "Swap Request Submitted!"}
                 </Text>
                 <Text style={[styles.successSubtitle, { color: colors.textSecondary }]}>
                   {language === "am"
                     ? "የልውውጥ ጥያቄዎ ወደ አድሚን ተልኳል። አድሚኑ ሲያጸድቀው በእንቅስቃሴ ገጽ ውስጥ ወዲያውኑ ይከፈታል።"
-                    : `Your trade proposal for "${selectedProduct.title}" is now visible in Admin Exchanges and requires Admin activation before campus swap handover.`}
+                    : `Your swap offer for "${selectedProduct.title}" is now waiting for Admin approval before campus meetup.`}
                 </Text>
                 <TouchableOpacity
                   onPress={handleGoToActivity}
@@ -732,7 +732,7 @@ export function MobileProductDetailModal() {
                   style={[styles.activityButton, { backgroundColor: "#2563EB", marginTop: 18 }]}
                 >
                   <Text style={styles.activityButtonText}>
-                    {language === "am" ? "በእንቅስቃሴ ገጽ ይከታተሉ" : "Track Exchange in Activity Tab"}
+                    {language === "am" ? "በእንቅስቃሴ ገጽ ይከታተሉ" : "Track Swap in Activity"}
                   </Text>
                   <ArrowRight size={15} color="#FFFFFF" />
                 </TouchableOpacity>
@@ -741,7 +741,7 @@ export function MobileProductDetailModal() {
               <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
                 <View style={styles.checkoutHeader}>
                   <Text style={[styles.checkoutTitle, { color: colors.textPrimary }]}>
-                    {language === "am" ? "የልውውጥ ጥያቄ ያቅርቡ" : "Propose Campus Barter Exchange"}
+                    {language === "am" ? "የልውውጥ ጥያቄ ያቅርቡ" : "Propose Item Swap"}
                   </Text>
                   <Text style={[styles.checkoutSub, { color: colors.textSecondary }]}>
                     {language === "am" ? "ለመለወጥ:" : "Trading for:"} {selectedProduct.title} (ETB {itemPrice.toLocaleString()})
@@ -921,24 +921,24 @@ export function MobileProductDetailModal() {
               </ScrollView>
             )
           ) : (
-            /* VIEW 2: SafeTrade Checkout */
+            /* VIEW 2: Protected Checkout */
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
               <View style={styles.checkoutHeader}>
                 <Text style={[styles.checkoutTitle, { color: colors.textPrimary }]}>
-                  {language === "am" ? "የተጠበቀ ክፍያ ማረጋገጫ" : "SafeTrade Secure Checkout"}
+                  {language === "am" ? "የተጠበቀ ክፍያ ማረጋገጫ" : "Protected Checkout"}
                 </Text>
                 <Text style={[styles.checkoutSub, { color: colors.textSecondary }]}>
                   {selectedProduct.title} &bull; ETB {itemPrice.toLocaleString()}
                 </Text>
               </View>
 
-              {/* P2P SafeTrade Info (No Delivery / Runner Fee) */}
+              {/* Buyer Protection Info */}
               <View style={[styles.cashNoticeBox, { backgroundColor: colors.cardElevated, borderColor: colors.border, marginBottom: 14 }]}>
                 <ShieldCheck size={16} color="#10B981" />
                 <Text style={[styles.cashNoticeText, { color: colors.textSecondary }]}>
                   {language === "am"
-                    ? "P2P SafeTrade፡ ክፍያዎ በBekise ተጠብቆ ይቆያል፤ ዕቃውን ፈትሸው ፒን ሲያረጋግጡ ለሻጩ ይለቀቃል።"
-                    : "In-App P2P SafeTrade: Funds stay protected in escrow until mutual handover PIN confirmation."}
+                    ? "የገዢ ጥበቃ፡ ክፍያዎ በBekise ተጠብቆ ይቆያል፤ ዕቃውን ፈትሸው ኮድ ሲያረጋግጡ ለሻጩ ይለቀቃል።"
+                    : "Buyer Protection: Your money stays safe with Bekise until you inspect the item and confirm pickup."}
                 </Text>
               </View>
 
@@ -1190,7 +1190,7 @@ export function MobileProductDetailModal() {
                 </View>
                 <View style={styles.breakdownRow}>
                   <Text style={[styles.breakdownLabel, { color: colors.textSecondary }]}>
-                    {language === "am" ? "የመድረክ ክፍያ:" : "Platform Escrow Fee:"}
+                    {language === "am" ? "የመድረክ ክፍያ:" : "Service Fee:"}
                   </Text>
                   <Text style={[styles.breakdownVal, { color: "#10B981" }]}>
                     {escrowFee <= 0
@@ -1202,7 +1202,7 @@ export function MobileProductDetailModal() {
                 </View>
                 <View style={[styles.breakdownRow, styles.breakdownTotal, { borderTopColor: colors.border }]}>
                   <Text style={[styles.totalLabel, { color: colors.textPrimary }]}>
-                    {language === "am" ? "ጠቅላላ:" : "Total Escrow:"}
+                    {language === "am" ? "ጠቅላላ:" : "Total to Pay:"}
                   </Text>
                   <Text style={[styles.totalVal, { color: colors.primary }]}>ETB {totalAmount.toLocaleString()}</Text>
                 </View>
@@ -1219,8 +1219,8 @@ export function MobileProductDetailModal() {
               >
                 <Text style={{ fontSize: 11, color: colors.textSecondary, flex: 1, paddingRight: 8 }}>
                   {language === "am"
-                    ? "የSafeTrade P2P ውሎችን እና የፒን ማረጋገጫ ህግን እቀበላለሁ"
-                    : "I accept P2P SafeTrade Terms & PIN release policy"}
+                    ? "የገዢ ጥበቃ ውሎችን እና የመረከቢያ ህግን እቀበላለሁ"
+                    : "I accept Buyer Protection Terms & Pickup Code policy"}
                 </Text>
                 <Switch
                   value={termsAccepted}
@@ -1235,7 +1235,7 @@ export function MobileProductDetailModal() {
                 disabled={isInitiatingTxsure}
                 onPress={() => {
                   if (!termsAccepted) {
-                    showErrorToast("Terms Required", "Please accept the SafeTrade terms first.");
+                    showErrorToast("Terms Required", "Please accept the checkout terms first.");
                     return;
                   }
                   handleConfirmEscrow();
@@ -1254,8 +1254,8 @@ export function MobileProductDetailModal() {
                           ? `ETB ${totalAmount.toLocaleString()} በTXSure ክፈል`
                           : `Pay ETB ${totalAmount.toLocaleString()} via TXSure`
                         : language === "am"
-                        ? `ETB ${totalAmount.toLocaleString()} ክፈል (በሴፍ ትሬድ)`
-                        : `Pay ETB ${totalAmount.toLocaleString()} (SafeTrade)`}
+                        ? `ETB ${totalAmount.toLocaleString()} ክፈል`
+                        : `Pay ETB ${totalAmount.toLocaleString()} Safely`}
                     </Text>
                   </>
                 )}

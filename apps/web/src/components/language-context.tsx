@@ -14,7 +14,7 @@ interface LanguageContextType {
 export const TRANSLATIONS: Record<Language, Record<string, string>> = {
   en: {
     // Top Banner
-    "banner.text": "Bekise Campus P2P & Marketplace: 0% Buyer Fee! Accept online, pay custom posting fee, and trade directly or via SafeTrade.",
+    "banner.text": "Bekise Student Marketplace: 0% Buyer Fee! Pay one-time listing fee, get reviewed, and sell directly or with Buyer Protection.",
     "banner.button": "Post an Item",
 
     // Navbar
@@ -45,7 +45,7 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
     "hero.btnSell": "Start Selling",
     "hero.trustVerified": "Verified Listings",
     "hero.trustFee": "0% Buyer Fee",
-    "hero.trustCommunity": "Direct + P2P SafeTrade",
+    "hero.trustCommunity": "Direct + Protected Checkout",
     "hero.floatDeals": "Great Deals",
     "hero.floatDealsSub": "for Students",
     "hero.floatSafe": "Buy • Sell",
@@ -71,7 +71,7 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
     "products.buyBtn": "Order",
     "products.noResults": "No student listings matched your criteria.",
     "products.clearFilters": "Clear filters & view all products",
-    "products.orderEscrow": "Order with SafeTrade Protection",
+    "products.orderEscrow": "Buy with Buyer Protection",
     "products.saveFavorite": "Save to favorites",
     "products.currency": "ETB",
     "products.promoTitle": "Sell Your Items",
@@ -80,15 +80,15 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
 
     // How it works
     "hiw.title": "How Buying & Selling Works on Bekise",
-    "hiw.subtitle": "List in minutes, get online approval, pay the custom posting fee to go live, then trade directly or via optional SafeTrade Escrow.",
-    "hiw.step1Title": "Submit Listing",
-    "hiw.step1Desc": "Post your item details, asking price, and optional direct contact info (or keep it hidden for in-app P2P).",
-    "hiw.step2Title": "Online Acceptance",
-    "hiw.step2Desc": "Bekise reviews your listing online and sets the seller posting fee (% or fixed ETB) as configured by admin.",
-    "hiw.step3Title": "Pay Fee & Go Live",
-    "hiw.step3Desc": "Submit your Telebirr or CBE posting fee proof. Once verified, your listing goes live to all campuses.",
-    "hiw.step4Title": "Direct or P2P Trade",
-    "hiw.step4Desc": "Buyers pay 0% marketplace markup — contact the seller directly or use optional SafeTrade PIN protection.",
+    "hiw.subtitle": "Post in minutes, pay the one-time listing fee via TXSure, get Admin approval, then sell directly or with Buyer Protection.",
+    "hiw.step1Title": "Submit Listing & Pay Once",
+    "hiw.step1Desc": "Post your item details, price, and optional contact info, then pay the one-time listing fee via TXSure.",
+    "hiw.step2Title": "Quick Admin Review",
+    "hiw.step2Desc": "Admin checks your photos and description once to keep the marketplace clean and spam-free.",
+    "hiw.step3Title": "Go Live Everywhere",
+    "hiw.step3Desc": "Once approved, your item appears across all campuses automatically — no extra fee steps needed.",
+    "hiw.step4Title": "Direct Contact or Protected Pay",
+    "hiw.step4Desc": "Buyers pay 0% marketplace markup — message the seller directly or pay safely with a 4-digit Pickup Code.",
 
     // Bekise Services
     "services.title": "Bekise Services",
@@ -113,7 +113,7 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
   },
   am: {
     // Top Banner
-    "banner.text": "Bekise የተማሪዎች ገበያ፡ ለገዢ 0% ክፍያ! እቃዎን አስመዝግበው በማረጋገጥ እና የማስታወቂያ ክፍያ በመክፈል በቀጥታ ወይም በSafeTrade ይገበያዩ!",
+    "banner.text": "Bekise የተማሪዎች ገበያ፡ ለገዢ 0% ክፍያ! እቃዎን ሲያስገቡ አንድ ጊዜ የማስታወቂያ ክፍያ ይክፈሉ እና በቀጥታ ወይም በገዢ ጥበቃ ይሽጡ!",
     "banner.button": "ዕቃ ለጥፍ",
 
     // Navbar
@@ -144,7 +144,7 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
     "hero.btnSell": "መሸጥ ጀምር",
     "hero.trustVerified": "የተረጋገጡ ዕቃዎች",
     "hero.trustFee": "ለገዢ 0% ክፍያ",
-    "hero.trustCommunity": "ቀጥታ ወይም P2P SafeTrade",
+    "hero.trustCommunity": "ቀጥታ ወይም በጥበቃ መግዛት",
     "hero.floatDeals": "ምርጥ ቅናሾች",
     "hero.floatDealsSub": "ለተማሪዎች",
     "hero.floatSafe": "ግዢ እና ሽያጭ",
@@ -179,15 +179,15 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
 
     // How it works
     "hiw.title": "Bekise እንዴት ይሰራል?",
-    "hiw.subtitle": "ዕቃዎን በደቂቃ ይለጥፉ፣ የመስመር ላይ ማረጋገጫ ያግኙ፣ የማስታወቂያ ክፍያ ይክፈሉ እና በቀጥታ ወይም በSafeTrade ይገበያዩ።",
-    "hiw.step1Title": "ዕቃ መመዝገብ",
-    "hiw.step1Desc": "የዕቃዎን ፎቶ፣ ዋጋ እና በምርጫ የስልክ ወይም የቴሌግራም መገናኛ ያስገቡ።",
-    "hiw.step2Title": "የመስመር ላይ ማረጋገጫ",
-    "hiw.step2Desc": "አስተዳዳሪዎች ዕቃውን ገምግመው በ% ወይም በብር የማስታወቂያ ክፍያውን ይወስናሉ።",
-    "hiw.step3Title": "ክፍያ ፈጽሞ መልቀቅ",
-    "hiw.step3Desc": "የቴሌብር ወይም የሲቢኢ ክፍያ ማረጋገጫ ሲላክና ሲጸድቅ ዕቃው በገበያው ላይ ይታያል።",
-    "hiw.step4Title": "ቀጥታ ወይም P2P ግብይት",
-    "hiw.step4Desc": "ገዢዎች 0% ተጨማሪ ክፍያ ይከፍላሉ — ሻጩን በቀጥታ ያግኙ ወይም በSafeTrade ፒን ይጠቀሙ።",
+    "hiw.subtitle": "ዕቃዎን በደቂቃ ይለጥፉ፣ አንድ ጊዜ የማስታወቂያ ክፍያ በTXSure ይክፈሉ፣ እና አድሚን ሲያጸድቀው ወዲያውኑ ይሸጡ።",
+    "hiw.step1Title": "ዕቃ መመዝገብ እና መክፈል",
+    "hiw.step1Desc": "የዕቃዎን ፎቶ፣ ዋጋ እና በምርጫ ስልክዎን ያስገቡና አንድ ጊዜ የማስታወቂያ ክፍያ ይክፈሉ።",
+    "hiw.step2Title": "የአድሚን ማረጋገጫ",
+    "hiw.step2Desc": "አስተዳዳሪዎች የዕቃዎን ፎቶና ዝርዝር ይፈትሻሉ — ተጨማሪ የክፍያ ዙር አይጠየቅም።",
+    "hiw.step3Title": "በቀጥታ መልቀቅ",
+    "hiw.step3Desc": "አድሚን ሲያጸድቀው ዕቃዎ በሁሉም ካምፓሶች ወዲያውኑ ይታያል።",
+    "hiw.step4Title": "ቀጥታ ወይም በገዢ ጥበቃ",
+    "hiw.step4Desc": "ገዢዎች 0% ተጨማሪ ክፍያ ይከፍላሉ — ሻጩን በቀጥታ ያግኙ ወይም በጥበቃ ክፍያ ይጠቀሙ።",
 
     // Bekise Services
     "services.title": "የቤኪሴ አገልግሎቶች",

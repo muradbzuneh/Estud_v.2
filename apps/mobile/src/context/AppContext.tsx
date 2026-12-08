@@ -14,6 +14,7 @@ import {
   fetchLiveProductsMobile,
   fetchLiveBroadcastsMobile,
   submitProductMobile,
+  uploadImageToCloudinaryMobile,
   CampusBroadcastItem,
   AppReleaseInfo,
   fetchLatestReleaseMobile,
@@ -246,7 +247,13 @@ interface AppContextType {
       allowInAppP2P?: boolean;
       termsAccepted?: boolean;
     }
-  ) => Promise<void>;
+  ) => Promise<{
+    id: string;
+    checkoutUrl: string | null;
+    txsureReference?: string;
+    paymentId?: string;
+    postingFeeAmount: number;
+  }>;
   platformSettings: MobilePlatformSettings | null;
   submitPostingFee: (payload: {
     productId: string;
@@ -678,14 +685,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
           id: o.id,
           orderNumber: o.orderNumber,
           productId: o.productId,
-          productTitle: o.product?.title || "Campus SafeTrade Item",
+          productTitle: o.product?.title || "Campus Item",
           productPrice: Number(o.itemValue || 0),
           escrowFee: Number(o.commissionAmount || 0),
           totalAmount: Number(o.totalPayable || o.totalAmount || o.itemValue || 0),
           imageUrl:
             o.product?.images?.[0]?.imageUrl ||
             "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205480/estud/products/i1rk4m8ywq8mccyfzuv1.jpg",
-          campusHub: o.product?.campus?.name || "Campus SafeTrade",
+          campusHub: o.product?.campus?.name || "Campus Hub",
           sellerName: o.seller?.profile?.fullName || o.seller?.name || "Verified Student",
           collectionMethod: "hub",
           paymentMethod,
@@ -1065,6 +1072,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       newProduct.description?.trim() || `${item.title} (${item.condition})`;
 
     try {
+      const rawPhotos =
+        newProduct.images && newProduct.images.length > 0
+          ? newProduct.images
+          : item.imageUrl
+          ? [item.imageUrl]
+          : [];
+      const uploadedPhotos = await Promise.all(
+        rawPhotos.map((uri) => uploadImageToCloudinaryMobile(uri, "products"))
+      );
+
       const created = await submitProductMobile({
         title: item.title,
         description: fullDescription,
@@ -1076,7 +1093,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
           : "LIKE_NEW") as any,
         price: item.price,
         campus: item.location,
-        imageUrl: item.imageUrl,
+        imageUrl: uploadedPhotos[0] || item.imageUrl,
+        images: uploadedPhotos,
+        isExchangeEligible: item.isExchangeEligible,
         sellerName: user?.name || "Verified Student Seller",
         sellerId: user?.id,
         sellerContactPhone: newProduct.sellerContactPhone || newProduct.contactPhone,
@@ -1085,6 +1104,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         showSellerContact: newProduct.showSellerContact ?? false,
         allowInAppP2P: newProduct.allowInAppP2P ?? true,
         termsAccepted: newProduct.termsAccepted ?? true,
+        initiatePayment: true,
       });
 
       if (!created?.id) {
@@ -1098,8 +1118,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
         language === "am" ? "ዕቃዎ ለግምገማ ቀርቧል!" : "Submitted for Review!",
         language === "am"
           ? `"${item.title}" በአድሚን ተገምግሞ ሲፈቀድ በገበያው ላይ ይታያል።`
-          : `"${item.title}" is queued for Admin activation and will go live once approved.`
+          : `"${item.title}" has been sent to Admin for quick approval.`
       );
+
+      return {
+        id: created.id as string,
+        checkoutUrl: (created.checkoutUrl as string | null) ?? null,
+        txsureReference: created.txsureReference as string | undefined,
+        paymentId: created.paymentId as string | undefined,
+        postingFeeAmount: Number(created.postingFeeAmount ?? 0),
+      };
     } catch (err: any) {
       const errMsg = err?.message || "Could not reach the Bekise server.";
       console.error("[Mobile API] Listing submission failed:", errMsg);
@@ -1299,9 +1327,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         );
       })
       .catch((err) => {
-        const msg = err?.message || "Could not deliver escrow order to server.";
-        console.error("[Mobile API] Escrow sync failed:", msg);
-        showErrorToast("Escrow Sync Failed", msg);
+        const msg = err?.message || "Could not deliver order to server.";
+        console.error("[Mobile API] Order sync failed:", msg);
+        showErrorToast("Order Sync Failed", msg);
       });
 
     return newOrder;
@@ -1316,8 +1344,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       .then(() => refreshLiveOrders())
       .catch((err) => console.warn("[Mobile API] completeOrder note:", err?.message || err));
     showSuccessToast(
-      language === "am" ? "ግብይቱ ተጠናቋል!" : "P2P Trade Completed!",
-      "Payout released to the seller"
+      language === "am" ? "ግብይቱ ተጠናቋል!" : "Order Completed!",
+      "Payment released to the seller"
     );
   };
 

@@ -16,7 +16,6 @@ import {
 } from "@estud/db";
 import { recordAuditLog } from "../../core/audit";
 import { resolveRealAdminId } from "../../core/admin-resolver";
-import { filterAndBackupExpiredActivity } from "../../core/activity-retention";
 import { calculateCustomFee, getPlatformSettings } from "../../core/fee-engine";
 import { createTxsureCheckoutSession } from "../../core/txsure";
 import type { z } from "zod";
@@ -518,38 +517,16 @@ export class OrdersService {
   }
 
   async getBuyerOrders(buyerId: string) {
-    const rows = await this.db.query.orders.findMany({
+    return this.db.query.orders.findMany({
       where: eq(orders.buyerId, buyerId),
       orderBy: [desc(orders.createdAt)],
+      limit: 100,
       with: {
         product: { with: { images: true, campus: true } },
         seller: { with: { profile: true } },
         payments: { with: { evidence: true } },
         delivery: true,
       },
-    });
-
-    return filterAndBackupExpiredActivity({
-      db: this.db,
-      items: rows,
-      actorId: buyerId,
-      targetType: "order",
-      backupAction: "ACTIVITY_ORDER_BACKED_UP",
-      isDecided: (o) =>
-        o.status === "COMPLETED" ||
-        o.status === "DELIVERED" ||
-        o.status === "CANCELLED" ||
-        o.status === "SELLER_REJECTED",
-      getDecidedAt: (o) =>
-        o.completedAt ?? o.cancelledAt ?? o.sellerRejectedAt ?? o.updatedAt ?? o.createdAt,
-      buildBackupSnapshot: (o) => ({
-        orderNumber: o.orderNumber,
-        status: o.status,
-        totalAmount: o.totalAmount,
-        productTitle: o.product?.title,
-        rejectionReason: o.rejectionReason,
-        createdAt: o.createdAt,
-      }),
     });
   }
 

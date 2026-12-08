@@ -34,7 +34,7 @@ export function TopAnnouncementBanner({
       <div className="mx-auto flex h-10 max-w-7xl items-center px-4 sm:px-6 text-xs">
         <div className="flex items-center gap-2 mx-auto">
           <ShieldCheck className="h-3.5 w-3.5 text-[#F97316] shrink-0" />
-          <span className="font-semibold text-[#F97316]">SafeTrade Escrow</span>
+          <span className="font-semibold text-[#F97316]">Buyer Protection</span>
           <span className="hidden sm:inline text-slate-600">•</span>
           <span className="text-slate-300">{t("banner.text")}</span>
         </div>

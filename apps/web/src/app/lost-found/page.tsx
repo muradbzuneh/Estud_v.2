@@ -634,7 +634,7 @@ export default function LostFoundPage() {
                 {reportType === "FOUND" ? "Report a Found Item" : "Report a Lost Item"}
               </h3>
               <p className="text-xs text-slate-400">
-                Audited by Campus Reps &bull; Protected by SafeTrade
+                Reviewed by Admin &bull; Verified Campus Recovery
               </p>
             </div>
 

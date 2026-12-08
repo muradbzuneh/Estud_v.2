@@ -5,8 +5,8 @@ import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
 
 export const metadata = {
-  title: "Terms of SafeTrade Service | Bekise Ethiopian Campus Marketplace",
-  description: "Official terms governing campus SafeTrade payments, physical inspection PIN release, and dispute resolution.",
+  title: "Terms of Service | Bekise Ethiopian Campus Marketplace",
+  description: "Official terms governing campus payments, pickup code confirmation, and dispute resolution.",
 };
 
 export default function TermsOfServicePage() {
@@ -30,7 +30,7 @@ export default function TermsOfServicePage() {
             Binding Campus Agreement
           </div>
           <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight text-slate-900">
-            Terms of SafeTrade Service
+            Terms of Service
           </h1>
           <p className="mt-3 text-sm text-slate-600">
             Last updated: November 2026 • Governing all student-to-student transactions across Ethiopian university hubs.
@@ -41,10 +41,10 @@ export default function TermsOfServicePage() {
         <div className="space-y-8 text-sm leading-relaxed text-slate-700">
           <section className="space-y-3">
             <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-              <Scale className="h-5 w-5 text-brand-500" /> 1. Campus SafeTrade Architecture
+              <Scale className="h-5 w-5 text-brand-500" /> 1. Buyer Protection Overview
             </h2>
             <p>
-              Bekise operates a dedicated campus SafeTrade buyer protection framework. When a buyer places an order and submits payment via Telebirr or Commercial Bank of Ethiopia (CBE), funds are held in secure protection custody until the item is physically verified at an authorized campus hub.
+              Bekise operates a simple buyer protection system for students. When a buyer pays via Telebirr or Commercial Bank of Ethiopia (CBE) through TXSure, funds are held safely until the buyer checks the item at a campus meeting spot.
             </p>
           </section>
 
@@ -73,12 +73,12 @@ export default function TermsOfServicePage() {
               <DollarSign className="h-5 w-5 text-emerald-500" /> 3. Fee Transparency &amp; Listing Flow
             </h2>
             <p>
-              Bekise operates on a transparent Jiji + Binance P2P hybrid model:
+              Bekise keeps fees simple and transparent for everyone:
             </p>
             <ul className="list-disc pl-5 space-y-2">
               <li><strong>0% Buyer Markup:</strong> Buyers pay the listed item price with zero hidden marketplace markup added by default.</li>
-              <li><strong>Customizable Seller Posting Fee:</strong> Sellers submit listings for online review. Once accepted, sellers pay the admin-configured posting fee (% or fixed ETB) to publish live. Exchange/barter postings follow the same configurable posting fee rule.</li>
-              <li><strong>Direct Contact vs. Optional P2P SafeTrade:</strong> Sellers may optionally display phone/Telegram/WhatsApp contact details for direct deals (Bekise does not manage third-party delivery or runner fees), or users may trade via Bekise&apos;s optional In-App P2P SafeTrade Escrow with handover PIN and dispute protection.</li>
+              <li><strong>One-Time Global Listing Fee:</strong> Admin sets a single global listing fee (percentage or fixed ETB) that applies to new listings. Sellers pay once via TXSure when submitting an item, and Admin approves or rejects the listing with no extra fee steps.</li>
+              <li><strong>Direct Contact or Protected Checkout:</strong> Sellers can show their phone/Telegram/WhatsApp for direct meetups, or buyers can choose Protected Checkout with a 4-digit Pickup Code and dispute support.</li>
             </ul>
           </section>
 

@@ -599,7 +599,7 @@ export default function MobileAppSimulatorPage() {
           {activeTab === "activity" && (
             <div className="p-4 space-y-4">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-black text-slate-900">SafeTrade Escrow Activity</h3>
+                <h3 className="text-sm font-black text-slate-900">Protected Orders Activity</h3>
                 <span className="text-[10px] font-bold text-brand-600 bg-brand-50 px-2 py-0.5 rounded-full">1 Active</span>
               </div>
 
@@ -649,7 +649,7 @@ export default function MobileAppSimulatorPage() {
             <div className="p-6 text-center space-y-3">
               <User className="h-10 w-10 text-slate-700 mx-auto" />
               <h3 className="text-sm font-bold text-slate-900">Verified Student Profile</h3>
-              <p className="text-xs text-slate-500">AAU Software Engineering &bull; 98% Escrow Trust Score</p>
+              <p className="text-xs text-slate-500">AAU Software Engineering &bull; 98% Trust Score</p>
               <Link
                 href="/auth"
                 className="inline-block rounded-full bg-slate-900 text-white px-5 py-2 text-xs font-bold"

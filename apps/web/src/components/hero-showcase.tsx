@@ -30,7 +30,7 @@ const HERO_SLIDES: SlideData[] = [
   {
     id: "escrow",
     image: "/images/hero/student-hijab-female.jpg",
-    headTitle: "SafeTrade In-Person Escrow",
+    headTitle: "Protected Campus Checkout",
     description: "Buyer funds stay secure until you physically inspect and accept your item at campus handover.",
     borderGlow: "rgba(16, 185, 129, 0.25)",
   },

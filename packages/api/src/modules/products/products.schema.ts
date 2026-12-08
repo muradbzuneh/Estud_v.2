@@ -47,11 +47,13 @@ export const submitMobileListingSchema = z.object({
   allowInAppP2P: z.boolean().default(true),
   termsAccepted: z.boolean().default(true),
   status: z.enum(["APPROVED", "PENDING_VALUATION"]).default("PENDING_VALUATION"),
+  initiatePayment: z.boolean().default(true),
+  webBaseUrl: z.string().url().optional(),
 }).superRefine((data, ctx) => {
   if (!data.showSellerContact && !data.allowInAppP2P) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
-      message: "Enable either direct seller contact or In-App P2P SafeTrade.",
+      message: "Enable either direct seller contact or Protected Checkout.",
       path: ["allowInAppP2P"],
     });
   }
@@ -93,6 +95,8 @@ export const submitListingSchema = z.object({
   showSellerContact: z.boolean().default(false),
   allowInAppP2P: z.boolean().default(true),
   termsAccepted: z.boolean().default(true),
+  initiatePayment: z.boolean().default(true),
+  webBaseUrl: z.string().url().optional(),
   attributes: z
     .array(z.object({ name: z.string(), value: z.string() }))
     .optional(),
@@ -111,7 +115,7 @@ export const submitListingSchema = z.object({
   if (!data.showSellerContact && !data.allowInAppP2P) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
-      message: "Enable either direct seller contact or In-App P2P SafeTrade.",
+      message: "Enable either direct seller contact or Protected Checkout.",
       path: ["allowInAppP2P"],
     });
   }
@@ -177,6 +181,7 @@ export const initiatePostingFeeCheckoutSchema = z.object({
 export const adminApproveSchema = z.object({
   productId: z.string().uuid(),
   feedbackMessage: z.string().optional(),
+  adminNotes: z.string().optional(),
 });
 
 export const adminListProductsFilterSchema = z.object({

@@ -97,7 +97,7 @@ export function MobileHeroCard({ onExplorePress, onSellPress }: MobileHeroCardPr
               <View style={styles.trustIconCircle}>
                 <ShieldCheck size={26} color="#F97316" />
               </View>
-              <Text style={styles.trustBadgeTitle}>SafeTrade</Text>
+              <Text style={styles.trustBadgeTitle}>Protected</Text>
               <Text style={styles.trustBadgeDesc}>100% Buyer Protection</Text>
               <View style={styles.trustMiniPill}>
                 <CheckCircle2 size={10} color="#10B981" />

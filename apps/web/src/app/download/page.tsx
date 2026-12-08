@@ -69,7 +69,7 @@ export default function DownloadPage() {
               </h1>
 
               <p className="text-sm sm:text-base text-slate-600 leading-relaxed max-w-xl">
-                Experience ultra-fast student commerce, 100% SafeTrade Escrow protection with campus pickup PINs, live Barter Exchanges, and Campus Lost &amp; Found desk.
+                Buy, sell, and swap student essentials easily with 100% Buyer Protection, campus pickup codes, and Campus Lost &amp; Found.
               </p>
 
               {/* Version Specs */}
@@ -155,9 +155,9 @@ export default function DownloadPage() {
               <div className="h-10 w-10 rounded-xl bg-orange-50 border border-orange-200 flex items-center justify-center text-[#F97316]">
                 <Lock className="h-5 w-5" />
               </div>
-              <h3 className="font-bold text-sm text-[#0A2458]">SafeTrade Escrow Protection</h3>
+              <h3 className="font-bold text-sm text-[#0A2458]">100% Buyer Protection</h3>
               <p className="text-xs text-slate-500 leading-relaxed">
-                Money is held safely until you inspect your item at the campus hub. Complete handovers using your secret 4-digit PIN.
+                Your money stays safe until you check your item in person and confirm pickup with your 4-digit code.
               </p>
             </div>
 
@@ -175,9 +175,9 @@ export default function DownloadPage() {
               <div className="h-10 w-10 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600">
                 <ArrowLeftRight className="h-5 w-5" />
               </div>
-              <h3 className="font-bold text-sm text-[#0A2458]">Direct Deals &amp; Campus Barter</h3>
+              <h3 className="font-bold text-sm text-[#0A2458]">Direct Deals &amp; Item Swaps</h3>
               <p className="text-xs text-slate-500 leading-relaxed">
-                Trade directly with 0% buyer markup, propose item swaps, or use in-app SafeTrade escrow and campus Lost &amp; Found.
+                Buy with 0% extra markup, propose item swaps with fellow students, or use Protected Checkout and Campus Lost &amp; Found.
               </p>
             </div>
           </div>

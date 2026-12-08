@@ -20,7 +20,6 @@ import {
 } from "@estud/db";
 import { recordAuditLog } from "../../core/audit";
 import { resolveRealAdminId, resolveRealStudentId } from "../../core/admin-resolver";
-import { filterAndBackupExpiredActivity } from "../../core/activity-retention";
 import { cloudinary } from "../../core/cloudinary";
 import { calculateCustomFee, getPlatformSettings } from "../../core/fee-engine";
 import { createTxsureCheckoutSession } from "../../core/txsure";
@@ -350,12 +349,12 @@ export class ExchangesService {
 
     if (!resolvedId) return [];
 
-    const rows = await this.db.query.exchanges.findMany({
+    return this.db.query.exchanges.findMany({
       where: or(
         eq(exchanges.requesterId, resolvedId),
         eq(exchanges.receiverId, resolvedId)
       ),
-      limit: 30,
+      limit: 100,
       orderBy: [desc(exchanges.createdAt)],
       with: {
         offeredProduct: { with: { images: true, campus: true } },
@@ -363,28 +362,6 @@ export class ExchangesService {
         requester: { with: { profile: true } },
         receiver: { with: { profile: true } },
       },
-    });
-
-    return filterAndBackupExpiredActivity({
-      db: this.db,
-      items: rows,
-      actorId: resolvedId,
-      targetType: "order",
-      backupAction: "ACTIVITY_EXCHANGE_BACKED_UP",
-      isDecided: (ex) =>
-        ex.status === "COMPLETED" ||
-        ex.status === "HANDOVER_COMPLETED" ||
-        ex.status === "REJECTED" ||
-        ex.status === "CANCELLED",
-      getDecidedAt: (ex) => ex.updatedAt ?? ex.createdAt,
-      buildBackupSnapshot: (ex) => ({
-        exchangeNumber: ex.exchangeNumber,
-        status: ex.status,
-        offeredTitle: ex.offeredProduct?.title,
-        requestedTitle: ex.requestedProduct?.title,
-        cashDifference: ex.cashDifference,
-        createdAt: ex.createdAt,
-      }),
     });
   }
 

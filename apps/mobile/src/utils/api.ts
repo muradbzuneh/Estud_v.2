@@ -30,6 +30,7 @@ export interface MobileProductSubmissionPayload {
   showSellerContact?: boolean;
   allowInAppP2P?: boolean;
   termsAccepted?: boolean;
+  initiatePayment?: boolean;
 }
 
 export interface MobilePlatformSettings {
@@ -423,6 +424,65 @@ export async function syncTxsurePaymentMobile(payload: {
 }
 
 /**
+ * Uploads an image (data URL or local file URI) directly to Cloudinary using a server-signed ticket.
+ * Falls back gracefully to the original URI/base64 if direct upload fails.
+ */
+export async function uploadImageToCloudinaryMobile(
+  imageUriOrDataUrl: string,
+  folder: "products" | "evidence" | "avatars" | "lost-found" = "products"
+): Promise<string> {
+  if (!imageUriOrDataUrl || imageUriOrDataUrl.startsWith("http://") || imageUriOrDataUrl.startsWith("https://")) {
+    return imageUriOrDataUrl;
+  }
+
+  try {
+    const sig = await postTrpcMutation<{
+      timestamp: number;
+      signature: string;
+      apiKey: string;
+      cloudName: string;
+      folder: string;
+    }>("upload.getSignature", { folder }, "Could not get upload signature.");
+
+    if (sig && sig.apiKey && sig.cloudName && sig.cloudName !== "estud-cdn") {
+      const formData = new FormData();
+      if (imageUriOrDataUrl.startsWith("data:")) {
+        formData.append("file", imageUriOrDataUrl as any);
+      } else {
+        formData.append("file", {
+          uri: imageUriOrDataUrl,
+          type: "image/jpeg",
+          name: `upload_${Date.now()}.jpg`,
+        } as any);
+      }
+      formData.append("api_key", sig.apiKey);
+      formData.append("timestamp", String(sig.timestamp));
+      formData.append("signature", sig.signature);
+      formData.append("folder", sig.folder);
+
+      const uploadRes = await fetch(
+        `https://api.cloudinary.com/v1_1/${sig.cloudName}/image/upload`,
+        {
+          method: "POST",
+          body: formData,
+        }
+      );
+
+      if (uploadRes.ok) {
+        const json = await uploadRes.json();
+        if (json?.secure_url) {
+          return json.secure_url as string;
+        }
+      }
+    }
+  } catch (err) {
+    console.warn("[Mobile API] Direct Cloudinary upload fallback:", err);
+  }
+
+  return imageUriOrDataUrl;
+}
+
+/**
  * Submits a new sell listing from the mobile app directly to PostgreSQL.
  * Appears immediately in Admin Marketplace Listings and Mobile feeds!
  */
@@ -447,6 +507,7 @@ export async function submitProductMobile(payload: MobileProductSubmissionPayloa
       showSellerContact: payload.showSellerContact ?? false,
       allowInAppP2P: payload.allowInAppP2P ?? true,
       termsAccepted: payload.termsAccepted ?? true,
+      initiatePayment: payload.initiatePayment ?? true,
       status: "PENDING_VALUATION",
     },
     "Server rejected listing submission."
@@ -476,8 +537,7 @@ export async function fetchLiveProductsMobile(): Promise<MobileProductItem[] | n
       return items.map((p: any) => {
         const rawPrice = Number(p.publishedPrice || p.approvedItemValue || p.proposedPrice || 0);
         let img = p.images?.[0]?.imageUrl || p.images?.[0]?.url;
-        // If image is a giant raw base64 string (>50KB), replace with high-res Cloudinary fallback
-        if (!img || (typeof img === "string" && img.startsWith("data:") && img.length > 50000)) {
+        if (!img) {
           img = "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205480/estud/products/i1rk4m8ywq8mccyfzuv1.jpg";
         }
         let categorySlug = p.category?.slug || "general";
@@ -594,6 +654,14 @@ export async function fetchMyListingsMobile(sellerId?: string): Promise<MobilePr
         isExchangeEligible: Boolean(p.isExchangeEligible),
         status: p.status || "PENDING_VALUATION",
         postingFeeAmount: Number(p.commissionAmount || 0),
+        postingFeePaid: Boolean(
+          p.postingFeePaidAt ||
+            (Array.isArray(p.payments) &&
+              p.payments.some((pay: any) => pay.purpose === "LISTING_POST_FEE" && pay.status === "VERIFIED"))
+        ),
+        gatewayCheckoutUrl: p.payments?.[0]?.gatewayCheckoutUrl || null,
+        gatewayPaymentId: p.payments?.[0]?.id || null,
+        gatewayPaymentStatus: p.payments?.[0]?.status || null,
         adminFeedback:
           p.approvals?.[0]?.feedbackMessage ||
           p.valuations?.[0]?.adminNotes ||
@@ -679,7 +747,7 @@ export async function fetchLiveExchangesMobile(requesterId?: string): Promise<Mo
           ex.requestedProduct?.images?.[0]?.imageUrl ||
           "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205480/estud/products/i1rk4m8ywq8mccyfzuv1.jpg",
         cashDifference: Number(ex.cashDifference || 0),
-        campus: ex.requestedProduct?.campus?.name || "Campus SafeTrade Hub",
+        campus: ex.requestedProduct?.campus?.name || "Campus Pickup Hub",
         createdAt: ex.createdAt
           ? new Date(ex.createdAt).toLocaleDateString("en-US", {
               month: "short",

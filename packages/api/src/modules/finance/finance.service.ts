@@ -386,7 +386,7 @@ export class FinanceService {
       }
     }
 
-    // 2A. Seller Listing Posting Fee -> Earn fee & publish product to Marketplace
+    // 2A. Seller Listing Posting Fee -> Earn fee & publish product (if admin already approved or legacy awaiting-fee flow)
     if (payment.purpose === "LISTING_POST_FEE" && payment.product) {
       await this.db.insert(commissionRecords).values({
         productId: payment.product.id,
@@ -398,45 +398,91 @@ export class FinanceService {
         status: "EARNED",
       });
 
+      const existingApproval = await this.db.query.listingApprovals.findFirst({
+        where: and(
+          eq(listingApprovals.productId, payment.product.id),
+          eq(listingApprovals.status, "APPROVED")
+        ),
+      });
+
+      const shouldPublishImmediately =
+        Boolean(existingApproval) ||
+        payment.product.status === "ACCEPTED_AWAITING_FEE" ||
+        payment.product.status === "FEE_SUBMITTED";
+
+      if (shouldPublishImmediately) {
+        await this.db
+          .update(products)
+          .set({
+            status: "APPROVED",
+            postingFeePaidAt: new Date(),
+            updatedAt: new Date(),
+          })
+          .where(eq(products.id, payment.product.id));
+
+        if (!existingApproval) {
+          const approvalAdminId = resolvedAdminId || (await resolveRealAdminId(this.db, ""));
+          await this.db.insert(listingApprovals).values({
+            productId: payment.product.id,
+            adminId: approvalAdminId,
+            status: "APPROVED",
+            feedbackMessage: resolvedAdminId
+              ? "Posting fee verified. Listing published live to marketplace."
+              : "Posting fee verified via TXSure. Listing published live to marketplace.",
+          });
+        }
+
+        try {
+          await this.db.insert(notifications).values({
+            userId: payment.product.sellerId,
+            title: "Posting Fee Verified • Item Live!",
+            body: `"${payment.product.title}" is now published live on the Bekise marketplace.`,
+            type: "LISTING",
+            data: { productId: payment.product.id, status: "APPROVED" },
+          });
+        } catch {}
+
+        await recordAuditLog({
+          db: this.db,
+          actorId: resolvedAdminId ?? undefined,
+          action: "POSTING_FEE_VERIFIED_AND_PUBLISHED",
+          targetType: "product",
+          targetId: payment.product.id,
+          metadata: { paymentId: payment.id, amount: payment.amount, source: actorId || "admin" },
+        });
+
+        return { status: "VERIFIED", publishedProductId: payment.product.id };
+      }
+
+      // Payment confirmed first while listing is still awaiting admin review
       await this.db
         .update(products)
         .set({
-          status: "APPROVED",
           postingFeePaidAt: new Date(),
           updatedAt: new Date(),
         })
         .where(eq(products.id, payment.product.id));
 
-      const approvalAdminId = resolvedAdminId || (await resolveRealAdminId(this.db, ""));
-      await this.db.insert(listingApprovals).values({
-        productId: payment.product.id,
-        adminId: approvalAdminId,
-        status: "APPROVED",
-        feedbackMessage: resolvedAdminId
-          ? "Posting fee verified. Listing published live to marketplace."
-          : "Posting fee verified via TXSure. Listing published live to marketplace.",
-      });
-
       try {
         await this.db.insert(notifications).values({
           userId: payment.product.sellerId,
-          title: "Posting Fee Verified • Item Live!",
-          body: `"${payment.product.title}" is now published live on the Bekise marketplace.`,
+          title: "Posting Fee Paid • Under Admin Review",
+          body: `Your fee payment for "${payment.product.title}" is confirmed. Your item will go live once Admin approves it.`,
           type: "LISTING",
-          data: { productId: payment.product.id, status: "APPROVED" },
+          data: { productId: payment.product.id, status: payment.product.status },
         });
       } catch {}
 
       await recordAuditLog({
         db: this.db,
         actorId: resolvedAdminId ?? undefined,
-        action: "POSTING_FEE_VERIFIED_AND_PUBLISHED",
+        action: "POSTING_FEE_VERIFIED_AWAITING_ADMIN",
         targetType: "product",
         targetId: payment.product.id,
         metadata: { paymentId: payment.id, amount: payment.amount, source: actorId || "admin" },
       });
 
-      return { status: "VERIFIED", publishedProductId: payment.product.id };
+      return { status: "VERIFIED", pendingAdminApproval: true };
     }
 
     // 2B. Exchange Fee -> Earn fee & confirm exchange
@@ -510,15 +556,15 @@ export class FinanceService {
         status: "IN_DELIVERY",
         actorId: resolvedAdminId,
         notes: resolvedAdminId
-          ? "Escrow payment confirmed by admin. Handover PIN unlocked."
-          : "Escrow payment approved via TXSure. Handover PIN unlocked.",
+          ? "Payment confirmed by admin. Pickup code unlocked."
+          : "Payment approved via TXSure. Pickup code unlocked.",
       });
 
       try {
         await this.db.insert(notifications).values({
           userId: payment.order.buyerId,
-          title: "Escrow Verified • PIN Unlocked",
-          body: `Order ${payment.order.orderNumber} verified! Your handover PIN is ${handoverPin}.`,
+          title: "Payment Verified • Pickup Code Unlocked",
+          body: `Order ${payment.order.orderNumber} verified! Your pickup code is ${handoverPin}.`,
           type: "PAYMENT",
           data: { orderId: payment.order.id, status: "VERIFIED", handoverPin },
         });

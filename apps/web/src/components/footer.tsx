@@ -92,7 +92,7 @@ export function Footer() {
               </li>
               <li>
                 <Link href="#how-it-works" className="hover:text-[#F97316] transition">
-                  48h SafeTrade Guarantee
+                  48h Buyer Protection
                 </Link>
               </li>
               <li>
