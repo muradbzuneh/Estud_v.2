@@ -1016,3 +1016,51 @@ export async function submitCredentialsMobile(payload: {
 }) {
   return postTrpcMutation("auth.submitCredentials", payload, "Failed to save credentials.");
 }
+
+export async function signUpMobileUser(payload: {
+  name: string;
+  email: string;
+  password: string;
+}): Promise<{ user: { id: string; name: string; email: string } }> {
+  const response = await resilientFetch(
+    "/api/auth/sign-up/email",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: payload.name.trim(),
+        email: payload.email.trim().toLowerCase(),
+        password: payload.password,
+      }),
+    },
+    22000
+  );
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data?.user) {
+    throw new Error(data?.message || data?.error?.message || "Could not create account.");
+  }
+  return data;
+}
+
+export async function signInMobileUser(payload: {
+  email: string;
+  password: string;
+}): Promise<{ user: { id: string; name: string; email: string } }> {
+  const response = await resilientFetch(
+    "/api/auth/sign-in/email",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: payload.email.trim().toLowerCase(),
+        password: payload.password,
+      }),
+    },
+    22000
+  );
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data?.user) {
+    throw new Error(data?.message || data?.error?.message || "Invalid email or password.");
+  }
+  return data;
+}

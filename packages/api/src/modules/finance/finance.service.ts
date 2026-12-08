@@ -24,7 +24,7 @@ import { resolveRealAdminId } from "../../core/admin-resolver";
 import { getPlatformSettings } from "../../core/fee-engine";
 import {
   getTxsureBaseUrl,
-  getTxsureClient,
+  txsure,
   isTxsureConfigured,
   mapTxsureBankCodeToChannel,
 } from "../../core/txsure";
@@ -732,86 +732,212 @@ export class FinanceService {
   }
 
   async syncTxsurePayment(input: z.infer<typeof syncTxsurePaymentSchema>) {
-    if (!input.paymentId && !input.sessionId) {
+    const cleanSessionId =
+      input.sessionId && !input.sessionId.includes("{") && !input.sessionId.includes("}")
+        ? input.sessionId.trim()
+        : undefined;
+
+    if (!input.paymentId && !cleanSessionId) {
       throw new TRPCError({
         code: "BAD_REQUEST",
-        message: "Provide paymentId or sessionId to sync TXSure status.",
+        message: "Provide paymentId or sessionId to check TXSure status.",
       });
     }
 
-    const payment = await this.db.query.payments.findFirst({
+    let payment = await this.db.query.payments.findFirst({
       where: input.paymentId
         ? eq(payments.id, input.paymentId)
-        : eq(payments.gatewayTransactionId, input.sessionId!),
+        : or(
+            eq(payments.gatewayTransactionId, cleanSessionId!),
+            eq(payments.paymentReference, cleanSessionId!)
+          ),
       with: { order: true, product: true, exchange: true },
     });
+
+    let retrievedSession: Awaited<ReturnType<typeof txsure.checkout.sessions.retrieve>> | null =
+      null;
+
+    // Fallback: if local payment wasn't matched directly, retrieve TXSure session to read metadata.paymentId
+    if (!payment && cleanSessionId && isTxsureConfigured()) {
+      try {
+        retrievedSession = await txsure.checkout.sessions.retrieve(cleanSessionId);
+        const metaPaymentId = retrievedSession.metadata?.paymentId;
+        if (metaPaymentId) {
+          payment = await this.db.query.payments.findFirst({
+            where: eq(payments.id, metaPaymentId),
+            with: { order: true, product: true, exchange: true },
+          });
+        }
+      } catch (err) {
+        console.warn("[FinanceService] TXSure fallback retrieve failed:", err);
+      }
+    }
 
     if (!payment) {
       throw new TRPCError({ code: "NOT_FOUND", message: "Payment record not found." });
     }
 
-    const lookupId = input.sessionId || payment.gatewayTransactionId;
-    if (!lookupId) {
-      return {
-        paymentId: payment.id,
-        localStatus: payment.status,
-        txsureStatus: "unknown",
-        checkoutUrl: payment.gatewayCheckoutUrl,
-        purpose: payment.purpose,
-      };
-    }
+    const lookupId = cleanSessionId || payment.gatewayTransactionId;
+    let sessionError: string | null = null;
 
-    const client = getTxsureClient();
-    const session = await client.checkout.sessions.retrieve(lookupId);
+    if (lookupId && isTxsureConfigured()) {
+      try {
+        const session =
+          retrievedSession && retrievedSession.id === lookupId
+            ? retrievedSession
+            : await txsure.checkout.sessions.retrieve(lookupId);
+        retrievedSession = session;
 
-    const payloadData = {
-      paymentId: session.id,
-      reference: session.reference,
-      bankCode: session.bankCode,
-      transactionRef: session.transactionRef,
-      receiptUrl: session.receiptUrl || session.screenshotUrl,
-      reason: session.rejectionReason,
-      metadata: session.metadata,
-    };
+        const payloadData = {
+          paymentId: session.id,
+          reference: session.reference,
+          bankCode: session.bankCode,
+          transactionRef: session.transactionRef,
+          receiptUrl: session.receiptUrl || session.screenshotUrl,
+          reason: session.rejectionReason,
+          metadata: session.metadata,
+        };
 
-    if (session.status === "submitted") {
-      await this.handleTxsureSubmitted(payment.id, payloadData);
-    } else if (session.status === "approved") {
-      await this.settleVerifiedPayment(payment.id, "txsure-sync", {
-        bankCode: session.bankCode,
-        transactionRef: session.transactionRef || session.reference,
-        receiptUrl: session.receiptUrl || session.screenshotUrl,
-        gatewayTransactionId: session.id,
-        gatewayMetadata: { txsureStatus: "approved", reference: session.reference },
-      });
-    } else if (session.status === "rejected") {
-      await this.rejectSubmittedPayment(
-        payment.id,
-        "txsure-sync",
-        session.rejectionReason || "Payment rejected in TXSure.",
-        {
-          gatewayTransactionId: session.id,
-          gatewayMetadata: { txsureStatus: "rejected", reference: session.reference },
+        if (session.status === "submitted") {
+          await this.handleTxsureSubmitted(payment.id, payloadData);
+        } else if (session.status === "approved") {
+          await this.settleVerifiedPayment(payment.id, "txsure-sync", {
+            bankCode: session.bankCode,
+            transactionRef: session.transactionRef || session.reference,
+            receiptUrl: session.receiptUrl || session.screenshotUrl,
+            gatewayTransactionId: session.id,
+            gatewayMetadata: { txsureStatus: "approved", reference: session.reference },
+          });
+        } else if (session.status === "rejected") {
+          await this.rejectSubmittedPayment(
+            payment.id,
+            "txsure-sync",
+            session.rejectionReason || "Payment rejected in TXSure.",
+            {
+              gatewayTransactionId: session.id,
+              gatewayMetadata: { txsureStatus: "rejected", reference: session.reference },
+            }
+          );
+        } else if (session.status === "expired" || session.status === "canceled") {
+          await this.handleTxsureExpiredOrCanceled(payment.id, session.status);
         }
-      );
-    } else if (session.status === "expired" || session.status === "canceled") {
-      await this.handleTxsureExpiredOrCanceled(payment.id, session.status);
+      } catch (err) {
+        sessionError = err instanceof Error ? err.message : "Could not reach TXSure gateway.";
+        console.warn("[FinanceService] TXSure session retrieve warning:", sessionError);
+      }
     }
 
-    const updated = await this.db.query.payments.findFirst({
-      where: eq(payments.id, payment.id),
-    });
+    const [enriched, settings] = await Promise.all([
+      this.db.query.payments.findFirst({
+        where: eq(payments.id, payment.id),
+        with: {
+          order: {
+            with: {
+              delivery: true,
+              product: { with: { images: true, campus: true } },
+              seller: { columns: { id: true, name: true, phoneNumber: true } },
+            },
+          },
+          product: {
+            with: {
+              images: true,
+              campus: true,
+              seller: { columns: { id: true, name: true, phoneNumber: true } },
+            },
+          },
+          exchange: {
+            with: {
+              offeredProduct: { with: { images: true } },
+              requestedProduct: { with: { images: true, campus: true } },
+            },
+          },
+        },
+      }),
+      getPlatformSettings(this.db),
+    ]);
+
+    const current = enriched || payment;
+    const meta = (current.gatewayMetadata as Record<string, unknown> | null) || {};
+    const txsureStatus =
+      retrievedSession?.status ||
+      (typeof meta.txsureStatus === "string" ? meta.txsureStatus : undefined) ||
+      (current.status === "VERIFIED"
+        ? "approved"
+        : current.status === "SUBMITTED"
+        ? "submitted"
+        : current.status === "REJECTED"
+        ? "rejected"
+        : "awaiting_submission");
+
+    const title =
+      enriched?.order?.product?.title ||
+      enriched?.product?.title ||
+      enriched?.exchange?.requestedProduct?.title ||
+      "Bekise Marketplace Payment";
+
+    const imageUrl =
+      enriched?.order?.product?.images?.[0]?.imageUrl ||
+      enriched?.product?.images?.[0]?.imageUrl ||
+      enriched?.exchange?.requestedProduct?.images?.[0]?.imageUrl ||
+      null;
+
+    const campusName =
+      enriched?.order?.product?.campus?.name ||
+      enriched?.product?.campus?.name ||
+      enriched?.exchange?.requestedProduct?.campus?.name ||
+      "Campus Hub";
 
     return {
-      paymentId: payment.id,
-      localStatus: updated?.status || payment.status,
-      txsureStatus: session.status,
-      checkoutUrl: session.checkoutUrl,
-      reference: session.reference,
-      purpose: payment.purpose,
-      orderId: payment.orderId,
-      productId: payment.productId,
-      exchangeId: payment.exchangeId,
+      paymentId: current.id,
+      localStatus: current.status,
+      txsureStatus,
+      txsureReference:
+        retrievedSession?.reference ||
+        (typeof meta.reference === "string" ? meta.reference : null),
+      txsureSessionId: retrievedSession?.id || current.gatewayTransactionId || lookupId || null,
+      reference:
+        retrievedSession?.reference ||
+        (typeof meta.reference === "string" ? meta.reference : null),
+      checkoutUrl: retrievedSession?.checkoutUrl || current.gatewayCheckoutUrl || null,
+      paymentReference: current.paymentReference,
+      amount: Number(current.amount || 0),
+      currency: "ETB",
+      purpose: current.purpose,
+      bankCode: retrievedSession?.bankCode || (typeof meta.bankCode === "string" ? meta.bankCode : null),
+      transactionRef:
+        retrievedSession?.transactionRef ||
+        (typeof meta.transactionRef === "string" ? meta.transactionRef : null),
+      rejectionReason:
+        retrievedSession?.rejectionReason ||
+        (typeof meta.reason === "string" ? meta.reason : null),
+      createdAt: current.createdAt,
+      expiresAt:
+        retrievedSession?.expiresAt ||
+        (typeof meta.expiresAt === "string" ? meta.expiresAt : null),
+      orderId: current.orderId,
+      productId: current.productId || enriched?.order?.productId || null,
+      exchangeId: current.exchangeId,
+      orderNumber: enriched?.order?.orderNumber || null,
+      orderStatus: enriched?.order?.status || null,
+      handoverPin:
+        current.status === "VERIFIED"
+          ? enriched?.order?.delivery?.recipientHandoverCode || null
+          : null,
+      productStatus: enriched?.product?.status || null,
+      exchangeNumber: enriched?.exchange?.exchangeNumber || null,
+      exchangeStatus: enriched?.exchange?.status || null,
+      title,
+      imageUrl,
+      campusName,
+      sellerName:
+        enriched?.order?.seller?.name || enriched?.product?.seller?.name || "Bekise Seller",
+      sessionError,
+      supportContact: {
+        email: "support@bekise.et",
+        telegram: "@BekiseSupport",
+        telebirrSupport: settings.telebirrAccount,
+        cbeSupport: settings.cbeAccount,
+      },
     };
   }
 

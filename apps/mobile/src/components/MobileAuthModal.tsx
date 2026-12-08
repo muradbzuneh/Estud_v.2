@@ -30,7 +30,7 @@ import { useApp } from "../context/AppContext";
 import { showErrorToast, showSuccessToast, showInfoToast } from "../utils/toast";
 
 export function MobileAuthModal() {
-  const { isAuthModalVisible, setAuthModalVisible, login, loginWithGoogle, campuses, colors, language, t } = useApp();
+  const { isAuthModalVisible, setAuthModalVisible, login, authenticateWithBackend, loginWithGoogle, campuses, colors, language, t } = useApp();
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -72,7 +72,7 @@ export function MobileAuthModal() {
     }
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     if (mode === "signup" && !name.trim()) {
       showErrorToast(
         language === "am" ? "የተማሪ ስም ይጎድላል" : "Missing Name",
@@ -87,20 +87,31 @@ export function MobileAuthModal() {
       );
       return;
     }
-    if (!password.trim() || password.length < 6) {
+    if (!password.trim() || password.length < 8) {
       showErrorToast(
         language === "am" ? "የይለፍ ቃል አጭር ነው" : "Weak Password",
-        "Password must be at least 6 characters"
+        "Password must be at least 8 characters"
       );
       return;
     }
 
     setIsLoading(true);
-    setTimeout(() => {
-      setIsLoading(false);
-      login(name || "Student Trader", email, campus);
+    try {
+      await authenticateWithBackend(mode, {
+        name: name.trim() || "Bekise Student",
+        email: email.trim(),
+        password,
+        campus,
+      });
       clearInputs();
-    }, 700);
+    } catch (err: any) {
+      showErrorToast(
+        mode === "signup" ? "Sign Up Failed" : "Sign In Failed",
+        err?.message || "Please check your details and try again."
+      );
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (

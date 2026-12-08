@@ -8,6 +8,7 @@ import {
   accounts,
   verifications,
 } from "@estud/db";
+import { syncUserToTxsureCustomer } from "./txsure";
 
 const resend = new Resend(process.env.RESEND_API_KEY || "re_dummy_key_for_dev");
 
@@ -133,6 +134,27 @@ export const auth = betterAuth({
       } catch (err) {
         console.error("[Auth] Resend verification email failed gracefully:", err);
       }
+    },
+  },
+  databaseHooks: {
+    user: {
+      create: {
+        after: async (user) => {
+          await syncUserToTxsureCustomer({
+            id: user.id,
+            email: user.email,
+            name: user.name,
+            phoneNumber:
+              typeof (user as Record<string, unknown>).phoneNumber === "string"
+                ? ((user as Record<string, unknown>).phoneNumber as string)
+                : null,
+            role:
+              typeof (user as Record<string, unknown>).role === "string"
+                ? ((user as Record<string, unknown>).role as string)
+                : "student",
+          });
+        },
+      },
     },
   },
 });

@@ -41,6 +41,8 @@ import {
   submitExchangeFeeMobile,
   fetchMyCredentialsMobile,
   submitCredentialsMobile,
+  signUpMobileUser,
+  signInMobileUser,
   MobilePlatformSettings,
 } from "../utils/api";
 
@@ -214,7 +216,11 @@ interface AppContextType {
   // User & Auth
   user: StudentUser | null;
   isAuthenticated: boolean;
-  login: (name: string, email: string, campus: string) => void;
+  login: (name: string, email: string, campus: string, userId?: string) => void;
+  authenticateWithBackend: (
+    mode: "signin" | "signup",
+    payload: { name: string; email: string; password: string; campus: string }
+  ) => Promise<void>;
   loginWithGoogle: () => Promise<void>;
   logout: () => void;
   isAuthModalVisible: boolean;
@@ -997,9 +1003,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setCurrentCampusState(campus);
   };
 
-  const login = (name: string, email: string, campus: string) => {
+  const login = (name: string, email: string, campus: string, userId?: string) => {
     const newUser: StudentUser = {
-      id: "usr-" + Date.now(),
+      id: userId || "usr-" + Date.now(),
       name: name.trim() || "Student Trader",
       email: email.trim() || "student@bekise.et",
       campus: campus || "AAU 4 Kilo (Science)",
@@ -1014,6 +1020,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
       language === "am" ? "እንኳን ደህና መጡ!" : "Welcome to Bekise!",
       `Logged in as ${newUser.name}`
     );
+  };
+
+  const authenticateWithBackend = async (
+    mode: "signin" | "signup",
+    payload: { name: string; email: string; password: string; campus: string }
+  ) => {
+    const res =
+      mode === "signup"
+        ? await signUpMobileUser({
+            name: payload.name,
+            email: payload.email,
+            password: payload.password,
+          })
+        : await signInMobileUser({
+            email: payload.email,
+            password: payload.password,
+          });
+    login(res.user.name || payload.name, res.user.email || payload.email, payload.campus, res.user.id);
   };
 
   const loginWithGoogle = async () => {
@@ -1445,6 +1469,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         user,
         isAuthenticated: !!user,
         login,
+        authenticateWithBackend,
         loginWithGoogle,
         logout,
         isAuthModalVisible,

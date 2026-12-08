@@ -69,6 +69,13 @@ export const financeRouter = router({
       const service = new FinanceService(ctx.db);
       return service.syncTxsurePayment(input);
     }),
+
+  getTxsureCheckoutDetails: publicProcedure
+    .input(syncTxsurePaymentSchema)
+    .query(async ({ ctx, input }) => {
+      const service = new FinanceService(ctx.db);
+      return service.syncTxsurePayment(input);
+    }),
 });
 
 

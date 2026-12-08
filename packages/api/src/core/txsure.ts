@@ -54,6 +54,18 @@ export function getTxsureClient(): Txsure {
   return cachedClient;
 }
 
+/**
+ * Lazy-initialized TXSure SDK singleton matching `@txsure/sdk` usage.
+ * Safe to import during Next.js static analysis even before env vars are loaded.
+ */
+export const txsure: Txsure = new Proxy({} as Txsure, {
+  get(_target, prop) {
+    const client = getTxsureClient() as unknown as Record<PropertyKey, unknown>;
+    const value = client[prop];
+    return typeof value === "function" ? value.bind(client) : value;
+  },
+});
+
 export type MappedPaymentChannel =
   | "TELEBIRR"
   | "CBE_BIRR"
@@ -76,11 +88,66 @@ export function mapTxsureBankCodeToChannel(bankCode?: string | null): MappedPaym
 }
 
 /**
+ * Non-blocking user-signup sync: creates (or retrieves) a TXSure Customer (`cst_...`)
+ * whenever a new user signs up on Web or Mobile.
+ */
+export async function syncUserToTxsureCustomer(input: {
+  id: string;
+  email: string;
+  name?: string | null;
+  phoneNumber?: string | null;
+  role?: string | null;
+}): Promise<string | null> {
+  if (!isTxsureConfigured()) {
+    return null;
+  }
+
+  const email = (input.email || `${input.id}@bekise.et`).trim().toLowerCase();
+  const name = (input.name || "Bekise Student").trim();
+  const phone = input.phoneNumber?.trim() || undefined;
+  const note = `Bekise user (${input.role || "student"})`;
+
+  try {
+    const existing = await txsure.customers.list({ email, limit: 5 });
+    const exactMatch = existing.rows.find(
+      (c) => c.externalId === input.id || c.email.toLowerCase() === email
+    );
+    if (exactMatch) {
+      return exactMatch.id;
+    }
+  } catch {
+    // Proceed to create if lookup fails
+  }
+
+  try {
+    const created = await txsure.customers.create({
+      email,
+      name,
+      phone,
+      externalId: input.id,
+      note,
+    });
+    return created.id;
+  } catch (err) {
+    try {
+      const retryList = await txsure.customers.list({ search: email, limit: 5 });
+      const found = retryList.rows.find((c) => c.email.toLowerCase() === email);
+      if (found) return found.id;
+    } catch {
+      // Ignore fallback lookup error
+    }
+    console.warn(
+      "[TXSure] Non-fatal error syncing new user to TXSure:",
+      err instanceof Error ? err.message : String(err)
+    );
+    return null;
+  }
+}
+
+/**
  * Customer-first helper: resolves an Estud/Bekise user into a TXSure Customer (cst_...).
  */
 export async function ensureTxsureCustomer(db: EstudDatabase, userId: string): Promise<string> {
-  const client = getTxsureClient();
-
   const user = await db.query.users.findFirst({
     where: eq(users.id, userId),
     with: { profile: true },
@@ -98,7 +165,7 @@ export async function ensureTxsureCustomer(db: EstudDatabase, userId: string): P
   const phone = user.phoneNumber?.trim() || undefined;
 
   try {
-    const existing = await client.customers.list({ email, limit: 5 });
+    const existing = await txsure.customers.list({ email, limit: 5 });
     const exactMatch = existing.rows.find(
       (c) => c.externalId === user.id || c.email.toLowerCase() === email
     );
@@ -110,7 +177,7 @@ export async function ensureTxsureCustomer(db: EstudDatabase, userId: string): P
   }
 
   try {
-    const created = await client.customers.create({
+    const created = await txsure.customers.create({
       email,
       name,
       phone,
@@ -121,7 +188,7 @@ export async function ensureTxsureCustomer(db: EstudDatabase, userId: string): P
   } catch (err) {
     if (err instanceof TxsureError) {
       try {
-        const retryList = await client.customers.list({ search: email, limit: 5 });
+        const retryList = await txsure.customers.list({ search: email, limit: 5 });
         const found = retryList.rows.find((c) => c.email.toLowerCase() === email);
         if (found) return found.id;
       } catch {
@@ -153,7 +220,6 @@ export interface CreateTxsureCheckoutParams {
 export async function createTxsureCheckoutSession(
   params: CreateTxsureCheckoutParams
 ): Promise<CheckoutSession> {
-  const client = getTxsureClient();
   const amountNum = Number(params.amount);
 
   if (!Number.isFinite(amountNum) || amountNum <= 0) {
@@ -171,13 +237,13 @@ export async function createTxsureCheckoutSession(
     .trim()
     .replace(/\/+$/, "");
   const returnPath = params.returnPath || "/activity";
-  const sep = returnPath.includes("?") ? "&" : "?";
+  const nextQuery = returnPath ? `&next=${encodeURIComponent(returnPath)}` : "";
 
-  const successUrl = `${webBase}${returnPath}${sep}txsure_status=success&txsure_session={CHECKOUT_SESSION_ID}&payment_id=${encodeURIComponent(params.paymentId)}`;
-  const cancelUrl = `${webBase}${returnPath}${sep}txsure_status=canceled&txsure_session={CHECKOUT_SESSION_ID}&payment_id=${encodeURIComponent(params.paymentId)}`;
+  const successUrl = `${webBase}/checkout/success?status=success&session_id={CHECKOUT_SESSION_ID}&payment_id=${encodeURIComponent(params.paymentId)}${nextQuery}`;
+  const cancelUrl = `${webBase}/checkout/cancel?status=canceled&session_id={CHECKOUT_SESSION_ID}&payment_id=${encodeURIComponent(params.paymentId)}${nextQuery}`;
 
   try {
-    return await client.checkout.sessions.create(
+    return await txsure.checkout.sessions.create(
       {
         customer: customerId,
         amount: amountNum.toFixed(2),
