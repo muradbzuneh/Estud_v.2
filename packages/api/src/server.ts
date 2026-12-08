@@ -3,6 +3,7 @@ import { appRouter } from "./root";
 import { createTRPCContext } from "./core/trpc";
 import { auth } from "./core/auth";
 import { handleTxsureWebhookRequest } from "./core/txsure-webhook";
+import { renderTxsureCallbackHtml } from "./core/txsure-callback-html";
 import { auditLogs, createHttpClient, desc, eq } from "@estud/db";
 
 const port = Number(process.env.PORT) || 4000;
@@ -105,6 +106,20 @@ export default {
             headers: { "Content-Type": "application/json" },
           }
         );
+      }
+    }
+
+    // 3c. TXSure Checkout Success & Cancel callback pages (used by Mobile / standalone API host)
+    if (url.pathname === "/checkout/success" || url.pathname === "/checkout/cancel") {
+      try {
+        const variant = url.pathname === "/checkout/cancel" ? "cancel" : "success";
+        return await renderTxsureCallbackHtml(variant, url);
+      } catch (err: any) {
+        console.error("[TXSure Callback] Render error:", err);
+        return new Response("Checkout status unavailable. Please check My Activity in Bekise.", {
+          status: 500,
+          headers: { "Content-Type": "text/plain" },
+        });
       }
     }
 
