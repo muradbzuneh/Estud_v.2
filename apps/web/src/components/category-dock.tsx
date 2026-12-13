@@ -38,14 +38,22 @@ interface CategoryDockProps {
 export function CategoryDock({ selectedCategory, onSelectCategory }: CategoryDockProps) {
   const { t } = useLanguage();
 
+  const handleSelect = (id: string) => {
+    onSelectCategory(id);
+    const productsEl = document.getElementById("products");
+    if (productsEl) {
+      productsEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  };
+
   return (
     <motion.section
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4, delay: 0.2 }}
-      className="relative z-20 -mt-6 mx-auto max-w-7xl px-4 sm:px-6"
+      transition={{ duration: 0.4, delay: 0.1 }}
+      className="relative z-20 pt-8 pb-2 mx-auto max-w-7xl px-4 sm:px-6"
     >
-      <div className="flex items-center justify-start md:justify-between gap-2 overflow-x-auto rounded-2xl border border-slate-200/80 bg-white/95 p-2 shadow-md backdrop-blur-md no-scrollbar">
+      <div className="flex items-center justify-start md:justify-between gap-2 overflow-x-auto rounded-2xl border border-slate-200/80 bg-white/95 p-2 shadow-sm backdrop-blur-md no-scrollbar">
         {CATEGORIES.map((cat, index) => {
           const Icon = cat.icon;
           const isSelected = selectedCategory === cat.id;
@@ -53,7 +61,8 @@ export function CategoryDock({ selectedCategory, onSelectCategory }: CategoryDoc
           return (
             <motion.button
               key={cat.id}
-              onClick={() => onSelectCategory(cat.id)}
+              type="button"
+              onClick={() => handleSelect(cat.id)}
               whileHover={{ y: -1, scale: 1.01 }}
               whileTap={{ scale: 0.98 }}
               initial={{ opacity: 0, y: 8 }}

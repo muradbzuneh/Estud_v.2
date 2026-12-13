@@ -62,7 +62,7 @@ export default function AdminEducationalPage() {
       edition: "2025 Edition",
       fieldOfStudy: "Engineering",
       academicLevel: "2nd Year",
-      isbn: "MATH-AAU-2091",
+      isbn: "MATH-WU-2091",
       createdAt: new Date().toISOString(),
       product: {
         id: "p-edu-01",
@@ -71,8 +71,8 @@ export default function AdminEducationalPage() {
         seller: {
           name: "Yared Wolde",
           profile: {
-            institution: { shortCode: "AAU", name: "Addis Ababa University" },
-            campus: { name: "5 Kilo (AAiT)" },
+            institution: { shortCode: "WU", name: "Wollo University" },
+            campus: { name: "KIOT Campus" },
           },
         },
       },
@@ -84,7 +84,7 @@ export default function AdminEducationalPage() {
       edition: "Rev 4",
       fieldOfStudy: "Engineering",
       academicLevel: "3rd Year",
-      isbn: "ME-ASTU-3102",
+      isbn: "ME-WU-3102",
       createdAt: new Date(Date.now() - 3600000 * 48).toISOString(),
       product: {
         id: "p-edu-02",
@@ -93,20 +93,20 @@ export default function AdminEducationalPage() {
         seller: {
           name: "Sara Yohannes",
           profile: {
-            institution: { shortCode: "ASTU", name: "Adama Science & Tech University" },
-            campus: { name: "Main Campus" },
+            institution: { shortCode: "WU", name: "Wollo University" },
+            campus: { name: "KIOT Campus" },
           },
         },
       },
     },
     {
       id: "mat-03",
-      materialTitle: "Clinical Pharmacology High-Yield Summary",
-      author: "Tikur Anbessa Medical Staff",
+      materialTitle: "Software Architecture & System Design Notes",
+      author: "KIOT Software Dept",
       edition: "2026",
-      fieldOfStudy: "Medicine",
+      fieldOfStudy: "Computing",
       academicLevel: "4th Year",
-      isbn: "MED-AAU-4001",
+      isbn: "SE-WU-4001",
       createdAt: new Date(Date.now() - 3600000 * 96).toISOString(),
       product: {
         id: "p-edu-03",
@@ -115,8 +115,8 @@ export default function AdminEducationalPage() {
         seller: {
           name: "Bethlehem Haile",
           profile: {
-            institution: { shortCode: "AAU", name: "Addis Ababa University" },
-            campus: { name: "Tikur Anbessa Health" },
+            institution: { shortCode: "WU", name: "Wollo University" },
+            campus: { name: "KIOT Campus" },
           },
         },
       },
@@ -222,7 +222,7 @@ export default function AdminEducationalPage() {
                 <TableCell>
                   <div className="flex items-center gap-1.5 text-xs text-foreground">
                     <Building2 className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-                    <span>{mat.product?.seller?.profile?.institution?.shortCode || "AAU"}</span>
+                    <span>{mat.product?.seller?.profile?.institution?.shortCode || "WU"}</span>
                     <span className="text-muted-foreground text-[11px]">
                       ({mat.product?.seller?.profile?.campus?.name || "Campus"})
                     </span>

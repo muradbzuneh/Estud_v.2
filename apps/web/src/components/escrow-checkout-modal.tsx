@@ -317,12 +317,54 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
               </div>
             </div>
 
+            {/* Method Switcher: TXSure (Recommended) vs Manual Transfer */}
+            {allowManualFallback && (
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setErrorMsg(null);
+                    setMode("txsure");
+                  }}
+                  className={`rounded-2xl border p-3 text-left transition cursor-pointer ${
+                    mode === "txsure"
+                      ? "border-[#059669] bg-emerald-50/70"
+                      : "border-slate-200 bg-[#F8FAFC] hover:border-slate-300"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-xs font-bold text-slate-900">TXSure Payment</span>
+                    <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[9.5px] font-bold text-emerald-700">
+                      Recommended
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[10.5px] text-slate-500">
+                    Online Telebirr, CBE, or Awash
+                  </p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setErrorMsg(null);
+                    setMode("manual");
+                    setStep(1);
+                  }}
+                  className="rounded-2xl border border-slate-200 bg-[#F8FAFC] hover:border-slate-300 p-3 text-left transition cursor-pointer"
+                >
+                  <div className="text-xs font-bold text-slate-900">Manual Transfer</div>
+                  <p className="mt-1 text-[10.5px] text-slate-500">
+                    Telebirr / CBE with SMS ref &amp; receipt
+                  </p>
+                </button>
+              </div>
+            )}
+
             <div className={`${CLEAN_SUBCARD} bg-orange-50/50 border-[#F97316]/20 text-xs text-slate-600 space-y-1`}>
               <div className="font-bold text-slate-900 flex items-center gap-1.5">
-                <Lock className="h-3.5 w-3.5 text-[#F97316]" /> How Buyer Protection Works
+                <Lock className="h-3.5 w-3.5 text-[#F97316]" /> Pickup PIN Unlocks After Transfer
               </div>
               <p className="text-[11px] leading-relaxed">
-                You will be redirected to TXSure (<strong>txsure.duckdns.org</strong>) to pick Telebirr or CBE, upload your receipt, and once verified, your 4-digit pickup code unlocks automatically in <strong>My Activity</strong>.
+                Complete your transfer via TXSure online checkout. Once transfer is verified, your 4-digit pickup code unlocks automatically in <strong>My Activity</strong>.
               </p>
             </div>
 
@@ -370,24 +412,39 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
             </div>
 
             {allowManualFallback && (
-              <div className="text-center pt-1 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setErrorMsg(null);
-                    setMode("manual");
-                  }}
-                  className="text-[11px] font-semibold text-slate-500 hover:text-[#F97316] transition cursor-pointer"
-                >
-                  Or submit manual SMS receipt proof instead
-                </button>
+              <div className="pt-1 border-t border-slate-100 text-center">
+                <p className="text-[11px] text-slate-400">
+                  Prefer direct transfer? Switch to <strong>Manual Transfer</strong> above.
+                </p>
               </div>
             )}
           </div>
         ) : (
           <div className="space-y-5">
             <div className="text-center space-y-2 pt-1">
-              <h2 className="text-xl font-bold text-slate-900">Manual Receipt Checkout</h2>
+              <h2 className="text-xl font-bold text-slate-900">Manual Transfer</h2>
+              {allowManualFallback && (
+                <div className="grid grid-cols-2 gap-2.5 text-left">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setErrorMsg(null);
+                      setMode("txsure");
+                    }}
+                    className="rounded-2xl border border-slate-200 bg-[#F8FAFC] hover:border-slate-300 p-2.5 transition cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-xs font-bold text-slate-900">TXSure Payment</span>
+                      <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[9px] font-bold text-emerald-700">
+                        Recommended
+                      </span>
+                    </div>
+                  </button>
+                  <div className="rounded-2xl border border-[#F97316] bg-orange-50/70 p-2.5">
+                    <div className="text-xs font-bold text-slate-900">Manual Transfer</div>
+                  </div>
+                </div>
+              )}
               <FormStepper
                 currentStep={step}
                 onStepClick={(s) => setStep(s as 1 | 2)}

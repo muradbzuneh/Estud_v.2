@@ -6,6 +6,7 @@ import { Navbar } from "@/components/navbar";
 import { HeroSection } from "@/components/hero-section";
 import { CategoryDock } from "@/components/category-dock";
 import { FeaturedProducts } from "@/components/featured-products";
+import { LatestProducts } from "@/components/latest-products";
 import { HowItWorks } from "@/components/how-it-works";
 import { BekiseServices } from "@/components/bekise-services";
 import { Footer } from "@/components/footer";
@@ -16,18 +17,36 @@ export default function HomePage() {
   const [wishlistCount, setWishlistCount] = useState(0);
 
   useEffect(() => {
-    try {
-      const saved =
-        localStorage.getItem("bekise_favorites") ||
-        localStorage.getItem("estud_favorites");
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        const count = Object.values(parsed).filter(Boolean).length;
-        setWishlistCount(count);
+    const syncCount = () => {
+      try {
+        const saved =
+          localStorage.getItem("bekise_favorites") ||
+          localStorage.getItem("estud_favorites");
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          const count = Object.values(parsed).filter(Boolean).length;
+          setWishlistCount(count);
+        }
+      } catch {
+        // Ignore localStorage read error
       }
-    } catch {
-      // Ignore localStorage read error
-    }
+    };
+
+    syncCount();
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const catParam = params.get("category");
+      const searchParam = params.get("search");
+      if (catParam) setSelectedCategory(catParam);
+      if (searchParam) setSearchQuery(searchParam);
+    } catch {}
+
+    window.addEventListener("bekise:favorites-updated", syncCount);
+    window.addEventListener("storage", syncCount);
+    return () => {
+      window.removeEventListener("bekise:favorites-updated", syncCount);
+      window.removeEventListener("storage", syncCount);
+    };
   }, []);
 
   const handleWishlistToggle = (_id: string, isSaved: boolean) => {
@@ -50,6 +69,8 @@ export default function HomePage() {
       <main className="flex-1">
         <HeroSection onSelectCategory={(cat) => setSelectedCategory(cat)} />
 
+        <LatestProducts onWishlistToggle={handleWishlistToggle} />
+
         <CategoryDock
           selectedCategory={selectedCategory}
           onSelectCategory={(catId) => setSelectedCategory(catId)}
@@ -60,6 +81,7 @@ export default function HomePage() {
           searchQuery={searchQuery}
           onWishlistToggle={handleWishlistToggle}
         />
+
 
         <HowItWorks />
 

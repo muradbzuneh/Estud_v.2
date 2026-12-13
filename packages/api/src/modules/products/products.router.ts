@@ -60,6 +60,20 @@ export const productsRouter = router({
       return service.listMobileSubmittedListings(ctx.user?.id || input?.sellerId);
     }),
 
+  deleteMyListing: publicProcedure
+    .input(z.object({ productId: z.string().uuid(), sellerId: z.string().optional() }))
+    .mutation(async ({ ctx, input }) => {
+      const service = new ProductsService(ctx.db);
+      return service.deleteMyListing(ctx.user?.id || input.sellerId, input.productId);
+    }),
+
+  clearNonPendingListings: publicProcedure
+    .input(z.object({ sellerId: z.string().optional() }).optional())
+    .mutation(async ({ ctx, input }) => {
+      const service = new ProductsService(ctx.db);
+      return service.clearNonPendingListings(ctx.user?.id || input?.sellerId);
+    }),
+
   submitPostingFeePayment: publicProcedure
     .input(submitPostingFeeSchema)
     .mutation(async ({ ctx, input }) => {

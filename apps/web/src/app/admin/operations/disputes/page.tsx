@@ -60,7 +60,7 @@ export default function AdminDisputesPage() {
       orderNumber: "EST-ORD-2026-0001",
       reason: "DAMAGED_ITEM",
       raisedBy: { name: "Kirubel Haile", handle: "@kirubel_h" },
-      description: "Screen flicker observed immediately upon unboxing at AAU 4 Kilo gate.",
+      description: "Screen flicker observed immediately upon unboxing at Wollo University KIOT gate.",
       status: "OPEN",
       statusVariant: "destructive" as const,
       createdAt: "Nov 03, 2026 01:20 PM",

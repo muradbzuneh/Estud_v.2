@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode, useCallback, useRef } from "react";
+import { AppState } from "react-native";
 import Constants from "expo-constants";
 import * as Updates from "expo-updates";
 import { MobileProductItem } from "../components/MobileProductCard";
@@ -43,6 +44,12 @@ import {
   submitCredentialsMobile,
   signUpMobileUser,
   signInMobileUser,
+  deleteMyListingMobile,
+  clearNonPendingListingsMobile,
+  deleteMyOrderMobile,
+  clearNonPendingOrdersMobile,
+  deleteMyExchangeMobile,
+  clearNonPendingExchangesMobile,
   MobilePlatformSettings,
 } from "../utils/api";
 
@@ -70,7 +77,7 @@ export interface EscrowOrder {
   campusHub: string;
   sellerName: string;
   collectionMethod: "hub" | "runner";
-  paymentMethod: "telebirr" | "cbe" | "cash";
+  paymentMethod: "telebirr" | "cbe";
   secretPin: string;
   expiresAt: number;
   expiresFormatted: string;
@@ -101,14 +108,7 @@ export interface AppNotification {
 export type MobileTab = "home" | "explore" | "sell" | "activity" | "profile";
 
 export const ETHIOPIAN_CAMPUSES = [
-  "AAU 4 Kilo (Science)",
-  "AAiT 5 Kilo (Technology)",
-  "AAU 6 Kilo (Main)",
-  "ASTU Adama",
-  "Hawassa University",
-  "Jimma University",
-  "Bahir Dar University",
-  "Mekelle University",
+  "Wollo University – KIOT Campus",
 ];
 
 export const INITIAL_PRODUCTS: MobileProductItem[] = [
@@ -122,7 +122,10 @@ export const INITIAL_PRODUCTS: MobileProductItem[] = [
     rating: 4.9,
     reviewCount: 128,
     badge: "Best Seller",
-    location: "AAU 4 Kilo (Science)",
+    location: "Wollo University (KIOT Campus)",
+    sellerContactPhone: "+251 911 234 567",
+    sellerContactHandle: "@abel_kiot",
+    sellerContactAddress: "KIOT Main Gate · Dorm Block 4",
     imageUrl: "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205480/estud/products/i1rk4m8ywq8mccyfzuv1.jpg",
   },
   {
@@ -135,7 +138,10 @@ export const INITIAL_PRODUCTS: MobileProductItem[] = [
     rating: 4.8,
     reviewCount: 95,
     badge: "Popular",
-    location: "AAiT 5 Kilo (Technology)",
+    location: "Wollo University (KIOT Campus)",
+    sellerContactPhone: "+251 922 345 678",
+    sellerContactHandle: "@meron_kiot",
+    sellerContactAddress: "KIOT Engineering Library",
     imageUrl: "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205483/estud/products/vmgc9gbcyr8x8w2sej01.jpg",
   },
   {
@@ -148,7 +154,10 @@ export const INITIAL_PRODUCTS: MobileProductItem[] = [
     rating: 4.9,
     reviewCount: 64,
     badge: "New",
-    location: "Hawassa University",
+    location: "Wollo University (KIOT Campus)",
+    sellerContactPhone: "+251 933 456 789",
+    sellerContactHandle: "@dawit_kiot",
+    sellerContactAddress: "KIOT Civil Eng. Building",
     imageUrl: "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205482/estud/products/gm1mw2kvp0cdxfh0e6ib.jpg",
   },
   {
@@ -161,7 +170,10 @@ export const INITIAL_PRODUCTS: MobileProductItem[] = [
     rating: 4.7,
     reviewCount: 82,
     badge: "20% OFF",
-    location: "ASTU Adama",
+    location: "Wollo University (KIOT Campus)",
+    sellerContactPhone: "+251 944 567 890",
+    sellerContactHandle: "@hanna_kiot",
+    sellerContactAddress: "KIOT Student Cafe Area",
     imageUrl: "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205485/estud/products/epqmnjm8x3mmsx90yx6f.jpg",
   },
   {
@@ -174,7 +186,10 @@ export const INITIAL_PRODUCTS: MobileProductItem[] = [
     rating: 5.0,
     reviewCount: 142,
     badge: "Best Seller",
-    location: "AAU 4 Kilo (Science)",
+    location: "Wollo University (KIOT Campus)",
+    sellerContactPhone: "+251 955 678 901",
+    sellerContactHandle: "@yonas_kiot",
+    sellerContactAddress: "KIOT Block 10 Study Hall",
     imageUrl: "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205488/estud/products/d0oj33bk0mas5z7m8kws.jpg",
   },
   {
@@ -187,7 +202,10 @@ export const INITIAL_PRODUCTS: MobileProductItem[] = [
     rating: 4.6,
     reviewCount: 38,
     badge: "Popular",
-    location: "Jimma University",
+    location: "Wollo University (KIOT Campus)",
+    sellerContactPhone: "+251 966 789 012",
+    sellerContactHandle: "@biniyam_kiot",
+    sellerContactAddress: "KIOT Dorm Block 12",
     imageUrl: "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205491/estud/products/toucxz480xisroboew86.jpg",
   },
 ];
@@ -197,9 +215,9 @@ export const INITIAL_ORDERS: EscrowOrder[] = [];
 const DEFAULT_USER: StudentUser = {
   id: "usr-1",
   name: "Murad Bezuneh",
-  email: "murad.b@student.aau.edu.et",
-  campus: "AAU 4 Kilo (Science)",
-  studentId: "UGR/4921/14",
+  email: "murad.b@wu.edu.et",
+  campus: "Wollo University – KIOT Campus",
+  studentId: "WOUR/4921/14",
   trustScore: 99,
   tradesCompleted: 16,
   isVerified: true,
@@ -333,6 +351,12 @@ interface AppContextType {
   }>;
   syncTxsurePayment: (payload: { paymentId?: string; sessionId?: string }) => Promise<any>;
   completeOrder: (orderId: string) => void;
+  deleteMyListing: (productId: string) => Promise<void>;
+  clearNonPendingListings: () => Promise<void>;
+  deleteMyOrder: (orderId: string, role?: "BUYER" | "SELLER") => Promise<void>;
+  clearNonPendingOrders: (role?: "BUYER" | "SELLER") => Promise<void>;
+  deleteMyExchange: (exchangeId: string) => Promise<void>;
+  clearNonPendingExchanges: () => Promise<void>;
 
   // Notifications
   notifications: AppNotification[];
@@ -369,7 +393,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const [user, setUser] = useState<StudentUser | null>(DEFAULT_USER);
   const [activeTab, setActiveTab] = useState<MobileTab>("home");
-  const [currentCampus, setCurrentCampusState] = useState<string>("AAU – 4 Kilo (Science)");
+  const [currentCampus, setCurrentCampusState] = useState<string>("Wollo University – KIOT Campus");
   const [isCampusModalVisible, setCampusModalVisible] = useState(false);
   const [campuses, setCampuses] = useState<string[]>(ETHIOPIAN_CAMPUSES);
   const [institutionsData, setInstitutionsData] = useState<InstitutionWithCampuses[]>([]);
@@ -397,6 +421,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [credentials, setCredentials] = useState<any | null>(null);
 
   const seenNotifKeysRef = useRef<Set<string>>(new Set());
+  const otaPrefetchingRef = useRef(false);
+  const otaFetchedRef = useRef(false);
+  const hiddenListingIdsRef = useRef<Set<string>>(new Set());
+  const hiddenOrderIdsRef = useRef<Set<string>>(new Set());
+  const hiddenSellerOrderIdsRef = useRef<Set<string>>(new Set());
+  const hiddenExchangeIdsRef = useRef<Set<string>>(new Set());
+
+  const isMissingProcedureError = (err: any) =>
+    /no\s+["']?mutation["']?-procedure|procedure.*not\s+found/i.test(String(err?.message || ""));
 
   // Real-time notifications system (populated dynamically from PostgreSQL sync events)
   const [isNotificationsModalVisible, setNotificationsModalVisible] = useState(false);
@@ -410,7 +443,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const colors = getThemeColors(theme);
   const t = translations[language];
-  const configuredVersion = (Constants.expoConfig?.version || "2.5.3").replace(/^v/i, "");
+  const configuredVersion = (Constants.expoConfig?.version || "2.5.4").replace(/^v/i, "");
   const [appVersion, setAppVersion] = useState<string>(`v${configuredVersion}`);
   const [serverRelease, setServerRelease] = useState<AppReleaseInfo | null>(null);
   const [isUpdateAvailable, setIsUpdateAvailable] = useState<boolean>(false);
@@ -443,18 +476,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
   };
 
   /**
-   * Checks BOTH Expo Over-The-Air (OTA) JS updates AND Server Release Registry (APK / Version).
-   * Pushes an in-app notification with the direct update action & link when a newer version exists.
+   * Checks Expo Over-The-Air (OTA) JS updates in real time + Server Release Registry.
+   * Automatically pre-downloads new OTA bundles online in the background with no APK link needed.
    */
   const checkForUpdates = useCallback(async (silent = false) => {
     try {
-      let otaAvailable = false;
+      let otaAvailable = otaFetchedRef.current;
       try {
-        if (Updates.isEnabled) {
+        if (Updates.isEnabled && !otaFetchedRef.current) {
           const otaCheck = await Updates.checkForUpdateAsync();
           if (otaCheck.isAvailable) {
             otaAvailable = true;
             setIsOtaUpdateReady(true);
+            if (!otaPrefetchingRef.current) {
+              otaPrefetchingRef.current = true;
+              try {
+                await Updates.fetchUpdateAsync();
+                otaFetchedRef.current = true;
+              } finally {
+                otaPrefetchingRef.current = false;
+              }
+            }
           }
         }
       } catch {
@@ -472,18 +514,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
         if (hasNewerVersion) {
           setIsUpdateAvailable(true);
-          const notifKey = `release-${serverVer}-${otaAvailable ? "ota" : "apk"}`;
+          const notifKey = `release-${serverVer}-${otaAvailable ? "ota" : "sync"}`;
           if (!seenNotifKeysRef.current.has(notifKey)) {
             seenNotifKeysRef.current.add(notifKey);
             setNotifications((prev) => [
               {
                 id: "notif-upd-" + Date.now(),
                 title: `New Bekise Update (v${serverVer})`,
-                message: `${release.title} — Tap to apply instant update or download latest APK.`,
+                message: otaFetchedRef.current
+                  ? `${release.title} — Downloaded online. Tap to apply & restart now.`
+                  : `${release.title} — Live over-the-air update available inside app.`,
                 time: "Just now",
                 type: "update",
                 read: false,
-                actionUrl: release.downloadUrl,
               },
               ...prev,
             ]);
@@ -519,9 +562,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const applyOtaUpdate = useCallback(async (): Promise<boolean> => {
     try {
       if (Updates.isEnabled) {
+        if (otaFetchedRef.current) {
+          await Updates.reloadAsync();
+          return true;
+        }
         const check = await Updates.checkForUpdateAsync();
         if (check.isAvailable) {
           await Updates.fetchUpdateAsync();
+          otaFetchedRef.current = true;
           await Updates.reloadAsync();
           return true;
         }
@@ -562,8 +610,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     try {
       const mine = await fetchMyListingsMobile(user?.id);
       if (mine) {
+        const visibleMine = mine.filter((item) => !hiddenListingIdsRef.current.has(item.id));
         setMyListings((prev) => {
-          mine.forEach((item) => {
+          visibleMine.forEach((item) => {
             const old = prev.find((p) => p.id === item.id);
             if (old && old.status !== item.status && item.status === "ACCEPTED_AWAITING_FEE") {
               const key = `listing-fee-due-${item.id}`;
@@ -630,7 +679,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
               }
             }
           });
-          return mine;
+          return visibleMine;
         });
       }
     } catch {
@@ -672,8 +721,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const payChannel = String(o.payments?.[0]?.channel || "TELEBIRR").toLowerCase();
         const paymentMethod: EscrowOrder["paymentMethod"] = payChannel.includes("cbe")
           ? "cbe"
-          : payChannel.includes("other")
-          ? "cash"
           : "telebirr";
 
         const rejectionReason =
@@ -731,7 +778,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       });
 
       setOrders((prev) => {
-        mapped.forEach((liveOrd) => {
+        const visibleMapped = mapped.filter((o) => !hiddenOrderIdsRef.current.has(o.id));
+        visibleMapped.forEach((liveOrd) => {
           const existing = prev.find(
             (p) => p.id === liveOrd.id || p.orderNumber === liveOrd.orderNumber
           );
@@ -796,7 +844,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             }
           }
         });
-        return mapped;
+        return visibleMapped;
       });
     } catch {
       // Offline fallback
@@ -879,8 +927,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     try {
       const liveEx = await fetchLiveExchangesMobile(user?.id);
       if (liveEx) {
+        const visibleEx = liveEx.filter((ex) => !hiddenExchangeIdsRef.current.has(ex.id));
         setExchanges((prev) => {
-          liveEx.forEach((ex) => {
+          visibleEx.forEach((ex) => {
             const old = prev.find((p) => p.id === ex.id);
             if (old && old.status === "PROPOSED" && ex.status !== "PROPOSED") {
               const key = `ex-mod-${ex.id}-${ex.status}`;
@@ -901,7 +950,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
               }
             }
           });
-          return liveEx;
+          return visibleEx;
         });
       }
     } catch {
@@ -936,7 +985,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         fetchMyCredentialsMobile(user?.id),
       ]);
       if (settings) setPlatformSettings(settings);
-      if (sOrders) setSellerOrders(sOrders);
+      if (sOrders) {
+        setSellerOrders(sOrders.filter((so: any) => !hiddenSellerOrderIdsRef.current.has(so.id)));
+      }
       if (creds) setCredentials(creds);
     } catch {}
   }, [user?.id]);
@@ -965,6 +1016,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
     }).catch(() => {});
 
+    const appStateSub = AppState.addEventListener("change", (nextState) => {
+      if (nextState === "active") {
+        checkForUpdates(true);
+      }
+    });
+
     const interval = setInterval(() => {
       refreshLiveProducts();
       refreshMyListings();
@@ -976,7 +1033,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       checkForUpdates(true);
     }, 8000);
 
-    return () => clearInterval(interval);
+    return () => {
+      appStateSub.remove();
+      clearInterval(interval);
+    };
   }, [
     refreshLiveProducts,
     refreshMyListings,
@@ -1008,8 +1068,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       id: userId || "usr-" + Date.now(),
       name: name.trim() || "Student Trader",
       email: email.trim() || "student@bekise.et",
-      campus: campus || "AAU 4 Kilo (Science)",
-      studentId: `UGR/${Math.floor(1000 + Math.random() * 9000)}/16`,
+      campus: campus || "Wollo University – KIOT Campus",
+      studentId: `WOUR/${Math.floor(1000 + Math.random() * 9000)}/16`,
       trustScore: 99,
       tradesCompleted: 4,
       isVerified: true,
@@ -1044,9 +1104,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const googleUser: StudentUser = {
       id: "google-" + Date.now(),
       name: "Murad Bezuneh",
-      email: "murad.b@student.aau.edu.et",
-      campus: "AAU 4 Kilo (Science)",
-      studentId: "UGR/4921/14",
+      email: "murad.b@wu.edu.et",
+      campus: "Wollo University – KIOT Campus",
+      studentId: "WOUR/4921/14",
       trustScore: 100,
       tradesCompleted: 18,
       avatarUrl: "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205486/estud/products/rxwxchigrz0dw3njh8ig.jpg",
@@ -1313,10 +1373,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     );
 
     // Live sync order & payment to PostgreSQL and Admin Verification Queue
-    const channelMap: Record<string, "TELEBIRR" | "CBE_TRANSFER" | "OTHER_BANK"> = {
+    const channelMap: Record<string, "TELEBIRR" | "CBE_TRANSFER"> = {
       telebirr: "TELEBIRR",
       cbe: "CBE_TRANSFER",
-      cash: "OTHER_BANK",
     };
 
     checkoutWithEscrowMobile({
@@ -1456,6 +1515,123 @@ export function AppProvider({ children }: { children: ReactNode }) {
     showSuccessToast("Credentials Saved!", "Submitted for optional Verified Trader badge.");
   };
 
+  const deleteMyListing = async (productId: string) => {
+    try {
+      await deleteMyListingMobile(productId, user?.id);
+    } catch (err: any) {
+      if (!isMissingProcedureError(err)) throw err;
+    }
+    hiddenListingIdsRef.current.add(productId);
+    setMyListings((prev) => prev.filter((item) => item.id !== productId));
+    await Promise.all([refreshMyListings(), refreshLiveProducts()]);
+    showSuccessToast("Listing Removed", "Item removed from your activity.");
+  };
+
+  const clearNonPendingListings = async () => {
+    try {
+      await clearNonPendingListingsMobile(user?.id);
+    } catch (err: any) {
+      if (!isMissingProcedureError(err)) throw err;
+    }
+    const pendingStatuses = new Set([
+      "DRAFT",
+      "PENDING_VALUATION",
+      "VALUED",
+      "ACCEPTED_AWAITING_FEE",
+      "FEE_SUBMITTED",
+    ]);
+    setMyListings((prev) => {
+      prev.forEach((item) => {
+        if (!pendingStatuses.has(item.status || "")) {
+          hiddenListingIdsRef.current.add(item.id);
+        }
+      });
+      return prev.filter((item) => pendingStatuses.has(item.status || ""));
+    });
+    await Promise.all([refreshMyListings(), refreshLiveProducts()]);
+    showSuccessToast("Listings Cleared", "All non-pending listings were removed.");
+  };
+
+  const deleteMyOrder = async (orderId: string, role: "BUYER" | "SELLER" = "BUYER") => {
+    try {
+      await deleteMyOrderMobile(orderId, role, user?.id);
+    } catch (err: any) {
+      if (!isMissingProcedureError(err)) throw err;
+    }
+    if (role === "BUYER") {
+      hiddenOrderIdsRef.current.add(orderId);
+      setOrders((prev) => prev.filter((o) => o.id !== orderId));
+      await refreshLiveOrders();
+    } else {
+      hiddenSellerOrderIdsRef.current.add(orderId);
+      setSellerOrders((prev) => prev.filter((o) => o.id !== orderId));
+      await refreshSettingsAndCredentials();
+    }
+    showSuccessToast("Order Removed", "Order removed from your activity.");
+  };
+
+  const clearNonPendingOrders = async (role: "BUYER" | "SELLER" = "BUYER") => {
+    try {
+      await clearNonPendingOrdersMobile(role, user?.id);
+    } catch (err: any) {
+      if (!isMissingProcedureError(err)) throw err;
+    }
+    if (role === "BUYER") {
+      setOrders((prev) => {
+        prev.forEach((o) => {
+          if (o.status === "completed" || o.status === "rejected") {
+            hiddenOrderIdsRef.current.add(o.id);
+          }
+        });
+        return prev.filter((o) => o.status !== "completed" && o.status !== "rejected");
+      });
+      await refreshLiveOrders();
+    } else {
+      const doneStatuses = new Set(["COMPLETED", "DELIVERED", "SELLER_REJECTED", "CANCELLED", "REFUNDED"]);
+      setSellerOrders((prev) => {
+        prev.forEach((so: any) => {
+          if (doneStatuses.has(so?.status) || so?.payments?.[0]?.status === "REJECTED") {
+            hiddenSellerOrderIdsRef.current.add(so.id);
+          }
+        });
+        return prev.filter((so: any) => !(doneStatuses.has(so?.status) || so?.payments?.[0]?.status === "REJECTED"));
+      });
+      await refreshSettingsAndCredentials();
+    }
+    showSuccessToast("Orders Cleared", "All completed and rejected orders were removed.");
+  };
+
+  const deleteMyExchange = async (exchangeId: string) => {
+    try {
+      await deleteMyExchangeMobile(exchangeId, user?.id);
+    } catch (err: any) {
+      if (!isMissingProcedureError(err)) throw err;
+    }
+    hiddenExchangeIdsRef.current.add(exchangeId);
+    setExchanges((prev) => prev.filter((ex) => ex.id !== exchangeId));
+    await refreshLiveExchanges();
+    showSuccessToast("Swap Removed", "Exchange proposal removed from your activity.");
+  };
+
+  const clearNonPendingExchanges = async () => {
+    try {
+      await clearNonPendingExchangesMobile(user?.id);
+    } catch (err: any) {
+      if (!isMissingProcedureError(err)) throw err;
+    }
+    const doneStatuses = new Set(["REJECTED", "CANCELLED", "COMPLETED", "HANDOVER_COMPLETED"]);
+    setExchanges((prev) => {
+      prev.forEach((ex) => {
+        if (doneStatuses.has(ex.status)) {
+          hiddenExchangeIdsRef.current.add(ex.id);
+        }
+      });
+      return prev.filter((ex) => !doneStatuses.has(ex.status));
+    });
+    await refreshLiveExchanges();
+    showSuccessToast("Swaps Cleared", "All completed and rejected swaps were removed.");
+  };
+
 
 
   return (
@@ -1520,6 +1696,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
         initiateExchangeFeeTxsure,
         syncTxsurePayment,
         completeOrder,
+        deleteMyListing,
+        clearNonPendingListings,
+        deleteMyOrder,
+        clearNonPendingOrders,
+        deleteMyExchange,
+        clearNonPendingExchanges,
         notifications,
         isNotificationsModalVisible,
         setNotificationsModalVisible,

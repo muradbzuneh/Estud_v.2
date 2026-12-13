@@ -86,34 +86,34 @@ export default function AdminRolesPage() {
       isActive: true,
       createdAt: new Date().toISOString(),
       profile: {
-        institution: { name: "Addis Ababa University", shortCode: "AAU" },
-        campus: { name: "6 Kilo Main Campus" },
+        institution: { name: "Wollo University", shortCode: "WU" },
+        campus: { name: "KIOT Campus" },
       },
     },
     {
       id: "u-02",
       name: "Abel Kassa",
-      email: "abel.kassa@astu.edu.et",
+      email: "abel.kassa@wu.edu.et",
       phoneNumber: "+251922334455",
       role: "campus_rep",
       isActive: true,
       createdAt: new Date(Date.now() - 86400000 * 5).toISOString(),
       profile: {
-        institution: { name: "Adama Science and Technology University", shortCode: "ASTU" },
-        campus: { name: "Main Campus" },
+        institution: { name: "Wollo University", shortCode: "WU" },
+        campus: { name: "KIOT Campus" },
       },
     },
     {
       id: "u-03",
       name: "Hana Mengistu",
-      email: "hana.m@aau.edu.et",
+      email: "hana.m@wu.edu.et",
       phoneNumber: "+251933445566",
       role: "student",
       isActive: true,
       createdAt: new Date(Date.now() - 86400000 * 12).toISOString(),
       profile: {
-        institution: { name: "Addis Ababa University", shortCode: "AAU" },
-        campus: { name: "4 Kilo Science Campus" },
+        institution: { name: "Wollo University", shortCode: "WU" },
+        campus: { name: "KIOT Campus" },
       },
     },
     {
@@ -125,8 +125,8 @@ export default function AdminRolesPage() {
       isActive: false,
       createdAt: new Date(Date.now() - 86400000 * 30).toISOString(),
       profile: {
-        institution: { name: "Hawassa University", shortCode: "HU" },
-        campus: { name: "Main Campus" },
+        institution: { name: "Wollo University", shortCode: "WU" },
+        campus: { name: "KIOT Campus" },
       },
     },
   ];

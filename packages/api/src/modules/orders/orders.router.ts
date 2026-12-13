@@ -56,6 +56,35 @@ export const ordersRouter = router({
       return service.getBuyerOrders(buyerId);
     }),
 
+  deleteMyOrder: publicProcedure
+    .input(
+      z.object({
+        orderId: z.string().uuid(),
+        role: z.enum(["BUYER", "SELLER"]).default("BUYER"),
+        userId: z.string().optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const service = new OrdersService(ctx.db);
+      const actorId = await resolveRealStudentId(ctx.db, ctx.user?.id || input.userId);
+      return service.deleteMyOrder(actorId, input.orderId, input.role);
+    }),
+
+  clearNonPendingOrders: publicProcedure
+    .input(
+      z
+        .object({
+          role: z.enum(["BUYER", "SELLER"]).default("BUYER"),
+          userId: z.string().optional(),
+        })
+        .optional()
+    )
+    .mutation(async ({ ctx, input }) => {
+      const service = new OrdersService(ctx.db);
+      const actorId = await resolveRealStudentId(ctx.db, ctx.user?.id || input?.userId);
+      return service.clearNonPendingOrders(actorId, input?.role ?? "BUYER");
+    }),
+
   completeMobileOrder: publicProcedure
     .input(z.object({ orderId: z.string().min(1) }))
     .mutation(async ({ ctx, input }) => {

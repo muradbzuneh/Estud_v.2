@@ -69,6 +69,7 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
     "products.viewAll": "View All Products",
     "products.showLess": "Show Less",
     "products.buyBtn": "Order",
+    "products.viewBtn": "View",
     "products.noResults": "No student listings matched your criteria.",
     "products.clearFilters": "Clear filters & view all products",
     "products.orderEscrow": "Buy with Buyer Protection",
@@ -77,6 +78,12 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
     "products.promoTitle": "Sell Your Items",
     "products.promoDesc": "Turn your unused books, tech, and dorm essentials into cash. Buyers pay 0% extra; simple posting fee for sellers.",
     "products.promoBtn": "Start Selling",
+
+    // Latest Products
+    "latest.title": "Latest Products",
+    "latest.subtitle": "Recently approved student listings ready for campus pickup.",
+    "latest.browseAll": "View All Listings",
+    "latest.viewItem": "View Details",
 
     // How it works
     "hiw.title": "How Buying & Selling Works on Bekise",
@@ -168,6 +175,7 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
     "products.viewAll": "ሁሉንም ምርቶች እይ",
     "products.showLess": "ያነሰ አሳይ",
     "products.buyBtn": "እዘዝ",
+    "products.viewBtn": "እይ",
     "products.noResults": "የፈለጉትን መስፈርት የሚያሟላ ዕቃ አልተገኘም።",
     "products.clearFilters": "ሁሉንም ምርቶች አሳይ",
     "products.orderEscrow": "በBekise አስተማማኝ ጥበቃ እዘዝ",
@@ -176,6 +184,12 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
     "products.promoTitle": "የማይጠቀሙትን ዕቃ ይሽጡ",
     "products.promoDesc": "መጽሐፍት፣ ኤሌክትሮኒክስ እና የዶርም ዕቃዎችዎን ይሽጡ። ገዢዎች 0% ተጨማሪ ክፍያ፤ ለሻጮች ቀላል የማስታወቂያ ክፍያ።",
     "products.promoBtn": "መሸጥ ጀምር",
+
+    // Latest Products
+    "latest.title": "አዳዲስ ምርቶች",
+    "latest.subtitle": "በቅርቡ የተረጋገጡ እና ለካምፓስ ርክክብ ዝግጁ የሆኑ የተማሪ ዕቃዎች።",
+    "latest.browseAll": "ሁሉንም ይመልከቱ",
+    "latest.viewItem": "ዝርዝር ይመልከቱ",
 
     // How it works
     "hiw.title": "Bekise እንዴት ይሰራል?",

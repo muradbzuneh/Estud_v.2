@@ -514,7 +514,7 @@ export default function SellPage() {
                           type="text"
                           value={sellerContactAddress}
                           onChange={(e) => setSellerContactAddress(e.target.value)}
-                          placeholder="e.g. 4 Kilo Gate 1, Block 12"
+                          placeholder="e.g. KIOT Main Gate, Dorm Block 4"
                           className={`${CLEAN_PILL_INPUT} pr-10`}
                         />
                         <MapPin className="absolute right-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />

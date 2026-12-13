@@ -67,7 +67,7 @@ export default function AdminExchangesPage() {
   const [student1Item, setStudent1Item] = React.useState("");
   const [student2Name, setStudent2Name] = React.useState("");
   const [student2Item, setStudent2Item] = React.useState("");
-  const [matchCampus, setMatchCampus] = React.useState("AAU 4 Kilo (Science)");
+  const [matchCampus, setMatchCampus] = React.useState("Wollo University (KIOT Campus)");
   const [matchCashDiff, setMatchCashDiff] = React.useState("0.00");
 
   // Toast feedback
@@ -120,19 +120,19 @@ export default function AdminExchangesPage() {
       exchangeNumber: "EST-EXC-2026-0012",
       status: "ACCEPTED",
       cashDifference: "0.00",
-      assignedGate: "AAU 4 Kilo Gate 1 Hub",
+      assignedGate: "Wollo University KIOT Gate 1 Hub",
       scheduledWindow: "Today 2:00 PM - 4:00 PM",
       swapPin: "8412",
       createdAt: new Date().toISOString(),
       requester: {
         name: "Dawit Bekele",
         phone: "+251911223344",
-        profile: { institution: { shortCode: "AAU" }, campus: { name: "4 Kilo" } },
+        profile: { institution: { shortCode: "WU" }, campus: { name: "KIOT Campus" } },
       },
       receiver: {
         name: "Abel Kassa",
         phone: "+251922334455",
-        profile: { institution: { shortCode: "AAU" }, campus: { name: "4 Kilo" } },
+        profile: { institution: { shortCode: "WU" }, campus: { name: "KIOT Campus" } },
       },
       offeredProduct: {
         title: "Data Structures in C++ (Horowitz)",
@@ -148,19 +148,19 @@ export default function AdminExchangesPage() {
       exchangeNumber: "EST-EXC-2026-0011",
       status: "PROPOSED",
       cashDifference: "250.00",
-      assignedGate: "ASTU Main Gate Student Desk",
+      assignedGate: "Wollo University KIOT Student Desk",
       scheduledWindow: "Awaiting Schedule",
       swapPin: "3190",
       createdAt: new Date(Date.now() - 3600000 * 24).toISOString(),
       requester: {
         name: "Sara Yohannes",
         phone: "+251933445566",
-        profile: { institution: { shortCode: "ASTU" }, campus: { name: "Main Campus" } },
+        profile: { institution: { shortCode: "WU" }, campus: { name: "KIOT Campus" } },
       },
       receiver: {
         name: "Hana Mengistu",
         phone: "+251944556677",
-        profile: { institution: { shortCode: "ASTU" }, campus: { name: "Main Campus" } },
+        profile: { institution: { shortCode: "WU" }, campus: { name: "KIOT Campus" } },
       },
       offeredProduct: {
         title: "Casio FX-991EX ClassWiz",
@@ -176,14 +176,14 @@ export default function AdminExchangesPage() {
       exchangeNumber: "EST-EXC-2026-0010",
       status: "COMPLETED",
       cashDifference: "0.00",
-      assignedGate: "Hawassa Tech Gate Hub",
+      assignedGate: "Wollo University KIOT Tech Gate Hub",
       scheduledWindow: "Completed Nov 04",
       swapPin: "9941",
       createdAt: new Date(Date.now() - 3600000 * 72).toISOString(),
       requester: {
         name: "Bereket Tadesse",
         phone: "+251955667788",
-        profile: { institution: { shortCode: "HU" }, campus: { name: "Main Campus" } },
+        profile: { institution: { shortCode: "WU" }, campus: { name: "KIOT Campus" } },
       },
       receiver: {
         name: "Marta Tadesse",
@@ -249,12 +249,12 @@ export default function AdminExchangesPage() {
       requester: {
         name: student1Name,
         phone: "+251911000000",
-        profile: { institution: { shortCode: "AAU" }, campus: { name: matchCampus } },
+        profile: { institution: { shortCode: "WU" }, campus: { name: matchCampus } },
       },
       receiver: {
         name: student2Name,
         phone: "+251922000000",
-        profile: { institution: { shortCode: "AAU" }, campus: { name: matchCampus } },
+        profile: { institution: { shortCode: "WU" }, campus: { name: matchCampus } },
       },
       offeredProduct: {
         title: student1Item,
@@ -477,7 +477,7 @@ export default function AdminExchangesPage() {
                     <div className="text-[11px] text-muted-foreground flex items-center gap-1 mt-0.5">
                       <span className="font-medium text-foreground">{exc.requester?.name}</span>
                       <span>·</span>
-                      <span>{exc.requester?.profile?.institution?.shortCode || "AAU"}</span>
+                      <span>{exc.requester?.profile?.institution?.shortCode || "WU"}</span>
                       {exc.requester?.phone && (
                         <a
                           href={`tel:${exc.requester.phone}`}
@@ -499,7 +499,7 @@ export default function AdminExchangesPage() {
                     <div className="text-[11px] text-muted-foreground flex items-center gap-1 mt-0.5">
                       <span className="font-medium text-foreground">{exc.receiver?.name}</span>
                       <span>·</span>
-                      <span>{exc.receiver?.profile?.institution?.shortCode || "AAU"}</span>
+                      <span>{exc.receiver?.profile?.institution?.shortCode || "WU"}</span>
                       {exc.receiver?.phone && (
                         <a
                           href={`tel:${exc.receiver.phone}`}
@@ -667,7 +667,7 @@ export default function AdminExchangesPage() {
                   <Input
                     value={selectedGate}
                     onChange={(e) => setSelectedGate(e.target.value)}
-                    placeholder="e.g. AAU 4 Kilo Gate 1"
+                    placeholder="e.g. Wollo University KIOT Gate 1"
                     className="h-9 text-xs"
                   />
                 </div>
@@ -686,7 +686,7 @@ export default function AdminExchangesPage() {
               <div className="space-y-1">
                 <label className="font-semibold text-muted-foreground block">Admin Notes / Gate Instructions</label>
                 <Input
-                  placeholder="e.g. Items verified at 4 Kilo Gate 1 desk, 4-digit PIN confirmed"
+                  placeholder="e.g. Items verified at KIOT Gate 1 desk, 4-digit PIN confirmed"
                   value={modNotes}
                   onChange={(e) => setModNotes(e.target.value)}
                   className="h-9 text-xs"
@@ -786,11 +786,7 @@ export default function AdminExchangesPage() {
                     onChange={(e) => setMatchCampus(e.target.value)}
                     className="h-9 w-full px-2.5 rounded-xl border border-input bg-background text-xs"
                   >
-                    <option value="AAU 4 Kilo (Science)">AAU 4 Kilo (Science)</option>
-                    <option value="AAU 5 Kilo (AAiT)">AAU 5 Kilo (AAiT)</option>
-                    <option value="AAU 6 Kilo (Main Campus)">AAU 6 Kilo (Main Campus)</option>
-                    <option value="ASTU Adama">ASTU Adama</option>
-                    <option value="Hawassa University">Hawassa University</option>
+                    <option value="Wollo University (KIOT Campus)">Wollo University (KIOT Campus)</option>
                   </select>
                 </div>
 

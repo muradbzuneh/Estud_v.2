@@ -48,6 +48,20 @@ export const exchangesRouter = router({
       return service.listMobileExchanges(ctx.user?.id || input?.requesterId);
     }),
 
+  deleteMyExchange: publicProcedure
+    .input(z.object({ exchangeId: z.string().uuid(), userId: z.string().optional() }))
+    .mutation(async ({ ctx, input }) => {
+      const service = new ExchangesService(ctx.db);
+      return service.deleteMyExchange(ctx.user?.id || input.userId, input.exchangeId);
+    }),
+
+  clearNonPendingExchanges: publicProcedure
+    .input(z.object({ userId: z.string().optional() }).optional())
+    .mutation(async ({ ctx, input }) => {
+      const service = new ExchangesService(ctx.db);
+      return service.clearNonPendingExchanges(ctx.user?.id || input?.userId);
+    }),
+
   respond: protectedProcedure
     .input(respondExchangeSchema)
     .mutation(async ({ ctx, input }) => {

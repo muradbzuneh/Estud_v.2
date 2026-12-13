@@ -331,7 +331,7 @@ export function ProfileScreen() {
             <View>
               <Text style={[styles.menuItemTitle, { color: colors.textPrimary }]}>{t.campusLabel}</Text>
               <Text style={[styles.menuItemSubtitle, { color: colors.textSecondary }]}>
-                {user?.campus || "AAU 4 Kilo (Science)"}
+                {user?.campus || "Wollo University – KIOT Campus"}
               </Text>
             </View>
           </View>

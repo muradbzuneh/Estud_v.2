@@ -34,14 +34,7 @@ interface AuthModalProps {
 }
 
 const UNIVERSITIES = [
-  "Addis Ababa University (AAU)",
-  "Adama Science & Technology University (ASTU)",
-  "Hawassa University",
-  "Jimma University",
-  "Mekelle University",
-  "Bahir Dar University",
-  "Wollo University (KIOT)",
-  "Arba Minch University",
+  "Wollo University (KIOT Campus)",
 ];
 
 const signInEmailSchema = z.object({
@@ -291,7 +284,7 @@ export function AuthModal({
   };
 
   const cardContent = (
-    <div className={`${CLEAN_MODAL_CARD} max-w-lg`}>
+    <div className={`${CLEAN_MODAL_CARD} max-w-lg max-h-[92vh] overflow-y-auto p-5 sm:p-8`}>
       {/* Top Row: Brand Logo + Switcher + Close */}
       <div className="flex items-center justify-between gap-2 mb-4">
         <BekiseLogo size={26} showText={true} />
@@ -488,7 +481,7 @@ export function AuthModal({
                           setEmail(e.target.value);
                           if (fieldErrors.email) setFieldErrors((p) => ({ ...p, email: "" }));
                         }}
-                        placeholder="name@aau.edu.et"
+                        placeholder="name@wu.edu.et"
                         className={`${CLEAN_PILL_INPUT} pr-10`}
                       />
                       <Mail className="absolute right-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />

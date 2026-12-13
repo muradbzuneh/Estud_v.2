@@ -4,18 +4,7 @@ import { MapPin, Plus, Minus, Building2 } from "lucide-react-native";
 import { useApp } from "../context/AppContext";
 
 const KNOWN_COORDS: Array<{ keywords: string[]; lat: number; lng: number }> = [
-  { keywords: ["4 kilo", "4kilo", "science"], lat: 9.0354, lng: 38.7615 },
-  { keywords: ["5 kilo", "aait", "technology"], lat: 9.0438, lng: 38.7611 },
-  { keywords: ["6 kilo", "6kilo", "main"], lat: 9.0478, lng: 38.7601 },
-  { keywords: ["tikur", "anbessa", "medical", "health"], lat: 9.0195, lng: 38.7512 },
-  { keywords: ["astu", "adama"], lat: 8.5562, lng: 39.2903 },
-  { keywords: ["hawassa", "hu", "sidama"], lat: 7.0518, lng: 38.4877 },
-  { keywords: ["jimma", "jit", "ju"], lat: 7.6766, lng: 36.8344 },
-  { keywords: ["mekelle", "mu"], lat: 13.4872, lng: 39.4678 },
-  { keywords: ["bahir dar", "bdu", "poly"], lat: 11.5975, lng: 37.3912 },
-  { keywords: ["gondar", "uog"], lat: 12.603, lng: 37.4521 },
-  { keywords: ["haramaya", "hru"], lat: 9.4222, lng: 42.0372 },
-  { keywords: ["aau", "addis ababa"], lat: 9.0354, lng: 38.7615 },
+  { keywords: ["wollo", "kiot", "kombolcha", "wu"], lat: 11.0846, lng: 39.7367 },
 ];
 
 export function resolveCampusCoordinates(text: string): { lat: number; lng: number } {
@@ -25,7 +14,7 @@ export function resolveCampusCoordinates(text: string): { lat: number; lng: numb
       return { lat: item.lat, lng: item.lng };
     }
   }
-  return { lat: 9.0354, lng: 38.7615 };
+  return { lat: 11.0846, lng: 39.7367 };
 }
 
 function latLngToTile(lat: number, lng: number, zoom: number) {

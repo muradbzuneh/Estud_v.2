@@ -17,7 +17,7 @@ interface MobileHeaderProps {
 }
 
 export function MobileHeader({
-  campusName = "AAU 4 Kilo",
+  campusName = "Wollo University (KIOT)",
   unreadCount = 1,
   isAuthenticated = true,
   avatarUrl,

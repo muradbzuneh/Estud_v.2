@@ -20,6 +20,12 @@ import {
 } from "@estud/db";
 import { recordAuditLog } from "../../core/audit";
 import { resolveRealAdminId, resolveRealStudentId } from "../../core/admin-resolver";
+import {
+  ACTIVITY_DISMISS_ACTIONS,
+  dismissActivityIds,
+  getDismissedActivityIds,
+  isExchangePending,
+} from "../../core/activity-retention";
 import { cloudinary } from "../../core/cloudinary";
 import { calculateCustomFee, getPlatformSettings } from "../../core/fee-engine";
 import { createTxsureCheckoutSession } from "../../core/txsure";
@@ -349,20 +355,25 @@ export class ExchangesService {
 
     if (!resolvedId) return [];
 
-    return this.db.query.exchanges.findMany({
-      where: or(
-        eq(exchanges.requesterId, resolvedId),
-        eq(exchanges.receiverId, resolvedId)
-      ),
-      limit: 100,
-      orderBy: [desc(exchanges.createdAt)],
-      with: {
-        offeredProduct: { with: { images: true, campus: true } },
-        requestedProduct: { with: { images: true, campus: true } },
-        requester: { with: { profile: true } },
-        receiver: { with: { profile: true } },
-      },
-    });
+    const [rows, dismissedIds] = await Promise.all([
+      this.db.query.exchanges.findMany({
+        where: or(
+          eq(exchanges.requesterId, resolvedId),
+          eq(exchanges.receiverId, resolvedId)
+        ),
+        limit: 100,
+        orderBy: [desc(exchanges.createdAt)],
+        with: {
+          offeredProduct: { with: { images: true, campus: true } },
+          requestedProduct: { with: { images: true, campus: true } },
+          requester: { with: { profile: true } },
+          receiver: { with: { profile: true } },
+        },
+      }),
+      getDismissedActivityIds(this.db, resolvedId, ACTIVITY_DISMISS_ACTIONS.EXCHANGE),
+    ]);
+
+    return rows.filter((r) => !dismissedIds.has(r.id));
   }
 
   async respond(receiverId: string, input: z.infer<typeof respondExchangeSchema>) {
@@ -389,17 +400,78 @@ export class ExchangesService {
   }
 
   async listMyExchanges(userId: string) {
-    return this.db.query.exchanges.findMany({
-      where: or(
-        eq(exchanges.requesterId, userId),
-        eq(exchanges.receiverId, userId)
+    const [rows, dismissedIds] = await Promise.all([
+      this.db.query.exchanges.findMany({
+        where: or(
+          eq(exchanges.requesterId, userId),
+          eq(exchanges.receiverId, userId)
+        ),
+        orderBy: [desc(exchanges.createdAt)],
+        with: {
+          offeredProduct: { with: { images: true } },
+          requestedProduct: { with: { images: true } },
+        },
+      }),
+      getDismissedActivityIds(this.db, userId, ACTIVITY_DISMISS_ACTIONS.EXCHANGE),
+    ]);
+    return rows.filter((r) => !dismissedIds.has(r.id));
+  }
+
+  async deleteMyExchange(userId: string | undefined, exchangeId: string) {
+    const resolvedId = await resolveRealStudentId(this.db, userId);
+    const exchange = await this.db.query.exchanges.findFirst({
+      where: and(
+        eq(exchanges.id, exchangeId),
+        or(eq(exchanges.requesterId, resolvedId), eq(exchanges.receiverId, resolvedId))
       ),
-      orderBy: [desc(exchanges.createdAt)],
-      with: {
-        offeredProduct: { with: { images: true } },
-        requestedProduct: { with: { images: true } },
-      },
     });
+
+    if (!exchange) {
+      throw new TRPCError({ code: "NOT_FOUND", message: "Exchange proposal not found." });
+    }
+
+    if (isExchangePending(exchange.status)) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "Pending or active exchange proposals cannot be deleted.",
+      });
+    }
+
+    await dismissActivityIds(
+      this.db,
+      resolvedId,
+      ACTIVITY_DISMISS_ACTIONS.EXCHANGE,
+      "order",
+      [exchange.id]
+    );
+    return { success: true, id: exchange.id };
+  }
+
+  async clearNonPendingExchanges(userId?: string) {
+    const resolvedId = await resolveRealStudentId(this.db, userId);
+    const [rows, dismissedIds] = await Promise.all([
+      this.db.query.exchanges.findMany({
+        where: or(
+          eq(exchanges.requesterId, resolvedId),
+          eq(exchanges.receiverId, resolvedId)
+        ),
+        columns: { id: true, status: true },
+      }),
+      getDismissedActivityIds(this.db, resolvedId, ACTIVITY_DISMISS_ACTIONS.EXCHANGE),
+    ]);
+
+    const targets = rows
+      .filter((r) => !dismissedIds.has(r.id) && !isExchangePending(r.status))
+      .map((r) => r.id);
+
+    const deletedCount = await dismissActivityIds(
+      this.db,
+      resolvedId,
+      ACTIVITY_DISMISS_ACTIONS.EXCHANGE,
+      "order",
+      targets
+    );
+    return { success: true, deletedCount };
   }
 
   async adminList(input: z.infer<typeof adminListExchangesFilterSchema>) {

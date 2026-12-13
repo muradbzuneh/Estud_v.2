@@ -56,7 +56,7 @@ const MOBILE_PRODUCTS = [
     rating: 4.8,
     reviewCount: 120,
     badge: "Best Seller",
-    location: "Addis Ababa",
+    location: "Wollo University (KIOT)",
     imageUrl: "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205480/estud/products/i1rk4m8ywq8mccyfzuv1.jpg",
   },
   {
@@ -70,7 +70,7 @@ const MOBILE_PRODUCTS = [
     rating: 4.7,
     reviewCount: 95,
     badge: "Popular",
-    location: "Addis Ababa",
+    location: "Wollo University (KIOT)",
     imageUrl: "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205483/estud/products/vmgc9gbcyr8x8w2sej01.jpg",
   },
   {
@@ -84,7 +84,7 @@ const MOBILE_PRODUCTS = [
     rating: 4.9,
     reviewCount: 64,
     badge: "New",
-    location: "Hawassa",
+    location: "Wollo University (KIOT)",
     imageUrl: "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205482/estud/products/gm1mw2kvp0cdxfh0e6ib.jpg",
   },
   {
@@ -98,7 +98,7 @@ const MOBILE_PRODUCTS = [
     rating: 4.6,
     reviewCount: 78,
     badge: "20% OFF",
-    location: "Mekelle",
+    location: "Wollo University (KIOT)",
     imageUrl: "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205485/estud/products/epqmnjm8x3mmsx90yx6f.jpg",
   },
   {
@@ -112,7 +112,7 @@ const MOBILE_PRODUCTS = [
     rating: 4.8,
     reviewCount: 35,
     badge: "Popular",
-    location: "ASTU (Adama)",
+    location: "Wollo University (KIOT)",
     imageUrl: "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205491/estud/products/toucxz480xisroboew86.jpg",
   },
   {
@@ -126,7 +126,7 @@ const MOBILE_PRODUCTS = [
     rating: 4.9,
     reviewCount: 142,
     badge: "Best Seller",
-    location: "AAU (4 Kilo)",
+    location: "Wollo University (KIOT)",
     imageUrl: "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205488/estud/products/d0oj33bk0mas5z7m8kws.jpg",
   },
 ];
@@ -245,7 +245,7 @@ export default function MobileAppSimulatorPage() {
               <div className="space-y-2">
                 <div className="rounded-xl bg-brand-50/70 p-2 text-[11px]">
                   <p className="font-bold text-brand-900">Pickup PIN Ready</p>
-                  <p className="text-slate-600 mt-0.5">Order #EST-84920 ready at AAU 4-Kilo hub.</p>
+                  <p className="text-slate-600 mt-0.5">Order #EST-84920 ready at Wollo University KIOT hub.</p>
                 </div>
                 <div className="rounded-xl bg-slate-50 p-2 text-[11px]">
                   <p className="font-bold text-slate-800">New Exchange Offer</p>
@@ -319,7 +319,7 @@ export default function MobileAppSimulatorPage() {
 
               <div className="pt-4 border-t border-slate-100 text-[11px] text-slate-500">
                 <p className="font-bold text-slate-700">Bekise Campus Network</p>
-                <p>AAU • ASTU • Hawassa • Jimma</p>
+                <p>Wollo University • KIOT Campus</p>
               </div>
             </div>
             <div className="flex-1" onClick={() => setShowDrawer(false)} />
@@ -411,7 +411,7 @@ export default function MobileAppSimulatorPage() {
                     </button>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
-                    {["All Campuses", "Addis Ababa", "Hawassa", "Mekelle", "ASTU"].map((campus) => (
+                    {["All Campuses", "Wollo University (KIOT)"].map((campus) => (
                       <button
                         key={campus}
                         type="button"
@@ -550,11 +550,7 @@ export default function MobileAppSimulatorPage() {
 
               <div className="grid grid-cols-1 gap-2.5">
                 {[
-                  { name: "Addis Ababa University (4 Kilo)", tag: "Addis Ababa", count: "148 items" },
-                  { name: "AAU AAiT (5 Kilo Campus)", tag: "Addis Ababa", count: "92 items" },
-                  { name: "Hawassa University (Main Campus)", tag: "Hawassa", count: "64 items" },
-                  { name: "ASTU (Adama Science & Tech)", tag: "ASTU", count: "51 items" },
-                  { name: "Mekelle University (Arid Campus)", tag: "Mekelle", count: "38 items" },
+                  { name: "Wollo University (KIOT Campus)", tag: "Wollo University", count: "148 items" },
                 ].map((camp, idx) => (
                   <button
                     key={idx}
@@ -616,7 +612,7 @@ export default function MobileAppSimulatorPage() {
                   <h4 className="text-xs font-black text-slate-900">Laptop Dell Inspiron 15 (16GB RAM)</h4>
                   <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
                     <MapPin className="h-3 w-3 text-brand-600" />
-                    AAU 4 Kilo - Science Hub Desk
+                    Wollo University KIOT - Hub Desk
                   </p>
                 </div>
 
@@ -649,7 +645,7 @@ export default function MobileAppSimulatorPage() {
             <div className="p-6 text-center space-y-3">
               <User className="h-10 w-10 text-slate-700 mx-auto" />
               <h3 className="text-sm font-bold text-slate-900">Verified Student Profile</h3>
-              <p className="text-xs text-slate-500">AAU Software Engineering &bull; 98% Trust Score</p>
+              <p className="text-xs text-slate-500">KIOT Software Engineering &bull; 98% Trust Score</p>
               <Link
                 href="/auth"
                 className="inline-block rounded-full bg-slate-900 text-white px-5 py-2 text-xs font-bold"
@@ -717,7 +713,7 @@ export default function MobileAppSimulatorPage() {
             title: selectedProduct.title,
             price: selectedProduct.price,
             campus: selectedProduct.location,
-            sellerName: "Verified AAU Student",
+            sellerName: "Verified KIOT Student",
           }}
         />
       )}

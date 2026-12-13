@@ -66,36 +66,12 @@ export default function AdminCampusesPage() {
   const fallbackInstitutions = [
     {
       id: "inst-01",
-      name: "Addis Ababa University",
-      shortCode: "AAU",
-      city: "Addis Ababa",
-      region: "Addis Ababa",
+      name: "Wollo University",
+      shortCode: "WU",
+      city: "Kombolcha",
+      region: "Amhara",
       campuses: [
-        { id: "c-01", name: "4 Kilo Science Campus", details: "Gate 1 & Gate 2" },
-        { id: "c-02", name: "5 Kilo (AAiT)", details: "Engineering Gate" },
-        { id: "c-03", name: "6 Kilo Main Campus", details: "Kennedy Library" },
-        { id: "c-04", name: "Tikur Anbessa (Health)", details: "Medical School" },
-      ],
-    },
-    {
-      id: "inst-02",
-      name: "Adama Science and Technology University",
-      shortCode: "ASTU",
-      city: "Adama",
-      region: "Oromia",
-      campuses: [
-        { id: "c-05", name: "Main Campus", details: "Student Center" },
-      ],
-    },
-    {
-      id: "inst-03",
-      name: "Hawassa University",
-      shortCode: "HU",
-      city: "Hawassa",
-      region: "Sidama",
-      campuses: [
-        { id: "c-06", name: "Main Campus", details: "Gate 1" },
-        { id: "c-07", name: "IoT Campus", details: "Tech Gate" },
+        { id: "c-01", name: "KIOT Campus", details: "Main Gate & SafeTrade Hub" },
       ],
     },
   ];
@@ -124,7 +100,7 @@ export default function AdminCampusesPage() {
         <div className="flex items-center gap-2">
           <Button
             variant="outline"
-            onClick={() => setMapModalHub("aau-4kilo")}
+            onClick={() => setMapModalHub("wu-kiot")}
             className="h-9 gap-1.5 text-xs font-semibold border-primary/40 text-primary hover:bg-primary/10 shadow-xs"
           >
             <MapPin className="h-4 w-4 text-primary" />
@@ -289,7 +265,7 @@ export default function AdminCampusesPage() {
               <div className="space-y-1">
                 <label className="text-xs font-medium text-foreground block">Full University Name</label>
                 <Input
-                  placeholder="e.g. Jimma University"
+                  placeholder="e.g. Wollo University"
                   value={instName}
                   onChange={(e) => setInstName(e.target.value)}
                   className="h-9 text-xs"
@@ -300,7 +276,7 @@ export default function AdminCampusesPage() {
                 <div className="space-y-1">
                   <label className="text-xs font-medium text-foreground block">Short Code</label>
                   <Input
-                    placeholder="e.g. JU"
+                    placeholder="e.g. WU"
                     value={shortCode}
                     onChange={(e) => setShortCode(e.target.value)}
                     className="h-9 text-xs font-mono uppercase"
@@ -309,7 +285,7 @@ export default function AdminCampusesPage() {
                 <div className="space-y-1">
                   <label className="text-xs font-medium text-foreground block">City</label>
                   <Input
-                    placeholder="e.g. Jimma"
+                    placeholder="e.g. Kombolcha"
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
                     className="h-9 text-xs"
@@ -320,7 +296,7 @@ export default function AdminCampusesPage() {
               <div className="space-y-1">
                 <label className="text-xs font-medium text-foreground block">Region</label>
                 <Input
-                  placeholder="e.g. Oromia"
+                  placeholder="e.g. Amhara"
                   value={region}
                   onChange={(e) => setRegion(e.target.value)}
                   className="h-9 text-xs"
@@ -386,7 +362,7 @@ export default function AdminCampusesPage() {
               <div className="space-y-1">
                 <label className="text-xs font-medium text-foreground block">Campus / Hub Name</label>
                 <Input
-                  placeholder="e.g. 5 Kilo (AAiT Gate 2)"
+                  placeholder="e.g. KIOT Campus (Main Gate)"
                   value={campusName}
                   onChange={(e) => setCampusName(e.target.value)}
                   className="h-9 text-xs"

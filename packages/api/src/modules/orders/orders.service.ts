@@ -16,6 +16,12 @@ import {
 } from "@estud/db";
 import { recordAuditLog } from "../../core/audit";
 import { resolveRealAdminId } from "../../core/admin-resolver";
+import {
+  ACTIVITY_DISMISS_ACTIONS,
+  dismissActivityIds,
+  getDismissedActivityIds,
+  isOrderPending,
+} from "../../core/activity-retention";
 import { calculateCustomFee, getPlatformSettings } from "../../core/fee-engine";
 import { createTxsureCheckoutSession } from "../../core/txsure";
 import type { z } from "zod";
@@ -517,17 +523,21 @@ export class OrdersService {
   }
 
   async getBuyerOrders(buyerId: string) {
-    return this.db.query.orders.findMany({
-      where: eq(orders.buyerId, buyerId),
-      orderBy: [desc(orders.createdAt)],
-      limit: 100,
-      with: {
-        product: { with: { images: true, campus: true } },
-        seller: { with: { profile: true } },
-        payments: { with: { evidence: true } },
-        delivery: true,
-      },
-    });
+    const [rows, dismissedIds] = await Promise.all([
+      this.db.query.orders.findMany({
+        where: eq(orders.buyerId, buyerId),
+        orderBy: [desc(orders.createdAt)],
+        limit: 100,
+        with: {
+          product: { with: { images: true, campus: true } },
+          seller: { with: { profile: true } },
+          payments: { with: { evidence: true } },
+          delivery: true,
+        },
+      }),
+      getDismissedActivityIds(this.db, buyerId, ACTIVITY_DISMISS_ACTIONS.BUYER_ORDER),
+    ]);
+    return rows.filter((r) => !dismissedIds.has(r.id));
   }
 
   async completeMobileOrder(buyerId: string, orderId: string) {
@@ -648,17 +658,72 @@ export class OrdersService {
   }
 
   async getSellerOrders(sellerId: string) {
-    return this.db.query.orders.findMany({
-      where: eq(orders.sellerId, sellerId),
-      orderBy: [desc(orders.createdAt)],
-      with: {
-        product: { with: { images: true, campus: true } },
-        buyer: { with: { profile: true } },
-        payments: { with: { evidence: true } },
-        payout: true,
-        delivery: true,
-      },
+    const [rows, dismissedIds] = await Promise.all([
+      this.db.query.orders.findMany({
+        where: eq(orders.sellerId, sellerId),
+        orderBy: [desc(orders.createdAt)],
+        with: {
+          product: { with: { images: true, campus: true } },
+          buyer: { with: { profile: true } },
+          payments: { with: { evidence: true } },
+          payout: true,
+          delivery: true,
+        },
+      }),
+      getDismissedActivityIds(this.db, sellerId, ACTIVITY_DISMISS_ACTIONS.SELLER_ORDER),
+    ]);
+    return rows.filter((r) => !dismissedIds.has(r.id));
+  }
+
+  async deleteMyOrder(userId: string, orderId: string, role: "BUYER" | "SELLER" = "BUYER") {
+    const order = await this.db.query.orders.findFirst({
+      where: and(
+        eq(orders.id, orderId),
+        role === "BUYER" ? eq(orders.buyerId, userId) : eq(orders.sellerId, userId)
+      ),
+      with: { payments: { limit: 1 } },
     });
+
+    if (!order) {
+      throw new TRPCError({ code: "NOT_FOUND", message: "Order not found." });
+    }
+
+    if (isOrderPending(order.status, order.payments?.[0]?.status)) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "Pending or active orders cannot be deleted.",
+      });
+    }
+
+    const action =
+      role === "BUYER"
+        ? ACTIVITY_DISMISS_ACTIONS.BUYER_ORDER
+        : ACTIVITY_DISMISS_ACTIONS.SELLER_ORDER;
+    await dismissActivityIds(this.db, userId, action, "order", [order.id]);
+    return { success: true, id: order.id };
+  }
+
+  async clearNonPendingOrders(userId: string, role: "BUYER" | "SELLER" = "BUYER") {
+    const action =
+      role === "BUYER"
+        ? ACTIVITY_DISMISS_ACTIONS.BUYER_ORDER
+        : ACTIVITY_DISMISS_ACTIONS.SELLER_ORDER;
+    const [rows, dismissedIds] = await Promise.all([
+      this.db.query.orders.findMany({
+        where: role === "BUYER" ? eq(orders.buyerId, userId) : eq(orders.sellerId, userId),
+        with: { payments: { limit: 1 } },
+      }),
+      getDismissedActivityIds(this.db, userId, action),
+    ]);
+
+    const targets = rows
+      .filter(
+        (r) => !dismissedIds.has(r.id) && !isOrderPending(r.status, r.payments?.[0]?.status)
+      )
+      .map((r) => r.id);
+
+    const deletedCount = await dismissActivityIds(this.db, userId, action, "order", targets);
+    return { success: true, deletedCount };
   }
 
   async getById(userId: string, userRole: string, orderId: string) {

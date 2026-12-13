@@ -79,7 +79,7 @@ export function SellScreen() {
   const [allowBarter, setAllowBarter] = useState(false);
 
   // Step 2: Campus, address & visibility preferences
-  const [campus, setCampus] = useState(currentCampus || campuses[0] || "Sidist Kilo");
+  const [campus, setCampus] = useState(currentCampus || campuses[0] || "Wollo University – KIOT Campus");
   const [sellerContactAddress, setSellerContactAddress] = useState("");
   const [showSellerContact, setShowSellerContact] = useState(true);
   const [allowInAppP2P, setAllowInAppP2P] = useState(true);
@@ -817,7 +817,7 @@ export function SellScreen() {
                 <TextInput
                   value={sellerContactAddress}
                   onChangeText={setSellerContactAddress}
-                  placeholder="e.g. 4 Kilo Main Gate, Dorm Block 4"
+                  placeholder="e.g. KIOT Main Gate, Dorm Block 4"
                   placeholderTextColor={colors.textMuted}
                   multiline
                   numberOfLines={2}
