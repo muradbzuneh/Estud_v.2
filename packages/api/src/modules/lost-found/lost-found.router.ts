@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { router, publicProcedure, protectedProcedure, adminProcedure } from "../../core/trpc";
+import { enforceRateLimit } from "../../core/rate-limit";
 import { LostFoundService } from "./lost-found.service";
 import {
   listLostFoundSchema,
@@ -19,6 +20,13 @@ export const lostFoundRouter = router({
       return service.list(input);
     }),
 
+  findMatches: publicProcedure
+    .input(z.object({ reportId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      const service = new LostFoundService(ctx.db);
+      return service.findMatches(input.reportId);
+    }),
+
   listMyReports: protectedProcedure
     .input(z.object({ reporterId: z.string().optional() }).optional())
     .query(async ({ ctx }) => {
@@ -29,6 +37,7 @@ export const lostFoundRouter = router({
   createReport: protectedProcedure
     .input(createLostFoundReportSchema)
     .mutation(async ({ ctx, input }) => {
+      enforceRateLimit(`lf_report:${ctx.user.id}`, 10, 60_000);
       const service = new LostFoundService(ctx.db);
       // Student submissions ALWAYS start as PENDING_APPROVAL until Admin approves them
       return service.createReport(ctx.user.id, input, "PENDING_APPROVAL");
@@ -44,6 +53,7 @@ export const lostFoundRouter = router({
   submitClaim: protectedProcedure
     .input(submitRecoveryClaimSchema)
     .mutation(async ({ ctx, input }) => {
+      enforceRateLimit(`lf_claim:${ctx.user.id}`, 10, 60_000);
       const service = new LostFoundService(ctx.db);
       return service.submitClaim(ctx.user.id, input);
     }),

@@ -5,6 +5,7 @@ import {
   recoveryClaims,
   campuses,
   notifications,
+  users,
   eq,
   and,
   or,
@@ -351,8 +352,90 @@ export class LostFoundService {
     return { status };
   }
 
+  async findMatches(reportId: string) {
+    const report = await this.db.query.lostFoundReports.findFirst({
+      where: eq(lostFoundReports.id, reportId),
+    });
+
+    if (!report) {
+      throw new TRPCError({ code: "NOT_FOUND", message: "Lost & Found report not found." });
+    }
+
+    const targetType = report.type === "LOST" ? "FOUND" : "LOST";
+    const candidates = await this.db.query.lostFoundReports.findMany({
+      where: and(
+        eq(lostFoundReports.type, targetType),
+        inArray(lostFoundReports.status, ["OPEN", "CLAIM_SUBMITTED"])
+      ),
+      limit: 50,
+      orderBy: [desc(lostFoundReports.createdAt)],
+      columns: {
+        privateOwnershipMark: false,
+        contactPhone: false,
+        contactTelegram: false,
+      },
+      with: {
+        images: true,
+        campus: true,
+      },
+    });
+
+    const tokens = report.title
+      .toLowerCase()
+      .split(/\s+/)
+      .filter((t) => t.length >= 3);
+
+    const scored = candidates
+      .map((c) => {
+        let score = 0;
+        if (report.campusId && c.campusId === report.campusId) score += 3;
+        if (c.category.toLowerCase() === report.category.toLowerCase()) score += 2;
+        const hay = `${c.title} ${c.description}`.toLowerCase();
+        for (const tok of tokens) {
+          if (hay.includes(tok)) score += 2;
+        }
+        return { report: c, score };
+      })
+      .filter((entry) => entry.score >= 2)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 5);
+
+    return scored.map((s) => ({ ...s.report, matchScore: s.score }));
+  }
+
   async adminAnnounceFound(adminId: string, input: z.infer<typeof adminAnnounceFoundSchema>) {
     const resolvedAdminId = await resolveRealAdminId(this.db, adminId);
+
+    let deliveredCount = 0;
+    if (input.broadcastTarget === "SPECIFIC_USER" && input.targetUserId) {
+      await this.db.insert(notifications).values({
+        userId: input.targetUserId,
+        title: "Lost & Found Desk Alert",
+        body: `${input.announcementMessage} (Handover: ${input.handoverStation})`,
+        type: "LOST_FOUND",
+        data: { reportId: input.reportId, handoverStation: input.handoverStation },
+      });
+      deliveredCount = 1;
+    } else if (input.broadcastTarget === "ALL_CAMPUS") {
+      const activeUsers = await this.db.query.users.findMany({
+        where: eq(users.isActive, true),
+        columns: { id: true },
+        limit: 500,
+      });
+      if (activeUsers.length > 0) {
+        await this.db.insert(notifications).values(
+          activeUsers.map((u) => ({
+            userId: u.id,
+            title: "Campus Lost & Found Notice",
+            body: `${input.announcementMessage} (Station: ${input.handoverStation})`,
+            type: "LOST_FOUND",
+            data: { reportId: input.reportId, handoverStation: input.handoverStation },
+          }))
+        );
+        deliveredCount = activeUsers.length;
+      }
+    }
+
     await recordAuditLog({
       db: this.db,
       actorId: resolvedAdminId,
@@ -365,15 +448,17 @@ export class LostFoundService {
         targetUserContact: input.targetUserContact,
         handoverStation: input.handoverStation,
         announcementMessage: input.announcementMessage,
+        deliveredCount,
       },
     });
 
     return {
       success: true,
       broadcastTarget: input.broadcastTarget,
+      deliveredCount,
       deliveredAt: new Date().toISOString(),
       handoverStation: input.handoverStation,
-      message: `Announcement broadcast successfully to ${input.broadcastTarget === "ALL_CAMPUS" ? "all campus students" : "specified student"}.`,
+      message: `Announcement delivered to ${deliveredCount} student(s).`,
     };
   }
 

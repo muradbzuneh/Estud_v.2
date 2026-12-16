@@ -136,6 +136,22 @@ export default function ActivityPage() {
   const [disputeOrder, setDisputeOrder] = useState<{ id: string; orderNumber: string } | null>(null);
   const [disputeReason, setDisputeReason] = useState<"DAMAGED_ITEM" | "WRONG_ITEM" | "UNDELIVERED" | "FRAUD_SUSPECTED" | "OTHER">("DAMAGED_ITEM");
   const [disputeDescription, setDisputeDescription] = useState("");
+  const [chatTarget, setChatTarget] = useState<{ orderId?: string; exchangeId?: string; label: string } | null>(null);
+  const [chatText, setChatText] = useState("");
+
+  const chatMessagesQuery = trpc.messages.list.useQuery(
+    chatTarget?.orderId
+      ? { orderId: chatTarget.orderId }
+      : { exchangeId: chatTarget?.exchangeId },
+    { enabled: Boolean(isSignedIn && chatTarget), refetchInterval: 5000 }
+  );
+
+  const sendMessageMutation = trpc.messages.send.useMutation({
+    onSuccess: () => {
+      setChatText("");
+      chatMessagesQuery.refetch();
+    },
+  });
 
   const respondExchangeMutation = trpc.exchanges.respond.useMutation({
     onSuccess: () => {
@@ -650,6 +666,13 @@ export default function ActivityPage() {
                             Report Issue
                           </button>
                         )}
+                        <button
+                          type="button"
+                          onClick={() => setChatTarget({ orderId: order.id, label: order.orderNumber })}
+                          className="rounded-full border border-blue-200 bg-blue-50 hover:bg-blue-100 px-4 py-2.5 text-xs font-bold text-blue-700 transition cursor-pointer shrink-0"
+                        >
+                          Meetup Chat
+                        </button>
                       </div>
                     )}
                   </div>
@@ -1454,6 +1477,74 @@ export default function ActivityPage() {
                 {raiseDisputeMutation.isPending ? "Submitting..." : "Submit Dispute"}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {chatTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-xl border border-slate-200 space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">In-App Meetup Chat</h3>
+                <p className="text-xs text-slate-500">{chatTarget.label} &bull; Coordinate safely without sharing phone numbers</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setChatTarget(null)}
+                className="rounded-full border border-slate-200 px-3 py-1 text-xs font-bold text-slate-600 cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+            <div className="max-h-60 overflow-y-auto space-y-2 rounded-2xl bg-slate-50 p-3 border border-slate-100">
+              {(chatMessagesQuery.data ?? []).length === 0 ? (
+                <p className="text-xs text-slate-400 text-center py-6">
+                  No messages yet. Suggest a campus meetup spot and time!
+                </p>
+              ) : (
+                (chatMessagesQuery.data ?? []).map((m: any) => (
+                  <div
+                    key={m.id}
+                    className={`rounded-2xl px-3 py-2 text-xs max-w-[85%] ${
+                      m.isMe
+                        ? "ml-auto bg-[#0A2458] text-white"
+                        : "bg-white border border-slate-200 text-slate-800"
+                    }`}
+                  >
+                    <p className="font-bold text-[10px] opacity-75 mb-0.5">{m.isMe ? "You" : m.senderName}</p>
+                    <p>{m.body}</p>
+                  </div>
+                ))
+              )}
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!chatText.trim()) return;
+                sendMessageMutation.mutate({
+                  orderId: chatTarget.orderId,
+                  exchangeId: chatTarget.exchangeId,
+                  body: chatText.trim(),
+                });
+              }}
+              className="flex gap-2"
+            >
+              <input
+                type="text"
+                value={chatText}
+                onChange={(e) => setChatText(e.target.value)}
+                placeholder="Type campus meetup spot or time..."
+                className="flex-1 rounded-full border border-slate-200 px-4 py-2 text-xs text-slate-900"
+              />
+              <button
+                type="submit"
+                disabled={sendMessageMutation.isPending || !chatText.trim()}
+                className="rounded-full bg-[#F97316] hover:bg-[#EA580C] text-white px-4 py-2 text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                Send
+              </button>
+            </form>
           </div>
         </div>
       )}

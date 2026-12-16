@@ -9,6 +9,7 @@ import { disputesRouter } from "./modules/disputes/disputes.router";
 import { lostFoundRouter } from "./modules/lost-found/lost-found.router";
 import { uploadRouter } from "./modules/upload/upload.router";
 import { broadcastsRouter } from "./modules/broadcasts/broadcasts.router";
+import { messagesRouter } from "./modules/messages/messages.router";
 
 export const appRouter = router({
   auth: authRouter,
@@ -21,6 +22,7 @@ export const appRouter = router({
   lostFound: lostFoundRouter,
   upload: uploadRouter,
   broadcasts: broadcastsRouter,
+  messages: messagesRouter,
 });
 
 export type AppRouter = typeof appRouter;
