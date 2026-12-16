@@ -67,6 +67,11 @@ export function ImageUploader({
         // Fall back gracefully to client data URL
       }
 
+      if (file.size > 1_100_000) {
+        setUploadError(`"${file.name}" is larger than 1.1 MB and could not be uploaded. Please choose a smaller image.`);
+        continue;
+      }
+
       const base64Url = await new Promise<string>((resolve) => {
         const reader = new FileReader();
         reader.onloadend = () => resolve(reader.result as string);

@@ -101,7 +101,10 @@ export class ProductsService {
         if (img.startsWith("data:image/") && img.length < 1_500_000) {
           processed.push(img);
         } else {
-          processed.push(DEFAULT_PRODUCT_PLACEHOLDER);
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Image upload failed or photo exceeds 1.5MB limit. Please use a smaller image.",
+          });
         }
       } else {
         processed.push(img);
@@ -197,6 +200,17 @@ export class ProductsService {
   }
 
   async list(input: z.infer<typeof listProductsFilterSchema>) {
+    const cacheKey = JSON.stringify(input);
+    const cached = listCache.get(cacheKey);
+    if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
+      return cached.data as Awaited<ReturnType<ProductsService["fetchApprovedList"]>>;
+    }
+    const result = await this.fetchApprovedList(input);
+    listCache.set(cacheKey, { data: result, timestamp: Date.now() });
+    return result;
+  }
+
+  private async fetchApprovedList(input: z.infer<typeof listProductsFilterSchema>) {
     const conditions = [eq(products.status, "APPROVED")];
 
     if (input.search && input.search.trim().length > 0) {
@@ -1875,6 +1889,81 @@ export class ProductsService {
     }
   }
 
+  async updateMyListing(
+    sellerId: string,
+    input: {
+      productId: string;
+      title?: string;
+      description?: string;
+      proposedPrice?: number;
+      condition?: "NEW" | "LIKE_NEW" | "GOOD" | "FAIR";
+      isExchangeEligible?: boolean;
+      showSellerContact?: boolean;
+      allowInAppP2P?: boolean;
+      sellerContactPhone?: string;
+      sellerContactHandle?: string;
+      sellerContactAddress?: string;
+    }
+  ) {
+    const resolvedSellerId = await resolveRealStudentId(this.db, sellerId);
+    const product = await this.db.query.products.findFirst({
+      where: and(eq(products.id, input.productId), eq(products.sellerId, resolvedSellerId)),
+    });
+
+    if (!product) {
+      throw new TRPCError({ code: "NOT_FOUND", message: "Listing not found." });
+    }
+
+    if (!["PENDING_VALUATION", "VALUED", "ACCEPTED_AWAITING_FEE", "APPROVED"].includes(product.status)) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "This listing cannot be edited in its current status.",
+      });
+    }
+
+    const nextShowContact = input.showSellerContact ?? product.showSellerContact;
+    const nextAllowP2P = input.allowInAppP2P ?? product.allowInAppP2P;
+    if (!nextShowContact && !nextAllowP2P) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "Enable either direct contact info or in-app Protected Checkout.",
+      });
+    }
+
+    const [updated] = await this.db
+      .update(products)
+      .set({
+        ...(input.title !== undefined ? { title: input.title.trim() } : {}),
+        ...(input.description !== undefined ? { description: input.description.trim() } : {}),
+        ...(input.proposedPrice !== undefined
+          ? { proposedPrice: input.proposedPrice.toFixed(2) }
+          : {}),
+        ...(input.condition !== undefined ? { condition: input.condition } : {}),
+        ...(input.isExchangeEligible !== undefined
+          ? { isExchangeEligible: input.isExchangeEligible }
+          : {}),
+        ...(input.showSellerContact !== undefined
+          ? { showSellerContact: input.showSellerContact }
+          : {}),
+        ...(input.allowInAppP2P !== undefined ? { allowInAppP2P: input.allowInAppP2P } : {}),
+        ...(input.sellerContactPhone !== undefined
+          ? { sellerContactPhone: input.sellerContactPhone.trim() || null }
+          : {}),
+        ...(input.sellerContactHandle !== undefined
+          ? { sellerContactHandle: input.sellerContactHandle.trim() || null }
+          : {}),
+        ...(input.sellerContactAddress !== undefined
+          ? { sellerContactAddress: input.sellerContactAddress.trim() || null }
+          : {}),
+        updatedAt: new Date(),
+      })
+      .where(eq(products.id, product.id))
+      .returning();
+
+    listCache.clear();
+    return updated;
+  }
+
   async deleteMyListing(sellerId: string | undefined, productId: string) {
     const resolvedSellerId = await resolveRealStudentId(this.db, sellerId);
     const product = await this.db.query.products.findFirst({
@@ -1885,10 +1974,10 @@ export class ProductsService {
       throw new TRPCError({ code: "NOT_FOUND", message: "Listing not found." });
     }
 
-    if (isListingPending(product.status)) {
+    if (product.status === "FEE_SUBMITTED") {
       throw new TRPCError({
         code: "BAD_REQUEST",
-        message: "Pending listings cannot be deleted while under review or awaiting payment.",
+        message: "Cannot delete a listing while its posting fee payment is under verification.",
       });
     }
 

@@ -430,6 +430,16 @@ export class LostFoundService {
     if (input.status !== "ALL") {
       conditions.push(eq(lostFoundReports.status, input.status as any));
     }
+    if (input.search && input.search.trim().length > 0) {
+      const q = `%${input.search.trim()}%`;
+      conditions.push(
+        or(
+          ilike(lostFoundReports.title, q),
+          ilike(lostFoundReports.description, q),
+          ilike(lostFoundReports.reportNumber, q)
+        )!
+      );
+    }
 
     const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
     const offset = (input.page - 1) * input.pageSize;

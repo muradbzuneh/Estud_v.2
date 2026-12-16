@@ -67,6 +67,27 @@ export const productsRouter = router({
       return service.deleteMyListing(ctx.user.id, input.productId);
     }),
 
+  updateMyListing: protectedProcedure
+    .input(
+      z.object({
+        productId: z.string().uuid(),
+        title: z.string().min(3).max(120).optional(),
+        description: z.string().min(5).max(3000).optional(),
+        proposedPrice: z.number().positive().optional(),
+        condition: z.enum(["NEW", "LIKE_NEW", "GOOD", "FAIR"]).optional(),
+        isExchangeEligible: z.boolean().optional(),
+        showSellerContact: z.boolean().optional(),
+        allowInAppP2P: z.boolean().optional(),
+        sellerContactPhone: z.string().optional(),
+        sellerContactHandle: z.string().optional(),
+        sellerContactAddress: z.string().optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const service = new ProductsService(ctx.db);
+      return service.updateMyListing(ctx.user.id, input);
+    }),
+
   clearNonPendingListings: protectedProcedure
     .input(z.object({ sellerId: z.string().optional() }).optional())
     .mutation(async ({ ctx }) => {
