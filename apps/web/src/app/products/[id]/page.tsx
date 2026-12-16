@@ -246,9 +246,8 @@ export default function ProductDetailPage() {
         price: parseFloat(
           dbProd.publishedPrice || dbProd.approvedItemValue || dbProd.proposedPrice || "0"
         ),
-        originalPrice: Math.round(
-          parseFloat(dbProd.approvedItemValue || dbProd.proposedPrice || "0") * 1.15
-        ),
+        originalPrice: undefined as number | undefined,
+        isExchangeEligible: dbProd.isExchangeEligible === true,
         condition:
           dbProd.condition === "NEW"
             ? "New"
@@ -285,11 +284,44 @@ export default function ProductDetailPage() {
           { label: "Swap", value: dbProd.isExchangeEligible ? "Available" : "Cash only" },
         ],
       }
-    : FALLBACK_CATALOG[productId] || {
-        ...FALLBACK_CATALOG["prod-1"],
-        id: productId,
-        title: `Campus Item (${productId})`,
-      };
+    : FALLBACK_CATALOG[productId]
+    ? { ...FALLBACK_CATALOG[productId], isExchangeEligible: true }
+    : null;
+
+  if (!dbProductQuery.isLoading && !product) {
+    return (
+      <div className="min-h-screen flex flex-col bg-[#F8FAFC]">
+        <Navbar />
+        <main className="flex-1 flex items-center justify-center px-4 py-16">
+          <div className="max-w-md w-full rounded-3xl bg-white border border-slate-200 p-8 text-center shadow-sm space-y-4">
+            <h1 className="text-xl font-bold text-slate-900">Listing Not Found</h1>
+            <p className="text-xs text-slate-500">
+              This item may have been sold, removed, or the link is invalid.
+            </p>
+            <Link
+              href="/"
+              className="inline-flex items-center justify-center rounded-full bg-[#F97316] hover:bg-[#EA580C] text-white font-bold text-xs px-6 py-2.5 transition"
+            >
+              Browse Campus Marketplace
+            </Link>
+          </div>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  if (!product) {
+    return (
+      <div className="min-h-screen flex flex-col bg-[#F8FAFC]">
+        <Navbar />
+        <main className="flex-1 flex items-center justify-center px-4 py-16 text-xs text-slate-500">
+          Loading listing...
+        </main>
+        <Footer />
+      </div>
+    );
+  }
 
   const suggestedProducts = useMemo(() => {
     const dbItems = (suggestedQuery.data?.items ?? []).map((prod: any) => ({
@@ -508,13 +540,15 @@ export default function ProductDetailPage() {
                   </button>
                 )}
 
-                <button
-                  type="button"
-                  onClick={() => setIsExchangeOpen(true)}
-                  className="h-11 rounded-full bg-[#EFF6FF] hover:bg-[#DBEAFE] border border-blue-200 text-[#1D4ED8] font-bold text-xs flex items-center justify-center gap-2 transition cursor-pointer"
-                >
-                  <ArrowLeftRight className="h-4 w-4 text-[#2563EB]" /> Swap Item
-                </button>
+                {product.isExchangeEligible !== false && (
+                  <button
+                    type="button"
+                    onClick={() => setIsExchangeOpen(true)}
+                    className="h-11 rounded-full bg-[#EFF6FF] hover:bg-[#DBEAFE] border border-blue-200 text-[#1D4ED8] font-bold text-xs flex items-center justify-center gap-2 transition cursor-pointer"
+                  >
+                    <ArrowLeftRight className="h-4 w-4 text-[#2563EB]" /> Swap Item
+                  </button>
+                )}
               </div>
             </div>
           </div>

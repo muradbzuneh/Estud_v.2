@@ -85,7 +85,7 @@ export default function SellPage() {
     adminCampusOptions.find((c) => c.campusId === selectedCampusId) || adminCampusOptions[0];
   const campus = activeCampusObj?.label || "Campus Hub";
 
-  const categoriesQuery = trpc.products.adminListCategories.useQuery();
+  const categoriesQuery = trpc.products.listCategories.useQuery();
   const settingsQuery = trpc.finance.getPlatformSettings.useQuery();
   const submitListingMutation = trpc.products.submitListing.useMutation();
 
@@ -113,8 +113,8 @@ export default function SellPage() {
       setErrorMessage("Please enter a descriptive item title (at least 3 characters).");
       return;
     }
-    if (!numericPrice || numericPrice <= 0) {
-      setErrorMessage("Please enter a valid item price in ETB.");
+    if (!numericPrice || numericPrice < 10) {
+      setErrorMessage("Please enter a valid item price (minimum ETB 10).");
       return;
     }
     setStep(2);

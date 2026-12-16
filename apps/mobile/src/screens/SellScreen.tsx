@@ -210,7 +210,7 @@ export function SellScreen() {
     setCondition("Like New");
     setPrice("");
     setAllowBarter(false);
-    setCampus(currentCampus || campuses[0] || "Sidist Kilo");
+    setCampus(currentCampus || campuses[0] || "Wollo University – KIOT Campus");
     setSellerContactAddress("");
     setShowSellerContact(true);
     setAllowInAppP2P(true);
@@ -313,7 +313,14 @@ export function SellScreen() {
       });
 
       if (res.checkoutUrl) {
-        await Linking.openURL(res.checkoutUrl);
+        try {
+          await Linking.openURL(res.checkoutUrl);
+        } catch {
+          showSuccessToast(
+            "Listing Saved!",
+            "Open Activity tab to complete your posting fee payment."
+          );
+        }
       } else {
         showSuccessToast("Listing Submitted!", "Your item has been sent to Admin for review.");
       }
@@ -729,7 +736,9 @@ export function SellScreen() {
                 <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>Asking Price (ETB) *</Text>
                 <TextInput
                   value={price}
-                  onChangeText={(txt) => setPrice(txt.replace(/[^0-9.]/g, ""))}
+                  onChangeText={(txt) =>
+                    setPrice(txt.replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1"))
+                  }
                   placeholder="e.g. 24500"
                   placeholderTextColor={colors.textMuted}
                   keyboardType="numeric"

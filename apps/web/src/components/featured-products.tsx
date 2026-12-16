@@ -256,9 +256,7 @@ export function FeaturedProducts({
   });
 
   const allProductPool =
-    liveDbProducts.length > 0
-      ? [...liveDbProducts, ...SAMPLE_FEATURED_PRODUCTS.filter((s) => !liveDbProducts.some((d) => d.title === s.title))]
-      : SAMPLE_FEATURED_PRODUCTS;
+    liveDbProducts.length > 0 ? liveDbProducts : SAMPLE_FEATURED_PRODUCTS;
 
   const matchesCategoryFilter = (item: DisplayProduct, cat: string) => {
     if (cat === "all" || cat === "more") return true;
