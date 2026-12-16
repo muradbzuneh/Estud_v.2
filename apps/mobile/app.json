@@ -2,7 +2,7 @@
   "expo": {
     "name": "Bekise",
     "slug": "estud-monorepo",
-    "version": "2.5.4",
+    "version": "2.5.5",
     "orientation": "portrait",
     "icon": "./assets/logos/bekise-app-icon.png",
     "userInterfaceStyle": "light",
@@ -17,7 +17,7 @@
     },
     "android": {
       "package": "com.muradbzuneh.estudmonorepo",
-      "versionCode": 16,
+      "versionCode": 17,
       "usesCleartextTraffic": true,
       "adaptiveIcon": {
         "foregroundImage": "./assets/logos/bekise-adaptive-foreground.png",
@@ -42,6 +42,6 @@
       "fallbackToCacheTimeout": 0
     },
     "owner": "muradbzuneh",
-    "runtimeVersion": "2.5.3"
+    "runtimeVersion": "2.5.5"
   }
 }
