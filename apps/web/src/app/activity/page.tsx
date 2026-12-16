@@ -300,9 +300,7 @@ export default function ActivityPage() {
     order.payments?.[0]?.status === "REJECTED";
 
   const isListingDeletable = (listing: any) =>
-    !["DRAFT", "PENDING_VALUATION", "VALUED", "ACCEPTED_AWAITING_FEE", "FEE_SUBMITTED"].includes(
-      listing.status
-    );
+    !["FEE_SUBMITTED"].includes(listing.status);
 
   const isExchangeDeletable = (ex: any) =>
     ["REJECTED", "CANCELLED", "COMPLETED", "HANDOVER_COMPLETED"].includes(ex.status);

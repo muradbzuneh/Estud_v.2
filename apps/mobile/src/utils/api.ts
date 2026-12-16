@@ -1181,3 +1181,11 @@ export async function sendTradeMessageMobile(payload: {
     "Failed to send message."
   );
 }
+
+export async function closeMyLostFoundReportMobile(reportId: string) {
+  return postTrpcMutation(
+    "lostFound.closeMyReport",
+    { reportId },
+    "Failed to close Lost & Found report."
+  );
+}

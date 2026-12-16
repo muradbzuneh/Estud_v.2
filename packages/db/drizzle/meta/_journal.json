@@ -22,6 +22,13 @@
       "when": 1796215177818,
       "tag": "0002_nebulous_tattoo",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797451957400,
+      "tag": "0003_fluffy_sentry",
+      "breakpoints": true
     }
   ]
 }

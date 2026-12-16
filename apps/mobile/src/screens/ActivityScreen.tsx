@@ -93,9 +93,7 @@ export function ActivityScreen() {
   const displayedSellerOrders = showAllSellerOrders ? sellerOrders : sellerOrders.slice(0, 3);
 
   const isListingDeletable = (status?: string) =>
-    !["DRAFT", "PENDING_VALUATION", "VALUED", "ACCEPTED_AWAITING_FEE", "FEE_SUBMITTED"].includes(
-      status || ""
-    );
+    !["FEE_SUBMITTED"].includes(status || "");
   const isExchangeDeletable = (status?: string) =>
     ["REJECTED", "CANCELLED", "COMPLETED", "HANDOVER_COMPLETED"].includes(status || "");
   const isSellerOrderDeletable = (so: any) =>
