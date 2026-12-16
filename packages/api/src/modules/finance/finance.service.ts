@@ -15,6 +15,7 @@ import {
   eq,
   or,
   and,
+  inArray,
   desc,
   sql,
   type EstudDatabase,
@@ -502,6 +503,18 @@ export class FinanceService {
         .set({ status: "FEE_CONFIRMED", updatedAt: new Date() })
         .where(eq(exchanges.id, payment.exchange.id));
 
+      if (payment.exchange.offeredProductId) {
+        await this.db
+          .update(products)
+          .set({ status: "APPROVED", updatedAt: new Date() })
+          .where(
+            and(
+              eq(products.id, payment.exchange.offeredProductId),
+              inArray(products.status, ["PENDING_VALUATION", "ACCEPTED_AWAITING_FEE"])
+            )
+          );
+      }
+
       await recordAuditLog({
         db: this.db,
         actorId: resolvedAdminId ?? undefined,
@@ -532,6 +545,13 @@ export class FinanceService {
         .update(orders)
         .set({ status: "IN_DELIVERY", updatedAt: new Date() })
         .where(eq(orders.id, payment.order.id));
+
+      if (payment.order.productId) {
+        await this.db
+          .update(products)
+          .set({ status: "SOLD", updatedAt: new Date() })
+          .where(eq(products.id, payment.order.productId));
+      }
 
       const existingDelivery = await this.db.query.deliveries.findFirst({
         where: eq(deliveries.orderId, payment.order.id),

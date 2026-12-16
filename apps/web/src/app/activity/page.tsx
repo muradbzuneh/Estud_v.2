@@ -21,13 +21,17 @@ import {
   Send,
   ExternalLink,
   RefreshCw,
+  Trash2,
 } from "lucide-react";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
 import { ImageUploader } from "@/components/image-uploader";
 import { trpc } from "@/trpc/client";
+import { useSession } from "@/lib/auth-client";
 
 export default function ActivityPage() {
+  const { data: session } = useSession();
+  const isSignedIn = Boolean(session?.user);
   const [activeTab, setActiveTab] = useState<
     "purchases" | "sales" | "exchanges" | "credentials"
   >("purchases");
@@ -66,24 +70,24 @@ export default function ActivityPage() {
 
   const settingsQuery = trpc.finance.getPlatformSettings.useQuery();
   const ordersQuery = trpc.orders.listMobileOrders.useQuery(
-    { buyerId: "me" },
-    { retry: false, refetchOnWindowFocus: false }
+    undefined,
+    { enabled: isSignedIn, retry: false, refetchOnWindowFocus: false }
   );
   const sellerOrdersQuery = trpc.orders.listSellerMobileOrders.useQuery(
-    { sellerId: "me" },
-    { retry: false, refetchOnWindowFocus: false }
+    undefined,
+    { enabled: isSignedIn, retry: false, refetchOnWindowFocus: false }
   );
   const myListingsQuery = trpc.products.listMyMobileListings.useQuery(
-    { sellerId: "me" },
-    { retry: false, refetchOnWindowFocus: false }
+    undefined,
+    { enabled: isSignedIn, retry: false, refetchOnWindowFocus: false }
   );
   const exchangesQuery = trpc.exchanges.listMobileExchanges.useQuery(
-    { requesterId: "me" },
-    { retry: false, refetchOnWindowFocus: false }
+    undefined,
+    { enabled: isSignedIn, retry: false, refetchOnWindowFocus: false }
   );
   const credentialsQuery = trpc.auth.getMyCredentials.useQuery(
     undefined,
-    { retry: false, refetchOnWindowFocus: false }
+    { enabled: isSignedIn, retry: false, refetchOnWindowFocus: false }
   );
 
   React.useEffect(() => {
@@ -126,6 +130,24 @@ export default function ActivityPage() {
     },
     onError: (err) => {
       setTxsureError(err.message || "Could not start TXSure checkout.");
+    },
+  });
+
+  const [disputeOrder, setDisputeOrder] = useState<{ id: string; orderNumber: string } | null>(null);
+  const [disputeReason, setDisputeReason] = useState<"DAMAGED_ITEM" | "WRONG_ITEM" | "UNDELIVERED" | "FRAUD_SUSPECTED" | "OTHER">("DAMAGED_ITEM");
+  const [disputeDescription, setDisputeDescription] = useState("");
+
+  const respondExchangeMutation = trpc.exchanges.respond.useMutation({
+    onSuccess: () => {
+      exchangesQuery.refetch();
+    },
+  });
+
+  const raiseDisputeMutation = trpc.disputes.raiseDispute.useMutation({
+    onSuccess: () => {
+      setDisputeOrder(null);
+      setDisputeDescription("");
+      ordersQuery.refetch();
     },
   });
 
@@ -216,10 +238,67 @@ export default function ActivityPage() {
     },
   });
 
+  const deleteOrderMutation = trpc.orders.deleteMyOrder.useMutation({
+    onSuccess: () => {
+      ordersQuery.refetch();
+      sellerOrdersQuery.refetch();
+    },
+  });
+
+  const clearOrdersMutation = trpc.orders.clearNonPendingOrders.useMutation({
+    onSuccess: () => {
+      ordersQuery.refetch();
+      sellerOrdersQuery.refetch();
+    },
+  });
+
+  const deleteListingMutation = trpc.products.deleteMyListing.useMutation({
+    onSuccess: () => {
+      myListingsQuery.refetch();
+    },
+  });
+
+  const clearListingsMutation = trpc.products.clearNonPendingListings.useMutation({
+    onSuccess: () => {
+      myListingsQuery.refetch();
+    },
+  });
+
+  const deleteExchangeMutation = trpc.exchanges.deleteMyExchange.useMutation({
+    onSuccess: () => {
+      exchangesQuery.refetch();
+    },
+  });
+
+  const clearExchangesMutation = trpc.exchanges.clearNonPendingExchanges.useMutation({
+    onSuccess: () => {
+      exchangesQuery.refetch();
+    },
+  });
+
+  const isOrderDeletable = (order: any) =>
+    Boolean(completedOrderIds[order.id]) ||
+    ["COMPLETED", "DELIVERED", "SELLER_REJECTED", "CANCELLED", "REFUNDED"].includes(
+      order.status
+    ) ||
+    order.payments?.[0]?.status === "REJECTED";
+
+  const isListingDeletable = (listing: any) =>
+    !["DRAFT", "PENDING_VALUATION", "VALUED", "ACCEPTED_AWAITING_FEE", "FEE_SUBMITTED"].includes(
+      listing.status
+    );
+
+  const isExchangeDeletable = (ex: any) =>
+    ["REJECTED", "CANCELLED", "COMPLETED", "HANDOVER_COMPLETED"].includes(ex.status);
+
   const realOrders = ordersQuery.data ?? [];
   const realSellerOrders = sellerOrdersQuery.data ?? [];
   const realListings = myListingsQuery.data ?? [];
   const realExchanges = exchangesQuery.data ?? [];
+  const deletableOrdersCount = realOrders.filter(isOrderDeletable).length;
+  const deletableSellerOrdersCount = realSellerOrders.filter(isOrderDeletable).length;
+  const deletableListingsCount = realListings.filter(isListingDeletable).length;
+  const deletableExchangesCount = realExchanges.filter(isExchangeDeletable).length;
   const displayedOrders = showAllPurchases ? realOrders : realOrders.slice(0, 3);
   const displayedListings = showAllListings ? realListings : realListings.slice(0, 3);
   const displayedSellerOrders = showAllSellerOrders ? realSellerOrders : realSellerOrders.slice(0, 3);
@@ -352,6 +431,24 @@ export default function ActivityPage() {
         {/* Tab 1: Purchases & Pickup Codes */}
         {activeTab === "purchases" && (
           <div className="space-y-4">
+            {deletableOrdersCount > 0 && (
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-xs font-semibold text-slate-500">
+                  Completed or rejected orders can be removed (pending orders are kept).
+                </span>
+                <button
+                  type="button"
+                  disabled={clearOrdersMutation.isPending}
+                  onClick={() => clearOrdersMutation.mutate({ role: "BUYER" })}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-600 px-3.5 py-1.5 text-xs font-bold transition cursor-pointer disabled:opacity-50 shrink-0"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  {clearOrdersMutation.isPending
+                    ? "Clearing..."
+                    : `Clear Done & Rejected (${deletableOrdersCount})`}
+                </button>
+              </div>
+            )}
             {ordersQuery.isLoading && (
               <div className="text-center py-16 text-slate-500 text-sm">Loading orders…</div>
             )}
@@ -436,6 +533,19 @@ export default function ActivityPage() {
                       <span className="text-sm font-black text-slate-900">
                         ETB {Number(order.totalAmount ?? order.totalPayable ?? order.itemValue ?? 0).toLocaleString()}
                       </span>
+                      {isOrderDeletable(order) && (
+                        <button
+                          type="button"
+                          disabled={deleteOrderMutation.isPending}
+                          onClick={() =>
+                            deleteOrderMutation.mutate({ orderId: order.id, role: "BUYER" })
+                          }
+                          title="Delete order from history"
+                          className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 hover:bg-rose-100 px-2.5 py-1 text-[11px] font-bold text-rose-600 transition cursor-pointer disabled:opacity-50"
+                        >
+                          <Trash2 className="h-3 w-3" /> Delete
+                        </button>
+                      )}
                     </div>
                   </div>
 
@@ -514,19 +624,33 @@ export default function ActivityPage() {
                     </div>
 
                     {!isCompleted && !isLocked && (order.status === "PAYMENT_VERIFIED" || order.status === "AT_HUB" || order.status === "IN_DELIVERY" || order.status === "DELIVERED") && (
-                      <button
-                        disabled={confirmHandoverMutation.isPending}
-                        onClick={() =>
-                          confirmHandoverMutation.mutate({
-                            orderId: order.id,
-                            role: "BUYER",
-                            handoverPin: pin || undefined,
-                          })
-                        }
-                        className="rounded-full bg-[#F97316] hover:bg-[#EA580C] px-6 py-2.5 text-xs font-bold text-white transition shadow-sm cursor-pointer disabled:opacity-50 shrink-0"
-                      >
-                        {confirmHandoverMutation.isPending ? "Releasing..." : "I Inspected & Accept Item"}
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          disabled={confirmHandoverMutation.isPending}
+                          onClick={() =>
+                            confirmHandoverMutation.mutate({
+                              orderId: order.id,
+                              role: "BUYER",
+                              handoverPin: pin || undefined,
+                            })
+                          }
+                          className="rounded-full bg-[#F97316] hover:bg-[#EA580C] px-6 py-2.5 text-xs font-bold text-white transition shadow-sm cursor-pointer disabled:opacity-50 shrink-0"
+                        >
+                          {confirmHandoverMutation.isPending ? "Releasing..." : "I Inspected & Accept Item"}
+                        </button>
+                        {order.status !== "DISPUTED" && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDisputeOrder({ id: order.id, orderNumber: order.orderNumber });
+                              setDisputeDescription("");
+                            }}
+                            className="rounded-full border border-rose-200 bg-rose-50 hover:bg-rose-100 px-4 py-2.5 text-xs font-bold text-rose-600 transition cursor-pointer shrink-0"
+                          >
+                            Report Issue
+                          </button>
+                        )}
+                      </div>
                     )}
                   </div>
                 </div>
@@ -557,9 +681,24 @@ export default function ActivityPage() {
             )}
 
             <div className="space-y-4">
-              <h2 className="text-sm font-bold uppercase tracking-wider text-slate-500">
-                My Submitted Listings ({realListings.length})
-              </h2>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-sm font-bold uppercase tracking-wider text-slate-500">
+                  My Submitted Listings ({realListings.length})
+                </h2>
+                {deletableListingsCount > 0 && (
+                  <button
+                    type="button"
+                    disabled={clearListingsMutation.isPending}
+                    onClick={() => clearListingsMutation.mutate()}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-600 px-3.5 py-1.5 text-xs font-bold transition cursor-pointer disabled:opacity-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    {clearListingsMutation.isPending
+                      ? "Clearing..."
+                      : `Clear Non-Pending (${deletableListingsCount})`}
+                  </button>
+                )}
+              </div>
 
               {myListingsQuery.isLoading && (
                 <div className="text-center py-12 text-slate-500 text-sm">Loading listings…</div>
@@ -610,31 +749,46 @@ export default function ActivityPage() {
                           </strong>
                         </p>
                       </div>
-                      <span
-                        className={`text-xs font-bold ${
-                          listing.status === "APPROVED"
-                            ? "text-[#059669]"
+                      <div className="flex items-center gap-2.5">
+                        <span
+                          className={`text-xs font-bold ${
+                            listing.status === "APPROVED"
+                              ? "text-[#059669]"
+                              : isRejected
+                              ? "text-rose-600"
+                              : isPaid || isFeeSubmitted
+                              ? "text-[#2563EB]"
+                              : "text-[#F97316]"
+                          }`}
+                        >
+                          {listing.status === "APPROVED"
+                            ? "Live on Marketplace"
+                            : isAwaitingFee
+                            ? `Pay ETB ${feeDue.toFixed(2)} Fee`
+                            : isPaid && isPendingReview
+                            ? "Fee Paid ✓ · Waiting for Admin Review"
+                            : isFeeSubmitted
+                            ? "Confirming Payment"
                             : isRejected
-                            ? "text-rose-600"
-                            : isPaid || isFeeSubmitted
-                            ? "text-[#2563EB]"
-                            : "text-[#F97316]"
-                        }`}
-                      >
-                        {listing.status === "APPROVED"
-                          ? "Live on Marketplace"
-                          : isAwaitingFee
-                          ? `Pay ETB ${feeDue.toFixed(2)} Fee`
-                          : isPaid && isPendingReview
-                          ? "Fee Paid ✓ · Waiting for Admin Review"
-                          : isFeeSubmitted
-                          ? "Confirming Payment"
-                          : isRejected
-                          ? "Rejected by Admin"
-                          : isPendingReview
-                          ? "Pending Admin Review"
-                          : listing.status ?? "Pending"}
-                      </span>
+                            ? "Rejected by Admin"
+                            : isPendingReview
+                            ? "Pending Admin Review"
+                            : listing.status ?? "Pending"}
+                        </span>
+                        {isListingDeletable(listing) && (
+                          <button
+                            type="button"
+                            disabled={deleteListingMutation.isPending}
+                            onClick={() =>
+                              deleteListingMutation.mutate({ productId: listing.id })
+                            }
+                            title="Delete listing"
+                            className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 hover:bg-rose-100 px-2.5 py-1 text-[11px] font-bold text-rose-600 transition cursor-pointer disabled:opacity-50"
+                          >
+                            <Trash2 className="h-3 w-3" /> Delete
+                          </button>
+                        )}
+                      </div>
                     </div>
 
                     {needsOneTimePayment && (
@@ -713,7 +867,7 @@ export default function ActivityPage() {
                               <ExternalLink className="h-3.5 w-3.5" />
                               {initiatePostingFeeMutation.isPending
                                 ? "Opening TXSure..."
-                                : `Pay ETB ${feeDue.toFixed(2)} via TXSure`}
+                                : `Pay ETB ${feeDue.toFixed(2)} via TXSure (Recommended)`}
                             </button>
                             {allowManualFallback && (
                               <button
@@ -726,7 +880,7 @@ export default function ActivityPage() {
                                 className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-3.5 py-2 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
                               >
                                 <CreditCard className="h-3 w-3" />
-                                {isFormOpen ? "Close Manual" : "Manual Proof"}
+                                {isFormOpen ? "Close Manual" : "Manual Transfer"}
                               </button>
                             )}
                           </div>
@@ -746,7 +900,7 @@ export default function ActivityPage() {
                             className="space-y-3.5 pt-2 border-t border-slate-100"
                           >
                             <p className="text-[11px] text-slate-500">
-                              Manual fallback: Transfer to Telebirr (<strong>{telebirrAccount}</strong>) or CBE (<strong>{cbeAccount}</strong>) and enter your SMS ref.
+                              Manual Transfer: Send to Telebirr (<strong>{telebirrAccount}</strong>) or CBE (<strong>{cbeAccount}</strong>) and enter your transfer ref.
                             </p>
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                               <div>
@@ -824,9 +978,24 @@ export default function ActivityPage() {
 
             {/* Incoming Seller Orders */}
             <div className="space-y-4 pt-4 border-t border-slate-200">
-              <h2 className="text-sm font-bold uppercase tracking-wider text-slate-500">
-                Incoming Buyer Orders ({realSellerOrders.length})
-              </h2>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-sm font-bold uppercase tracking-wider text-slate-500">
+                  Incoming Buyer Orders ({realSellerOrders.length})
+                </h2>
+                {deletableSellerOrdersCount > 0 && (
+                  <button
+                    type="button"
+                    disabled={clearOrdersMutation.isPending}
+                    onClick={() => clearOrdersMutation.mutate({ role: "SELLER" })}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-600 px-3.5 py-1.5 text-xs font-bold transition cursor-pointer disabled:opacity-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    {clearOrdersMutation.isPending
+                      ? "Clearing..."
+                      : `Clear Done & Rejected (${deletableSellerOrdersCount})`}
+                  </button>
+                )}
+              </div>
 
               {realSellerOrders.length === 0 ? (
                 <p className="text-xs text-slate-500">
@@ -848,21 +1017,39 @@ export default function ActivityPage() {
                         {order.sellerHandoverConfirmed ? " · Handover Confirmed ✓" : ""}
                       </p>
                     </div>
-                    {!order.sellerHandoverConfirmed && order.status === "PAYMENT_VERIFIED" && (
-                      <button
-                        type="button"
-                        disabled={confirmHandoverMutation.isPending}
-                        onClick={() =>
-                          confirmHandoverMutation.mutate({
-                            orderId: order.id,
-                            role: "SELLER",
-                          })
-                        }
-                        className="rounded-full bg-[#059669] hover:bg-[#047857] text-white px-4 py-2 text-xs font-bold cursor-pointer shrink-0"
-                      >
-                        Confirm Item Handed Over
-                      </button>
-                    )}
+                    <div className="flex items-center gap-2 shrink-0">
+                      {!order.sellerHandoverConfirmed &&
+                        (order.status === "PAYMENT_VERIFIED" ||
+                          order.status === "IN_DELIVERY" ||
+                          order.status === "DELIVERED") && (
+                        <button
+                          type="button"
+                          disabled={confirmHandoverMutation.isPending}
+                          onClick={() =>
+                            confirmHandoverMutation.mutate({
+                              orderId: order.id,
+                              role: "SELLER",
+                            })
+                          }
+                          className="rounded-full bg-[#059669] hover:bg-[#047857] text-white px-4 py-2 text-xs font-bold cursor-pointer shrink-0"
+                        >
+                          Confirm Item Handed Over
+                        </button>
+                      )}
+                      {isOrderDeletable(order) && (
+                        <button
+                          type="button"
+                          disabled={deleteOrderMutation.isPending}
+                          onClick={() =>
+                            deleteOrderMutation.mutate({ orderId: order.id, role: "SELLER" })
+                          }
+                          title="Delete order from history"
+                          className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 hover:bg-rose-100 px-3 py-1.5 text-[11px] font-bold text-rose-600 transition cursor-pointer disabled:opacity-50"
+                        >
+                          <Trash2 className="h-3 w-3" /> Delete
+                        </button>
+                      )}
+                    </div>
                   </div>
                   ))}
                   {realSellerOrders.length > 3 && (
@@ -887,6 +1074,24 @@ export default function ActivityPage() {
         {/* Tab 3: Exchange Proposals */}
         {activeTab === "exchanges" && (
           <div className="space-y-4">
+            {deletableExchangesCount > 0 && (
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-xs font-semibold text-slate-500">
+                  Completed or rejected swaps can be removed (pending proposals are kept).
+                </span>
+                <button
+                  type="button"
+                  disabled={clearExchangesMutation.isPending}
+                  onClick={() => clearExchangesMutation.mutate()}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-600 px-3.5 py-1.5 text-xs font-bold transition cursor-pointer disabled:opacity-50 shrink-0"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  {clearExchangesMutation.isPending
+                    ? "Clearing..."
+                    : `Clear Done & Rejected (${deletableExchangesCount})`}
+                </button>
+              </div>
+            )}
             {exchangesQuery.isLoading && (
               <div className="text-center py-16 text-slate-500 text-sm">Loading exchanges…</div>
             )}
@@ -932,35 +1137,72 @@ export default function ActivityPage() {
                       </p>
                     </div>
                   </div>
-                  {ex.status === "PAYMENT_PENDING" && (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={initiateExchangeFeeMutation.isPending}
-                        onClick={() =>
-                          initiateExchangeFeeMutation.mutate({
-                            exchangeId: ex.id,
-                            returnPath: "/activity",
-                            webBaseUrl:
-                              typeof window !== "undefined" ? window.location.origin : undefined,
-                          })
-                        }
-                        className="inline-flex items-center gap-1.5 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white px-4 py-1.5 text-xs font-bold cursor-pointer disabled:opacity-50"
-                      >
-                        <ExternalLink className="h-3.5 w-3.5" />
-                        {initiateExchangeFeeMutation.isPending ? "Opening TXSure..." : "Pay Exchange Fee via TXSure"}
-                      </button>
-                      {allowManualFallback && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {ex.status === "PROPOSED" && ex.receiverId === session?.user?.id && (
+                      <>
                         <button
                           type="button"
-                          onClick={() => setPayingExchangeId(payingExchangeId === ex.id ? null : ex.id)}
-                          className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                          disabled={respondExchangeMutation.isPending}
+                          onClick={() =>
+                            respondExchangeMutation.mutate({ exchangeId: ex.id, accept: true })
+                          }
+                          className="rounded-full bg-[#059669] hover:bg-[#047857] text-white px-4 py-1.5 text-xs font-bold transition cursor-pointer disabled:opacity-50"
                         >
-                          {payingExchangeId === ex.id ? "Close" : "Manual Proof"}
+                          Accept Swap
                         </button>
-                      )}
-                    </div>
-                  )}
+                        <button
+                          type="button"
+                          disabled={respondExchangeMutation.isPending}
+                          onClick={() =>
+                            respondExchangeMutation.mutate({ exchangeId: ex.id, accept: false })
+                          }
+                          className="rounded-full border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-600 px-4 py-1.5 text-xs font-bold transition cursor-pointer disabled:opacity-50"
+                        >
+                          Reject
+                        </button>
+                      </>
+                    )}
+                    {ex.status === "PAYMENT_PENDING" && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={initiateExchangeFeeMutation.isPending}
+                          onClick={() =>
+                            initiateExchangeFeeMutation.mutate({
+                              exchangeId: ex.id,
+                              returnPath: "/activity",
+                              webBaseUrl:
+                                typeof window !== "undefined" ? window.location.origin : undefined,
+                            })
+                          }
+                          className="inline-flex items-center gap-1.5 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white px-4 py-1.5 text-xs font-bold cursor-pointer disabled:opacity-50"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                          {initiateExchangeFeeMutation.isPending ? "Opening TXSure..." : "TXSure (Recommended)"}
+                        </button>
+                        {allowManualFallback && (
+                          <button
+                            type="button"
+                            onClick={() => setPayingExchangeId(payingExchangeId === ex.id ? null : ex.id)}
+                            className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                          >
+                            {payingExchangeId === ex.id ? "Close" : "Manual Transfer"}
+                          </button>
+                        )}
+                      </>
+                    )}
+                    {isExchangeDeletable(ex) && (
+                      <button
+                        type="button"
+                        disabled={deleteExchangeMutation.isPending}
+                        onClick={() => deleteExchangeMutation.mutate({ exchangeId: ex.id })}
+                        title="Delete exchange from history"
+                        className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 hover:bg-rose-100 px-3 py-1.5 text-[11px] font-bold text-rose-600 transition cursor-pointer disabled:opacity-50"
+                      >
+                        <Trash2 className="h-3 w-3" /> Delete
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {payingExchangeId === ex.id && (
@@ -1158,6 +1400,63 @@ export default function ActivityPage() {
           </div>
         )}
       </main>
+
+      {disputeOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-xl border border-slate-200 space-y-4">
+            <div>
+              <h3 className="text-base font-bold text-slate-900">Report Order Issue</h3>
+              <p className="text-xs text-slate-500 mt-1">
+                Order {disputeOrder.orderNumber} &bull; Escrow payout will be paused during admin review.
+              </p>
+            </div>
+            <select
+              value={disputeReason}
+              onChange={(e) => setDisputeReason(e.target.value as any)}
+              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-800"
+            >
+              <option value="DAMAGED_ITEM">Damaged Item</option>
+              <option value="WRONG_ITEM">Wrong Item</option>
+              <option value="UNDELIVERED">Item Not Delivered</option>
+              <option value="FRAUD_SUSPECTED">Fraud Suspected</option>
+              <option value="OTHER">Other</option>
+            </select>
+            <textarea
+              rows={3}
+              value={disputeDescription}
+              onChange={(e) => setDisputeDescription(e.target.value)}
+              placeholder="Describe the issue (minimum 10 characters)..."
+              className="w-full rounded-xl border border-slate-200 p-3 text-xs text-slate-900"
+            />
+            {raiseDisputeMutation.error && (
+              <p className="text-xs text-rose-600">{raiseDisputeMutation.error.message}</p>
+            )}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setDisputeOrder(null)}
+                className="rounded-full border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={raiseDisputeMutation.isPending || disputeDescription.trim().length < 10}
+                onClick={() =>
+                  raiseDisputeMutation.mutate({
+                    orderId: disputeOrder.id,
+                    reason: disputeReason,
+                    description: disputeDescription.trim(),
+                  })
+                }
+                className="rounded-full bg-rose-600 hover:bg-rose-700 text-white px-5 py-2 text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                {raiseDisputeMutation.isPending ? "Submitting..." : "Submit Dispute"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <Footer />
     </div>

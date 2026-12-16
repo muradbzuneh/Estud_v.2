@@ -14,8 +14,18 @@ const resend = new Resend(process.env.RESEND_API_KEY || "re_dummy_key_for_dev");
 
 const db = createHttpClient();
 
+const authSecret = process.env.BETTER_AUTH_SECRET;
+if (!authSecret && process.env.NODE_ENV === "production") {
+  throw new Error("BETTER_AUTH_SECRET must be set in production.");
+}
+
+const extraTrustedOrigins = (process.env.TRUSTED_ORIGINS || "")
+  .split(",")
+  .map((o) => o.trim())
+  .filter(Boolean);
+
 export const auth = betterAuth({
-  secret: process.env.BETTER_AUTH_SECRET || "build_dummy_secret_for_static_compilation_1234567890",
+  secret: authSecret || "dev_only_secret_replace_in_production_1234567890",
   baseURL:
     process.env.BETTER_AUTH_URL ||
     process.env.NEXT_PUBLIC_APP_URL ||
@@ -27,12 +37,11 @@ export const auth = betterAuth({
     "http://localhost:8081",
     "http://127.0.0.1:3000",
     "http://127.0.0.1:8081",
-    "https://*.vercel.app",
-    "https://*.herokuapp.com",
     process.env.BETTER_AUTH_URL || "",
     process.env.NEXT_PUBLIC_APP_URL || "",
     process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "",
     process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "",
+    ...extraTrustedOrigins,
   ].filter(Boolean),
   database: drizzleAdapter(db, {
     provider: "pg",

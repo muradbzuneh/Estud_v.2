@@ -83,8 +83,8 @@ export default function AdminDashboardPage() {
       commissionAmount: "900.00",
       status: "DELIVERED",
       createdAt: new Date().toISOString(),
-      buyer: { name: "Dawit Bekele", email: "dawit.b@aau.edu.et" },
-      seller: { name: "Abel Kassa", email: "abel.k@aau.edu.et" },
+      buyer: { name: "Dawit Bekele", email: "dawit.b@wu.edu.et" },
+      seller: { name: "Abel Kassa", email: "abel.k@wu.edu.et" },
       product: { title: "HP Laptop 15 Core i5" },
     },
     {
@@ -94,8 +94,8 @@ export default function AdminDashboardPage() {
       commissionAmount: "30.00",
       status: "IN_TRANSIT",
       createdAt: new Date(Date.now() - 3600000 * 3).toISOString(),
-      buyer: { name: "Sara Yohannes", email: "sara.y@astu.edu.et" },
-      seller: { name: "Hana Mengistu", email: "hana.m@astu.edu.et" },
+      buyer: { name: "Sara Yohannes", email: "sara.y@wu.edu.et" },
+      seller: { name: "Hana Mengistu", email: "hana.m@wu.edu.et" },
       product: { title: "Calculus Early Transcendentals" },
     },
     {
@@ -105,8 +105,8 @@ export default function AdminDashboardPage() {
       commissionAmount: "125.00",
       status: "PAYMENT_SUBMITTED",
       createdAt: new Date(Date.now() - 3600000 * 8).toISOString(),
-      buyer: { name: "Bereket Tadesse", email: "bereket@hu.edu.et" },
-      seller: { name: "Marta Tadesse", email: "marta@hu.edu.et" },
+      buyer: { name: "Bereket Tadesse", email: "bereket@wu.edu.et" },
+      seller: { name: "Marta Tadesse", email: "marta@wu.edu.et" },
       product: { title: "Sony WH-1000XM4 Noise Canceling" },
     },
     {
@@ -116,8 +116,8 @@ export default function AdminDashboardPage() {
       commissionAmount: "60.00",
       status: "CONFIRMED",
       createdAt: new Date(Date.now() - 86400000).toISOString(),
-      buyer: { name: "Liya Solomon", email: "liya@aau.edu.et" },
-      seller: { name: "Sami Desta", email: "sami@aau.edu.et" },
+      buyer: { name: "Liya Solomon", email: "liya@wu.edu.et" },
+      seller: { name: "Sami Desta", email: "sami@wu.edu.et" },
       product: { title: "Waterproof Campus Backpack" },
     },
   ];
@@ -313,7 +313,7 @@ export default function AdminDashboardPage() {
               </h3>
               <div className="flex items-center gap-1.5 mt-1.5 text-xs text-muted-foreground font-medium">
                 <Building2 className="w-3.5 h-3.5 text-blue-500" />
-                <span>Across AAU, ASTU, HU campuses</span>
+                <span>Wollo University (KIOT Campus)</span>
               </div>
             </div>
           </CardContent>

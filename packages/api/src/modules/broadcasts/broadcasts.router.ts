@@ -26,28 +26,27 @@ export interface AppReleaseInfo {
 const DEFAULT_BROADCASTS: CampusBroadcast[] = [
   {
     id: "bc-1",
-    title: "AAU 4 Kilo SafeTrade Hub Open for Inspections",
+    title: "Wollo University KIOT SafeTrade Hub Open",
     message:
-      "Verified Campus Reps are active at the Science Faculty Safe Desk until 6:00 PM for student SafeTrade inspections.",
-    targetAudience: "All Universities & Campuses (Ethiopia Nationwide)",
+      "Verified Campus Reps are active at the KIOT Campus Safe Desk until 6:00 PM for student SafeTrade inspections.",
+    targetAudience: "Wollo University (KIOT Campus)",
     priority: "NORMAL",
     createdAt: new Date(Date.now() - 45 * 60 * 1000).toISOString(),
-    authorName: "AAU Campus Operations",
+    authorName: "KIOT Campus Operations",
   },
 ];
 
 let activeRelease: AppReleaseInfo = {
-  version: "2.5.3",
-  versionCode: 15,
+  version: "2.5.4",
+  versionCode: 16,
   releaseDate: new Date().toISOString(),
-  title: "Bekise v2.5.3 Clean Rebrand, 2026 UI & Multi-Network Sync",
+  title: "Bekise v2.5.4 Modern Cards, Suggestions & KIOT Campus Update",
   releaseNotes: [
-    "Full Bekise rebrand with new app icon, adaptive icon, splash screen, and light-only clean UI",
-    "Redesigned 2026 listing cards, simplified Activity cards, and distinct Sell / Buy / Exchange colors",
-    "Automatic multi-network & cellular fallback across Ethio Telecom, Safaricom, and Wi-Fi",
-    "Automatic in-app Over-The-Air (OTA) updates via expo-updates without manual APK links",
+    "Distinct Latest horizontal auto-scrolling marquee and classic 4-col Featured showcase cards",
+    "Added Suggested Products ('You May Also Like') in mobile and web product detail views",
+    "Always display seller address and contact info, plus Wollo University (KIOT Campus) defaults",
+    "Automatic real-time online OTA updates inside the app with no APK link required",
   ],
-  downloadUrl: "https://expo.dev/artifacts/eas/swsdMDwJYpLTG96MfBGBVHVSVVz8K_3EXVc2moHxrQg.apk",
   forceUpdate: false,
 };
 

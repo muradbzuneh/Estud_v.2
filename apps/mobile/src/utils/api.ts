@@ -544,7 +544,6 @@ export async function fetchLiveProductsMobile(): Promise<MobileProductItem[] | n
         if (categorySlug === "electronics") {
           categorySlug = "laptops";
         }
-        const showContact = Boolean(p.showSellerContact);
         return {
           id: p.id,
           title: p.title,
@@ -555,15 +554,23 @@ export async function fetchLiveProductsMobile(): Promise<MobileProductItem[] | n
           rating: 4.9,
           reviewCount: 0,
           badge: undefined,
-          location: p.campus?.name || p.institution?.name || "Campus Safe Trade Hub",
+          location: p.campus?.name || p.institution?.name || "Wollo University (KIOT Campus)",
           imageUrl: img,
           sellerName: p.seller?.profile?.fullName || p.seller?.name || "Campus Verified Seller",
           isExchangeEligible: Boolean(p.isExchangeEligible),
           status: p.status || "APPROVED",
-          showSellerContact: showContact,
-          sellerContactPhone: showContact ? p.sellerContactPhone || p.seller?.phoneNumber || null : null,
-          sellerContactHandle: showContact ? p.sellerContactHandle || p.seller?.credentials?.telegramHandle || null : null,
-          sellerContactAddress: showContact ? p.sellerContactAddress || p.campus?.name || null : null,
+          showSellerContact: p.showSellerContact === true,
+          sellerContactPhone:
+            p.showSellerContact === true ? p.sellerContactPhone || p.seller?.phoneNumber || null : null,
+          sellerContactHandle:
+            p.showSellerContact === true
+              ? p.sellerContactHandle ||
+                p.seller?.credentials?.telegramHandle ||
+                p.seller?.credentials?.whatsappNumber ||
+                null
+              : null,
+          sellerContactAddress:
+            p.sellerContactAddress || p.campus?.name || "Wollo University (KIOT Campus)",
           allowInAppP2P: p.allowInAppP2P !== false,
           sellerVerified: p.seller?.credentials?.kycStatus === "VERIFIED",
         };
@@ -847,7 +854,7 @@ export async function submitLostFoundMobile(payload: MobileLostFoundPayload): Pr
 /**
  * Fetches real institutions (universities) with their campuses from PostgreSQL.
  * Used to populate campus pickers in SellScreen and CampusModal.
- * Returns a flat list of "Institution – Campus" strings, e.g. "AAU – 4 Kilo (Science)"
+ * Returns a flat list of "Institution – Campus" strings, e.g. "WU – KIOT Campus"
  */
 export interface InstitutionWithCampuses {
   id: string;
@@ -879,7 +886,7 @@ export async function fetchInstitutionsMobile(): Promise<InstitutionWithCampuses
 
 /**
  * Builds a flat list of campus display strings from institutions.
- * Format: "ShortCode – Campus Name" e.g. "AAU – 4 Kilo (Science)"
+ * Format: "ShortCode – Campus Name" e.g. "WU – KIOT Campus"
  */
 export function buildCampusList(institutions: InstitutionWithCampuses[]): string[] {
   const list: string[] = [];
@@ -1063,4 +1070,83 @@ export async function signInMobileUser(payload: {
     throw new Error(data?.message || data?.error?.message || "Invalid email or password.");
   }
   return data;
+}
+
+export async function deleteMyListingMobile(productId: string, sellerId?: string) {
+  return postTrpcMutation(
+    "products.deleteMyListing",
+    { productId, sellerId },
+    "Failed to delete listing."
+  );
+}
+
+export async function clearNonPendingListingsMobile(sellerId?: string) {
+  return postTrpcMutation(
+    "products.clearNonPendingListings",
+    sellerId ? { sellerId } : {},
+    "Failed to clear listings."
+  );
+}
+
+export async function deleteMyOrderMobile(
+  orderId: string,
+  role: "BUYER" | "SELLER" = "BUYER",
+  userId?: string
+) {
+  return postTrpcMutation(
+    "orders.deleteMyOrder",
+    { orderId, role, userId },
+    "Failed to delete order."
+  );
+}
+
+export async function clearNonPendingOrdersMobile(
+  role: "BUYER" | "SELLER" = "BUYER",
+  userId?: string
+) {
+  return postTrpcMutation(
+    "orders.clearNonPendingOrders",
+    { role, userId },
+    "Failed to clear orders."
+  );
+}
+
+export async function deleteMyExchangeMobile(exchangeId: string, userId?: string) {
+  return postTrpcMutation(
+    "exchanges.deleteMyExchange",
+    { exchangeId, userId },
+    "Failed to delete exchange."
+  );
+}
+
+export async function clearNonPendingExchangesMobile(userId?: string) {
+  return postTrpcMutation(
+    "exchanges.clearNonPendingExchanges",
+    userId ? { userId } : {},
+    "Failed to clear exchanges."
+  );
+}
+
+export async function respondExchangeMobile(payload: {
+  exchangeId: string;
+  accept: boolean;
+}) {
+  return postTrpcMutation(
+    "exchanges.respond",
+    payload,
+    "Failed to respond to exchange proposal."
+  );
+}
+
+export async function raiseDisputeMobile(payload: {
+  orderId?: string;
+  exchangeId?: string;
+  reason: "DAMAGED_ITEM" | "WRONG_ITEM" | "MISSING_ITEM" | "UNDELIVERED" | "FRAUD_SUSPECTED" | "OTHER";
+  description: string;
+}) {
+  return postTrpcMutation(
+    "disputes.raiseDispute",
+    payload,
+    "Failed to submit dispute."
+  );
 }

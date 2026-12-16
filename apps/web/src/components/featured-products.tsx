@@ -7,12 +7,11 @@ import {
   Heart,
   MapPin,
   ArrowRight,
-  ShoppingBag,
+  Eye,
+  Phone,
   ChevronLeft,
   ChevronRight,
-  ArrowLeftRight,
 } from "lucide-react";
-import { EscrowCheckoutModal } from "./escrow-checkout-modal";
 import { CampusMapModal } from "./campus-map-modal";
 import { useLanguage } from "./language-context";
 import { trpc } from "@/trpc/client";
@@ -30,6 +29,9 @@ export interface DisplayProduct {
   isExchangeEligible?: boolean;
   badge?: string;
   location: string;
+  sellerContactPhone?: string | null;
+  sellerContactHandle?: string | null;
+  sellerContactAddress?: string | null;
   imageUrl: string;
 }
 
@@ -45,7 +47,10 @@ export const SAMPLE_FEATURED_PRODUCTS: DisplayProduct[] = [
     rating: 4.8,
     reviewCount: 120,
     badge: "Best Seller",
-    location: "Addis Ababa (4 Kilo)",
+    location: "Wollo University (KIOT Campus)",
+    sellerContactPhone: "+251 911 234 567",
+    sellerContactHandle: "@abel_kiot",
+    sellerContactAddress: "KIOT Main Gate · Dorm Block 4",
     imageUrl: "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205480/estud/products/i1rk4m8ywq8mccyfzuv1.jpg",
   },
   {
@@ -59,7 +64,10 @@ export const SAMPLE_FEATURED_PRODUCTS: DisplayProduct[] = [
     rating: 4.7,
     reviewCount: 95,
     badge: "Popular",
-    location: "Addis Ababa (AAiT)",
+    location: "Wollo University (KIOT Campus)",
+    sellerContactPhone: "+251 922 345 678",
+    sellerContactHandle: "@meron_kiot",
+    sellerContactAddress: "KIOT Engineering Library",
     imageUrl: "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205483/estud/products/vmgc9gbcyr8x8w2sej01.jpg",
   },
   {
@@ -73,7 +81,10 @@ export const SAMPLE_FEATURED_PRODUCTS: DisplayProduct[] = [
     rating: 4.9,
     reviewCount: 64,
     badge: "New",
-    location: "Hawassa University",
+    location: "Wollo University (KIOT Campus)",
+    sellerContactPhone: "+251 933 456 789",
+    sellerContactHandle: "@dawit_kiot",
+    sellerContactAddress: "KIOT Civil Eng. Building",
     imageUrl: "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205482/estud/products/gm1mw2kvp0cdxfh0e6ib.jpg",
   },
   {
@@ -87,7 +98,10 @@ export const SAMPLE_FEATURED_PRODUCTS: DisplayProduct[] = [
     rating: 4.6,
     reviewCount: 78,
     badge: "20% OFF",
-    location: "Mekelle University",
+    location: "Wollo University (KIOT Campus)",
+    sellerContactPhone: "+251 944 567 890",
+    sellerContactHandle: "@hanna_kiot",
+    sellerContactAddress: "KIOT Student Cafe Area",
     imageUrl: "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205485/estud/products/epqmnjm8x3mmsx90yx6f.jpg",
   },
   {
@@ -101,13 +115,16 @@ export const SAMPLE_FEATURED_PRODUCTS: DisplayProduct[] = [
     rating: 4.9,
     reviewCount: 142,
     badge: "Popular",
-    location: "Addis Ababa (AAU 4 Kilo)",
+    location: "Wollo University (KIOT Campus)",
+    sellerContactPhone: "+251 955 678 901",
+    sellerContactHandle: "@yonas_kiot",
+    sellerContactAddress: "KIOT Block 10 Study Hall",
     imageUrl: "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205488/estud/products/d0oj33bk0mas5z7m8kws.jpg",
   },
   {
     id: "prod-6",
     title: "Dorm Study Desk & Ergonomic Mesh Chair",
-    description: "Compact wooden dorm study table paired with a breathable lumbar-support mesh desk chair. Easy pickup near 6 Kilo main gate.",
+    description: "Compact wooden dorm study table paired with a breathable lumbar-support mesh desk chair. Easy pickup near KIOT main gate.",
     category: "furniture",
     condition: "Used · Excellent",
     price: 4500,
@@ -115,7 +132,10 @@ export const SAMPLE_FEATURED_PRODUCTS: DisplayProduct[] = [
     rating: 4.8,
     reviewCount: 42,
     badge: "Best Seller",
-    location: "Addis Ababa (6 Kilo)",
+    location: "Wollo University (KIOT Campus)",
+    sellerContactPhone: "+251 966 789 012",
+    sellerContactHandle: "@biniyam_kiot",
+    sellerContactAddress: "KIOT Dorm Block 12",
     imageUrl: "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205489/estud/products/z6mrlwgjlclokysolrdg.jpg",
   },
   {
@@ -129,7 +149,10 @@ export const SAMPLE_FEATURED_PRODUCTS: DisplayProduct[] = [
     rating: 4.8,
     reviewCount: 39,
     badge: "20% OFF",
-    location: "ASTU (Adama)",
+    location: "Wollo University (KIOT Campus)",
+    sellerContactPhone: "+251 977 890 123",
+    sellerContactHandle: "@nahom_kiot",
+    sellerContactAddress: "KIOT Sports Field Gate",
     imageUrl: "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205491/estud/products/toucxz480xisroboew86.jpg",
   },
 ];
@@ -160,29 +183,57 @@ export function FeaturedProducts({
   const [favorites, setFavorites] = useState<Record<string, boolean>>({});
   const [showAll, setShowAll] = useState(false);
   const [pageIndex, setPageIndex] = useState(0);
-  const [checkoutProduct, setCheckoutProduct] = useState<DisplayProduct | null>(null);
   const [mapCampus, setMapCampus] = useState<string | null>(null);
 
   useEffect(() => {
-    try {
-      const saved =
-        localStorage.getItem("bekise_favorites") ||
-        localStorage.getItem("estud_favorites");
-      if (saved) setFavorites(JSON.parse(saved));
-    } catch {}
+    const loadFavorites = () => {
+      try {
+        const saved =
+          localStorage.getItem("bekise_favorites") ||
+          localStorage.getItem("estud_favorites");
+        if (saved) setFavorites(JSON.parse(saved));
+      } catch {}
+    };
+    loadFavorites();
+    window.addEventListener("bekise:favorites-updated", loadFavorites);
+    window.addEventListener("storage", loadFavorites);
+    return () => {
+      window.removeEventListener("bekise:favorites-updated", loadFavorites);
+      window.removeEventListener("storage", loadFavorites);
+    };
   }, []);
 
+  useEffect(() => {
+    setPageIndex(0);
+  }, [selectedCategory, searchQuery]);
+
   const toggleFavorite = (id: string) => {
-    setFavorites((prev) => {
-      const next = !prev[id];
-      const updated = { ...prev, [id]: next };
-      try { localStorage.setItem("bekise_favorites", JSON.stringify(updated)); } catch {}
-      if (onWishlistToggle) onWishlistToggle(id, next);
-      return updated;
-    });
+    const next = !favorites[id];
+    const updated = { ...favorites, [id]: next };
+    setFavorites(updated);
+    try {
+      localStorage.setItem("bekise_favorites", JSON.stringify(updated));
+      window.dispatchEvent(new Event("bekise:favorites-updated"));
+    } catch {}
+    onWishlistToggle?.(id, next);
   };
 
-  const dbProductsQuery = trpc.products.list.useQuery({ search: searchQuery || undefined });
+  const [selectedCampusId, setSelectedCampusId] = useState<string>("ALL");
+  const institutionsQuery = trpc.auth.listInstitutions.useQuery();
+  const campusOptions = React.useMemo(() => {
+    const list: Array<{ id: string; label: string }> = [];
+    for (const inst of institutionsQuery.data ?? []) {
+      for (const c of inst.campuses ?? []) {
+        list.push({ id: c.id, label: `${inst.shortCode} – ${c.name}` });
+      }
+    }
+    return list;
+  }, [institutionsQuery.data]);
+
+  const dbProductsQuery = trpc.products.list.useQuery({
+    search: searchQuery || undefined,
+    campusId: selectedCampusId !== "ALL" ? selectedCampusId : undefined,
+  });
 
   const liveDbProducts: DisplayProduct[] = (dbProductsQuery.data?.items ?? []).map((prod: any) => {
     const val = parseFloat(prod.publishedPrice || prod.approvedItemValue || prod.proposedPrice || "0");
@@ -195,7 +246,11 @@ export function FeaturedProducts({
       price: val,
       location: prod.campus?.name
         ? `${prod.institution?.shortCode ? prod.institution.shortCode + " · " : ""}${prod.campus.name}`
-        : prod.institution?.name || "Campus Hub",
+        : prod.institution?.name || "Wollo University (KIOT Campus)",
+      sellerContactPhone: prod.sellerContactPhone || null,
+      sellerContactHandle: prod.sellerContactHandle || null,
+      sellerContactAddress:
+        prod.sellerContactAddress || prod.campus?.name || "Wollo University (KIOT Campus)",
       imageUrl: prod.images?.[0]?.imageUrl || "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205480/estud/products/i1rk4m8ywq8mccyfzuv1.jpg",
     };
   });
@@ -205,13 +260,25 @@ export function FeaturedProducts({
       ? [...liveDbProducts, ...SAMPLE_FEATURED_PRODUCTS.filter((s) => !liveDbProducts.some((d) => d.title === s.title))]
       : SAMPLE_FEATURED_PRODUCTS;
 
+  const matchesCategoryFilter = (item: DisplayProduct, cat: string) => {
+    if (cat === "all" || cat === "more") return true;
+    if (cat === "deals") return Boolean(item.originalPrice && item.originalPrice > item.price);
+    const slug = (item.category || "").toLowerCase();
+    const title = item.title.toLowerCase();
+    if (slug === cat) return true;
+    if (cat === "laptops" && slug === "electronics") {
+      return !title.includes("earbud") && !title.includes("phone");
+    }
+    if (cat === "phones" && slug === "electronics") {
+      return title.includes("earbud") || title.includes("phone") || title.includes("headphone");
+    }
+    if (cat === "books" && (slug === "stationery" || slug === "textbooks")) return true;
+    if (cat === "furniture" && slug === "dorm") return true;
+    return false;
+  };
+
   const filteredProducts = allProductPool.filter((item) => {
-    const matchesCategory =
-      selectedCategory === "all" ||
-      selectedCategory === "more" ||
-      (selectedCategory === "deals"
-        ? Boolean(item.originalPrice && item.originalPrice > item.price)
-        : item.category === selectedCategory);
+    const matchesCategory = matchesCategoryFilter(item, selectedCategory);
 
     const q = searchQuery.trim().toLowerCase();
     const matchesSearch =
@@ -230,7 +297,7 @@ export function FeaturedProducts({
     : filteredProducts.slice(pageIndex * pageSize, pageIndex * pageSize + pageSize);
 
   return (
-    <section id="products" className="mx-auto max-w-7xl px-4 py-16 sm:px-6">
+    <section id="products" className="mx-auto max-w-7xl px-4 pt-8 pb-16 sm:px-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
         <div>
@@ -241,6 +308,24 @@ export function FeaturedProducts({
             {t("products.subtitle")}
           </p>
         </div>
+        {campusOptions.length > 0 && (
+          <select
+            value={selectedCampusId}
+            onChange={(e) => {
+              setSelectedCampusId(e.target.value);
+              setPageIndex(0);
+            }}
+            aria-label="Filter by campus"
+            className="h-9 rounded-full border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 shadow-xs focus:outline-none focus:border-[#F97316]"
+          >
+            <option value="ALL">All Campuses</option>
+            {campusOptions.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        )}
 
         <div className="flex items-center gap-3">
           <button
@@ -368,8 +453,26 @@ export function FeaturedProducts({
                   {item.description || `${item.condition} · ${item.location}`}
                 </p>
 
+                {/* Seller Address & Contact */}
+                <div className="mt-2.5 space-y-1 text-[11px] text-slate-500">
+                  <div className="flex items-center gap-1.5 truncate">
+                    <MapPin className="h-3 w-3 shrink-0 text-slate-400" />
+                    <span className="truncate">
+                      {item.sellerContactAddress || item.location}
+                    </span>
+                  </div>
+                  {(item.sellerContactPhone || item.sellerContactHandle) && (
+                    <div className="flex items-center gap-1.5 truncate text-slate-600 font-medium">
+                      <Phone className="h-3 w-3 shrink-0 text-[#059669]" />
+                      <span className="truncate">
+                        {item.sellerContactPhone || item.sellerContactHandle}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
                 {/* Price & Action Bar */}
-                <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
                   <div className="flex items-baseline gap-1.5 min-w-0">
                     <span className="text-base font-extrabold tracking-tight text-slate-900">
                       {t("products.currency")} {item.price.toLocaleString()}
@@ -381,16 +484,14 @@ export function FeaturedProducts({
                     )}
                   </div>
 
-                  <motion.button
-                    whileHover={{ scale: 1.03 }}
-                    whileTap={{ scale: 0.96 }}
-                    onClick={() => setCheckoutProduct(item)}
-                    aria-label="Order item"
+                  <Link
+                    href={`/products/${item.id}`}
+                    aria-label="View item"
                     className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-[#F97316] hover:bg-[#EA580C] px-3.5 text-[11px] font-bold text-white shadow-xs shadow-orange-500/20 transition-colors duration-200 cursor-pointer"
                   >
-                    <ShoppingBag className="h-3 w-3" />
-                    <span>{t("products.buyBtn")}</span>
-                  </motion.button>
+                    <Eye className="h-3 w-3" />
+                    <span>{t("products.viewBtn")}</span>
+                  </Link>
                 </div>
               </div>
             </motion.div>
@@ -398,19 +499,6 @@ export function FeaturedProducts({
         </div>
       )}
 
-      {checkoutProduct && (
-        <EscrowCheckoutModal
-          isOpen={!!checkoutProduct}
-          onClose={() => setCheckoutProduct(null)}
-          product={{
-            id: checkoutProduct.id,
-            title: checkoutProduct.title,
-            price: checkoutProduct.price,
-            campus: checkoutProduct.location,
-            sellerName: "Verified Student",
-          }}
-        />
-      )}
       {mapCampus && (
         <CampusMapModal
           isOpen={!!mapCampus}

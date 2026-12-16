@@ -11,8 +11,11 @@ import {
   Linking,
   ActivityIndicator,
   Switch,
+  Platform,
+  Share,
 } from "react-native";
 import * as Animatable from "react-native-animatable";
+import { uploadImageToCloudinaryMobile } from "../utils/api";
 import {
   X,
   ShieldCheck,
@@ -42,13 +45,14 @@ import {
 import { useApp } from "../context/AppContext";
 import { showErrorToast, showSuccessToast, showInfoToast } from "../utils/toast";
 import { pickImageFromDevice, takePhotoWithCamera } from "../utils/imagePicker";
-import { TelebirrLogo, CbeLogo, CashDeskLogo } from "./PaymentLogos";
+import { TelebirrLogo, CbeLogo } from "./PaymentLogos";
 import { InAppCampusMap } from "./InAppCampusMap";
 
 export function MobileProductDetailModal() {
   const {
     selectedProduct,
     setSelectedProduct,
+    products,
     createOrder,
     initiateTxsureEscrowOrder,
     syncTxsurePayment,
@@ -66,8 +70,8 @@ export function MobileProductDetailModal() {
   } = useApp();
 
   const [viewMode, setViewMode] = useState<"detail" | "checkout" | "exchange">("detail");
-  const [paymentMethod, setPaymentMethod] = useState<"txsure" | "telebirr" | "cbe" | "cash">("txsure");
-  const [showManualChannels, setShowManualChannels] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState<"txsure" | "telebirr" | "cbe">("txsure");
+  const isManualTransfer = paymentMethod === "telebirr" || paymentMethod === "cbe";
   const [isInitiatingTxsure, setIsInitiatingTxsure] = useState(false);
   const [isSyncingTxsure, setIsSyncingTxsure] = useState(false);
   const [txsureSessionInfo, setTxsureSessionInfo] = useState<{
@@ -107,12 +111,20 @@ export function MobileProductDetailModal() {
   const totalAmount = Number((itemPrice + escrowFee).toFixed(2));
   const isFav = !!favorites[selectedProduct.id];
 
+  const suggestedProducts = (products || [])
+    .filter((p) => p.id !== selectedProduct.id)
+    .sort((a, b) => {
+      const aMatch = a.category === selectedProduct.category ? 1 : 0;
+      const bMatch = b.category === selectedProduct.category ? 1 : 0;
+      return bMatch - aMatch;
+    })
+    .slice(0, 6);
+
   const handleClose = () => {
     setIsCheckoutSubmitted(false);
     setConfirmedRef(null);
     setConfirmedScreenshot(null);
     setTxsureSessionInfo(null);
-    setShowManualChannels(false);
     setPaymentMethod("txsure");
     setScreenshotProof(null);
     setTransactionRef("");
@@ -150,6 +162,11 @@ export function MobileProductDetailModal() {
 
     setIsSubmittingExchange(true);
     try {
+      let uploadedOfferImage = offerImage || undefined;
+      if (uploadedOfferImage && (uploadedOfferImage.startsWith("file:") || uploadedOfferImage.startsWith("content:") || uploadedOfferImage.startsWith("data:"))) {
+        uploadedOfferImage = await uploadImageToCloudinaryMobile(uploadedOfferImage, "products");
+      }
+
       await proposeExchange({
         requestedProductId: selectedProduct.id,
         offeredProductId: selectedOfferedListingId || undefined,
@@ -158,7 +175,7 @@ export function MobileProductDetailModal() {
         offeredItemEstimatedValue: selectedOfferedListingId
           ? undefined
           : Number(offerValue) || 1000,
-        offeredItemImageUrl: offerImage || undefined,
+        offeredItemImageUrl: uploadedOfferImage,
         campus: currentCampus,
         notes: offerNotes.trim() || undefined,
       });
@@ -206,13 +223,22 @@ export function MobileProductDetailModal() {
     }
   };
 
-  const handleCopyAccount = (acc: string) => {
-    setCopiedAccount(true);
-    showSuccessToast(
-      language === "am" ? "የሂሳብ ቁጥር ተቀድቷል" : "Account Number Copied",
-      "Transfer ETB " + totalAmount.toLocaleString()
-    );
-    setTimeout(() => setCopiedAccount(false), 2500);
+  const handleCopyAccount = async (acc: string) => {
+    try {
+      if (Platform.OS === "web" && typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(acc);
+      } else {
+        await Share.share({ message: acc });
+      }
+      setCopiedAccount(true);
+      showSuccessToast(
+        language === "am" ? "የሂሳብ ቁጥር ተቀድቷል" : "Account Number Copied",
+        "Transfer ETB " + totalAmount.toLocaleString()
+      );
+      setTimeout(() => setCopiedAccount(false), 2500);
+    } catch {
+      showErrorToast("Copy Failed", `Account: ${acc}`);
+    }
   };
 
   const handleToggleInAppMap = () => {
@@ -243,57 +269,58 @@ export function MobileProductDetailModal() {
       return;
     }
 
-    if (paymentMethod !== "cash") {
-      const cleanRef = transactionRef.trim();
-      if (!cleanRef || cleanRef.length < 3) {
-        showErrorToast(
-          language === "am" ? "የግብይት ቁጥር ያስፈልጋል" : "Transaction Reference Required",
-          language === "am"
-            ? "እባክዎ ከቴሌብር ወይም ንግድ ባንክ የደረሰዎትን የማረጋገጫ ቁጥር ያስገቡ"
-            : "Please enter your SMS transaction reference code"
-        );
-        return;
-      }
-
-      if (!screenshotProof) {
-        showErrorToast(
-          language === "am" ? "የደረሰኝ ስክሪንሽት ያስፈልጋል" : "Screenshot Proof Required",
-          language === "am"
-            ? "እባክዎ የክፍያዎን ደረሰኝ ስክሪንሽት ወይም ፎቶ ያያይዙ"
-            : "Please upload or snap a photo of your transfer confirmation receipt."
-        );
-        return;
-      }
+    const cleanRef = transactionRef.trim();
+    if (!cleanRef || cleanRef.length < 3) {
+      showErrorToast(
+        language === "am" ? "የግብይት ቁጥር ያስፈልጋል" : "Transaction Reference Required",
+        language === "am"
+          ? "እባክዎ ከቴሌብር ወይም ንግድ ባንክ የደረሰዎትን የማረጋገጫ ቁጥር ያስገቡ"
+          : "Please enter your SMS transaction reference code"
+      );
+      return;
     }
 
-    const finalRef = paymentMethod === "cash" ? "CASH-HUB" : transactionRef.trim();
-    const finalProof = paymentMethod === "cash" ? undefined : (screenshotProof || undefined);
+    if (!screenshotProof) {
+      showErrorToast(
+        language === "am" ? "የደረሰኝ ስክሪንሽት ያስፈልጋል" : "Screenshot Proof Required",
+        language === "am"
+          ? "እባክዎ የክፍያዎን ደረሰኝ ስክሪንሽት ወይም ፎቶ ያያይዙ"
+          : "Please upload or snap a photo of your transfer confirmation receipt."
+      );
+      return;
+    }
 
-    createOrder({
-      productId: selectedProduct.id,
-      productTitle: selectedProduct.title,
-      productPrice: selectedProduct.price,
-      escrowFee,
-      totalAmount,
-      imageUrl: selectedProduct.imageUrl,
-      campusHub: selectedProduct.location,
-      sellerName: selectedProduct.sellerName || "Verified Campus Senior",
-      collectionMethod: "hub",
-      paymentMethod,
-      transactionReference: finalRef,
-      screenshotUrl: finalProof,
-    });
+    const finalRef = cleanRef;
+    setIsInitiatingTxsure(true);
+    try {
+      let finalProof = screenshotProof || undefined;
+      if (finalProof && (finalProof.startsWith("file:") || finalProof.startsWith("content:") || finalProof.startsWith("data:"))) {
+        finalProof = await uploadImageToCloudinaryMobile(finalProof, "evidence");
+      }
 
-    setConfirmedRef(finalRef);
-    setConfirmedScreenshot(finalProof || null);
-    setIsCheckoutSubmitted(true);
+      await createOrder({
+        productId: selectedProduct.id,
+        productTitle: selectedProduct.title,
+        productPrice: selectedProduct.price,
+        escrowFee,
+        totalAmount,
+        imageUrl: selectedProduct.imageUrl,
+        campusHub: selectedProduct.location,
+        sellerName: selectedProduct.sellerName || "Verified Campus Senior",
+        collectionMethod: "hub",
+        paymentMethod: paymentMethod === "cbe" ? "cbe" : "telebirr",
+        transactionReference: finalRef,
+        screenshotUrl: finalProof,
+      });
 
-    showSuccessToast(
-      language === "am" ? "የክፍያ ማረጋገጫ ተልኳል!" : "Payment Sent for Verification!",
-      language === "am"
-        ? `ማረጋገጫ: ${finalRef} • ዴስክ ኃላፊው አረጋግጦ ፒኑን ያጸናል`
-        : `Ref: ${finalRef} • Sent to Admin queue for instant confirmation`
-    );
+      setConfirmedRef(finalRef);
+      setConfirmedScreenshot(finalProof || null);
+      setIsCheckoutSubmitted(true);
+    } catch (err: any) {
+      showErrorToast("Order Failed", err?.message || "Could not submit escrow order.");
+    } finally {
+      setIsInitiatingTxsure(false);
+    }
   };
 
   const handleGoToActivity = () => {
@@ -596,80 +623,53 @@ export function MobileProductDetailModal() {
                 </View>
               </View>
 
-              {/* Optional Seller Direct Contact Card (Jiji style) */}
-              {selectedProduct.showSellerContact &&
-              (selectedProduct.sellerContactPhone || selectedProduct.sellerContactHandle) ? (
+              {/* Seller Address & Contact */}
+              {(selectedProduct.sellerContactPhone ||
+                selectedProduct.sellerContactHandle ||
+                selectedProduct.sellerContactAddress) && (
                 <View
                   style={[
                     styles.specsCard,
                     {
-                      backgroundColor: colors.cobaltLight,
-                      borderColor: colors.cobalt,
+                      backgroundColor: colors.cardElevated,
+                      borderColor: colors.border,
                     },
                   ]}
                 >
-                  <Text style={[styles.sectionHeading, { color: colors.cobalt }]}>
-                    {language === "am" ? "የሻጭ ቀጥታ መገናኛ" : "Seller Direct Contact (Optional)"}
+                  <Text style={[styles.sectionHeading, { color: colors.textPrimary }]}>
+                    {language === "am" ? "የሻጭ አድራሻ እና መገናኛ" : "Seller Contact & Address"}
                   </Text>
+                  {selectedProduct.sellerContactAddress && (
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 }}>
+                      <MapPin size={14} color={colors.primary} />
+                      <Text style={{ fontSize: 12, fontWeight: "700", color: colors.textSecondary, flex: 1 }}>
+                        {selectedProduct.sellerContactAddress}
+                      </Text>
+                    </View>
+                  )}
                   {selectedProduct.sellerContactPhone && (
                     <TouchableOpacity
                       onPress={() => Linking.openURL(`tel:${selectedProduct.sellerContactPhone}`)}
                       style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 }}
                     >
-                      <Phone size={14} color={colors.cobalt} />
+                      <Phone size={14} color="#059669" />
                       <Text style={{ fontSize: 13, fontWeight: "800", color: colors.textPrimary }}>
                         {selectedProduct.sellerContactPhone}
                       </Text>
                     </TouchableOpacity>
                   )}
                   {selectedProduct.sellerContactHandle && (
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 }}>
-                      <MessageCircle size={14} color={colors.cobalt} />
-                      <Text style={{ fontSize: 12, fontWeight: "700", color: colors.textSecondary }}>
-                        Telegram/WhatsApp: {selectedProduct.sellerContactHandle}
-                      </Text>
-                    </View>
-                  )}
-                  {selectedProduct.sellerContactAddress && (
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                      <MapPin size={14} color={colors.cobalt} />
-                      <Text style={{ fontSize: 12, fontWeight: "700", color: colors.textSecondary, flex: 1 }}>
-                        Address: {selectedProduct.sellerContactAddress}
+                      <MessageCircle size={14} color="#2563EB" />
+                      <Text style={{ fontSize: 12, fontWeight: "700", color: colors.textSecondary }}>
+                        {selectedProduct.sellerContactHandle}
                       </Text>
                     </View>
                   )}
-                </View>
-              ) : (
-                <View
-                  style={[
-                    styles.specsCard,
-                    { backgroundColor: colors.cardElevated, borderColor: colors.border },
-                  ]}
-                >
-                  <Text style={{ fontSize: 11, color: colors.textSecondary }}>
-                    {language === "am"
-                      ? "የሻጭ ስልክ ተደብቋል — ከታች በገዢ ጥበቃ ይግዙ።"
-                      : "Seller contact hidden — buy safely using Protected Checkout below."}
-                  </Text>
                 </View>
               )}
 
-              {/* Buyer Protection Guarantee */}
-              <View style={[styles.guaranteeBox, { backgroundColor: "rgba(16, 185, 129, 0.08)", borderColor: "rgba(16, 185, 129, 0.25)" }]}>
-                <ShieldCheck size={20} color="#10B981" />
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.guaranteeTitle, { color: "#10B981" }]}>
-                    {language === "am" ? "0% የገዢ ክፍያ • የገዢ ጥበቃ" : "0% Buyer Markup • Direct or Protected Checkout"}
-                  </Text>
-                  <Text style={[styles.guaranteeSub, { color: colors.textSecondary }]}>
-                    {language === "am"
-                      ? "ገዢዎች ከዕቃው ዋጋ በላይ ተጨማሪ ክፍያ አይከፍሉም። በጥበቃ ክፍያ ገንዘቡ ዕቃው እስኪረጋገጥ ይጠበቃል።"
-                      : "Pay item price only. Optional Buyer Protection holds funds safely until you inspect the item and enter your pickup code."}
-                  </Text>
-                </View>
-              </View>
-
-              {/* Primary Action Buttons: Buy Protected + Propose Exchange */}
+              {/* Primary Action Buttons: Buy Now + Swap */}
               <View style={styles.bottomBar}>
                 <TouchableOpacity
                   onPress={() => toggleFavorite(selectedProduct.id)}
@@ -702,14 +702,49 @@ export function MobileProductDetailModal() {
                     activeOpacity={0.88}
                     style={[styles.buyBtn, { backgroundColor: colors.primary }]}
                   >
-                    <ShieldCheck size={17} color="#FFFFFF" />
                     <Text style={styles.buyBtnText} numberOfLines={1}>
-                      {language === "am" ? "በጥበቃ ግዛ" : "Buy Protected"}
+                      {language === "am" ? "አሁን ግዛ" : "Buy Now"}
                     </Text>
                     <ArrowRight size={15} color="#FFFFFF" />
                   </TouchableOpacity>
                 )}
               </View>
+
+              {/* Formal E-Commerce Suggested Products Strip */}
+              {suggestedProducts.length > 0 && (
+                <View style={styles.suggestSection}>
+                  <Text style={[styles.suggestTitle, { color: colors.textPrimary }]}>
+                    {language === "am" ? "ተመሳሳይ ዕቃዎች" : "You May Also Like"}
+                  </Text>
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.suggestScroll}
+                  >
+                    {suggestedProducts.map((item) => (
+                      <TouchableOpacity
+                        key={item.id}
+                        activeOpacity={0.85}
+                        onPress={() => setSelectedProduct(item)}
+                        style={[
+                          styles.suggestCard,
+                          { backgroundColor: colors.cardElevated, borderColor: colors.border },
+                        ]}
+                      >
+                        <Image source={{ uri: item.imageUrl }} style={styles.suggestImg} resizeMode="cover" />
+                        <View style={styles.suggestBody}>
+                          <Text numberOfLines={1} style={[styles.suggestItemTitle, { color: colors.textPrimary }]}>
+                            {item.title}
+                          </Text>
+                          <Text style={[styles.suggestPrice, { color: colors.primary }]}>
+                            ETB {item.price.toLocaleString()}
+                          </Text>
+                        </View>
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
+                </View>
+              )}
             </ScrollView>
           ) : viewMode === "exchange" ? (
             /* VIEW 3: Propose Item Swap */
@@ -943,16 +978,16 @@ export function MobileProductDetailModal() {
               </View>
 
               {/* Professional Payment Method Selector */}
-              <Text style={[styles.sectionHeading, { color: colors.textPrimary }]}>Select Payment Channel</Text>
+              <Text style={[styles.sectionHeading, { color: colors.textPrimary }]}>Select Payment Method</Text>
               <View style={styles.payOptionsCol}>
-                {/* Primary Option: TXSure Gateway */}
+                {/* Recommended Option 1: TXSure Payment */}
                 <TouchableOpacity
                   onPress={() => setPaymentMethod("txsure")}
                   activeOpacity={0.8}
                   style={[
                     styles.payOptionCard,
                     {
-                      backgroundColor: paymentMethod === "txsure" ? "rgba(5, 150, 105, 0.10)" : colors.cardElevated,
+                      backgroundColor: paymentMethod === "txsure" ? "rgba(5, 150, 105, 0.08)" : colors.cardElevated,
                       borderColor: paymentMethod === "txsure" ? "#059669" : colors.border,
                     },
                   ]}
@@ -961,103 +996,49 @@ export function MobileProductDetailModal() {
                     <View style={[styles.radioCircle, paymentMethod === "txsure" && { borderColor: "#059669" }]}>
                       {paymentMethod === "txsure" && <View style={[styles.radioDot, { backgroundColor: "#059669" }]} />}
                     </View>
-                    <ShieldCheck size={24} color="#059669" />
+                    <ShieldCheck size={22} color="#059669" />
                     <View style={{ flex: 1 }}>
-                      <Text style={[styles.payOptionTitle, { color: colors.textPrimary }]}>TXSure Gateway (Recommended)</Text>
-                      <Text style={[styles.payOptionSub, { color: colors.textSecondary }]}>Pay via Telebirr, CBE, CBE Birr or Awash</Text>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                        <Text style={[styles.payOptionTitle, { color: colors.textPrimary }]}>TXSure Payment</Text>
+                        <View style={styles.recommendedPill}>
+                          <Text style={styles.recommendedPillText}>Recommended</Text>
+                        </View>
+                      </View>
+                      <Text style={[styles.payOptionSub, { color: colors.textSecondary }]}>
+                        Instant online payment via Telebirr, CBE, or Awash
+                      </Text>
                     </View>
                   </View>
                 </TouchableOpacity>
 
-                {/* Option 2: Cash at Desk */}
-                <TouchableOpacity
-                  onPress={() => setPaymentMethod("cash")}
-                  activeOpacity={0.8}
-                  style={[
-                    styles.payOptionCard,
-                    {
-                      backgroundColor: paymentMethod === "cash" ? "rgba(16, 185, 129, 0.12)" : colors.cardElevated,
-                      borderColor: paymentMethod === "cash" ? "#10B981" : colors.border,
-                    },
-                  ]}
-                >
-                  <View style={styles.payOptionLeft}>
-                    <View style={[styles.radioCircle, paymentMethod === "cash" && { borderColor: "#10B981" }]}>
-                      {paymentMethod === "cash" && <View style={[styles.radioDot, { backgroundColor: "#10B981" }]} />}
-                    </View>
-                    <CashDeskLogo size={24} showText={false} />
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.payOptionTitle, { color: colors.textPrimary }]}>Cash at Campus Desk</Text>
-                      <Text style={[styles.payOptionSub, { color: colors.textSecondary }]}>Pay upon physical item inspection</Text>
-                    </View>
-                  </View>
-                </TouchableOpacity>
-
+                {/* Option 2: Manual Transfer */}
                 {(platformSettings?.enabledPaymentProviders?.includes("MANUAL_RECEIPT") ?? true) && (
                   <TouchableOpacity
                     onPress={() => {
-                      const next = !showManualChannels;
-                      setShowManualChannels(next);
-                      setPaymentMethod(next ? "telebirr" : "txsure");
+                      if (!isManualTransfer) setPaymentMethod("telebirr");
                     }}
-                    style={{ paddingVertical: 4, alignSelf: "flex-start" }}
+                    activeOpacity={0.8}
+                    style={[
+                      styles.payOptionCard,
+                      {
+                        backgroundColor: isManualTransfer ? "rgba(249, 115, 22, 0.08)" : colors.cardElevated,
+                        borderColor: isManualTransfer ? colors.primary : colors.border,
+                      },
+                    ]}
                   >
-                    <Text style={{ fontSize: 11, fontWeight: "700", color: colors.primary }}>
-                      {showManualChannels ? "Hide manual SMS receipt options" : "Or submit manual Telebirr/CBE receipt"}
-                    </Text>
+                    <View style={styles.payOptionLeft}>
+                      <View style={[styles.radioCircle, isManualTransfer && { borderColor: colors.primary }]}>
+                        {isManualTransfer && <View style={[styles.radioDot, { backgroundColor: colors.primary }]} />}
+                      </View>
+                      <Building2 size={22} color={colors.primary} />
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.payOptionTitle, { color: colors.textPrimary }]}>Manual Transfer</Text>
+                        <Text style={[styles.payOptionSub, { color: colors.textSecondary }]}>
+                          Direct Telebirr or CBE transfer with SMS ref &amp; receipt
+                        </Text>
+                      </View>
+                    </View>
                   </TouchableOpacity>
-                )}
-
-                {showManualChannels && (
-                  <>
-                    {/* Manual Telebirr */}
-                    <TouchableOpacity
-                      onPress={() => setPaymentMethod("telebirr")}
-                      activeOpacity={0.8}
-                      style={[
-                        styles.payOptionCard,
-                        {
-                          backgroundColor: paymentMethod === "telebirr" ? "rgba(0, 120, 212, 0.12)" : colors.cardElevated,
-                          borderColor: paymentMethod === "telebirr" ? "#0078D4" : colors.border,
-                        },
-                      ]}
-                    >
-                      <View style={styles.payOptionLeft}>
-                        <View style={[styles.radioCircle, paymentMethod === "telebirr" && { borderColor: "#0078D4" }]}>
-                          {paymentMethod === "telebirr" && <View style={[styles.radioDot, { backgroundColor: "#0078D4" }]} />}
-                        </View>
-                        <TelebirrLogo size={24} showText={false} />
-                        <View style={{ flex: 1 }}>
-                          <Text style={[styles.payOptionTitle, { color: colors.textPrimary }]}>Manual Telebirr Receipt</Text>
-                          <Text style={[styles.payOptionSub, { color: colors.textSecondary }]}>Enter SMS ref &amp; upload screenshot</Text>
-                        </View>
-                      </View>
-                    </TouchableOpacity>
-
-                    {/* Manual CBE */}
-                    <TouchableOpacity
-                      onPress={() => setPaymentMethod("cbe")}
-                      activeOpacity={0.8}
-                      style={[
-                        styles.payOptionCard,
-                        {
-                          backgroundColor: paymentMethod === "cbe" ? "rgba(88, 19, 106, 0.16)" : colors.cardElevated,
-                          borderColor: paymentMethod === "cbe" ? "#8B2F9E" : colors.border,
-                        },
-                      ]}
-                    >
-                      <View style={styles.payOptionLeft}>
-                        <View style={[styles.radioCircle, paymentMethod === "cbe" && { borderColor: "#8B2F9E" }]}>
-                          {paymentMethod === "cbe" && <View style={[styles.radioDot, { backgroundColor: "#8B2F9E" }]} />}
-                        </View>
-                        <CbeLogo size={24} showText={false} />
-                        <View style={{ flex: 1 }}>
-                          <Text style={[styles.payOptionTitle, { color: colors.textPrimary }]}>Manual CBE Receipt</Text>
-                          <Text style={[styles.payOptionSub, { color: colors.textSecondary }]}>Enter bank ref &amp; upload screenshot</Text>
-                        </View>
-                      </View>
-                    </TouchableOpacity>
-                  </>
                 )}
               </View>
 
@@ -1067,15 +1048,53 @@ export function MobileProductDetailModal() {
                   <ShieldCheck size={16} color="#059669" />
                   <Text style={[styles.cashNoticeText, { color: colors.textSecondary }]}>
                     {language === "am"
-                      ? "ወደ TXSure (txsure.duckdns.org) ክፍያ ገጽ ይወሰዳሉ፤ እዚያ Telebirr ወይም CBE መርጠው ደረሰኝ ያስገባሉ።"
-                      : "You will open TXSure hosted checkout (txsure.duckdns.org) to complete your transfer and upload receipt proof. Your 4-digit PIN unlocks automatically once approved."}
+                      ? "በTXSure ኦንላይን ክፍያውን ያጠናቅቁ። ክፍያው ሲረጋገጥ የ4-አሃዝ መረከቢያ ፒን በቀጥታ ይከፈታል።"
+                      : "Complete payment securely via TXSure online checkout. Your 4-digit pickup PIN is unlocked automatically right after transfer verification."}
                   </Text>
                 </View>
-              ) : paymentMethod !== "cash" ? (
+              ) : (
                 <View style={[styles.accountCard, { backgroundColor: colors.cardElevated, borderColor: colors.border }]}>
+                  {/* Choose Telebirr vs CBE inside Manual Transfer */}
+                  <View style={styles.manualWalletTabs}>
+                    <TouchableOpacity
+                      onPress={() => setPaymentMethod("telebirr")}
+                      style={[
+                        styles.manualWalletTab,
+                        paymentMethod === "telebirr" && styles.manualWalletTabActiveBlue,
+                      ]}
+                    >
+                      <TelebirrLogo size={18} showText={false} />
+                      <Text
+                        style={[
+                          styles.manualWalletTabText,
+                          { color: paymentMethod === "telebirr" ? "#0078D4" : colors.textSecondary },
+                        ]}
+                      >
+                        Telebirr
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => setPaymentMethod("cbe")}
+                      style={[
+                        styles.manualWalletTab,
+                        paymentMethod === "cbe" && styles.manualWalletTabActivePurple,
+                      ]}
+                    >
+                      <CbeLogo size={18} showText={false} />
+                      <Text
+                        style={[
+                          styles.manualWalletTabText,
+                          { color: paymentMethod === "cbe" ? "#8B2F9E" : colors.textSecondary },
+                        ]}
+                      >
+                        CBE / Bank
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+
                   <View style={styles.accountCardHeader}>
                     <Text style={[styles.accountLabel, { color: colors.textSecondary }]}>
-                      {paymentMethod === "telebirr" ? "Telebirr Merchant Code" : "CBE Secure Account"}:
+                      {paymentMethod === "telebirr" ? "Telebirr Account" : "CBE Account"}:
                     </Text>
                     <TouchableOpacity
                       onPress={() => handleCopyAccount(currentAccountNumber)}
@@ -1098,7 +1117,7 @@ export function MobileProductDetailModal() {
                   {/* Transaction Reference Input */}
                   <View style={styles.refInputGroup}>
                     <Text style={[styles.refInputLabel, { color: colors.textPrimary }]}>
-                      Reference Code *
+                      Transfer Reference Code *
                     </Text>
                     <TextInput
                       value={transactionRef}
@@ -1125,7 +1144,7 @@ export function MobileProductDetailModal() {
                       </Text>
                       <View style={styles.verifiedTagPill}>
                         <ShieldCheck size={11} color="#10B981" />
-                        <Text style={styles.verifiedTagPillText}>Payment Proof</Text>
+                        <Text style={styles.verifiedTagPillText}>PIN Unlocks After Check</Text>
                       </View>
                     </View>
 
@@ -1170,13 +1189,6 @@ export function MobileProductDetailModal() {
                       </View>
                     )}
                   </View>
-                </View>
-              ) : (
-                <View style={[styles.cashNoticeBox, { backgroundColor: colors.cardElevated, borderColor: colors.border }]}>
-                  <Info size={16} color="#10B981" />
-                  <Text style={[styles.cashNoticeText, { color: colors.textSecondary }]}>
-                    No advance payment required. Bring ETB {totalAmount.toLocaleString()} to the campus intermediary desk when physically inspecting the item.
-                  </Text>
                 </View>
               )}
 
@@ -1668,6 +1680,46 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     marginBottom: 14,
   },
+  recommendedPill: {
+    backgroundColor: "#DCFCE7",
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  recommendedPillText: {
+    fontSize: 9.5,
+    fontWeight: "800",
+    color: "#047857",
+  },
+  manualWalletTabs: {
+    flexDirection: "row",
+    gap: 8,
+    marginBottom: 10,
+  },
+  manualWalletTab: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    backgroundColor: "#FFFFFF",
+  },
+  manualWalletTabActiveBlue: {
+    borderColor: "#0078D4",
+    backgroundColor: "rgba(0, 120, 212, 0.08)",
+  },
+  manualWalletTabActivePurple: {
+    borderColor: "#8B2F9E",
+    backgroundColor: "rgba(139, 47, 158, 0.08)",
+  },
+  manualWalletTabText: {
+    fontSize: 11.5,
+    fontWeight: "800",
+  },
   cashNoticeText: {
     fontSize: 11,
     lineHeight: 15,
@@ -1968,6 +2020,43 @@ const styles = StyleSheet.create({
   activityButtonText: {
     color: "#FFFFFF",
     fontSize: 13,
+    fontWeight: "800",
+  },
+  suggestSection: {
+    marginTop: 18,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: "#E2E8F0",
+  },
+  suggestTitle: {
+    fontSize: 14,
+    fontWeight: "800",
+    marginBottom: 10,
+  },
+  suggestScroll: {
+    gap: 10,
+    paddingRight: 8,
+  },
+  suggestCard: {
+    width: 136,
+    borderRadius: 14,
+    borderWidth: 1,
+    overflow: "hidden",
+  },
+  suggestImg: {
+    width: "100%",
+    height: 88,
+  },
+  suggestBody: {
+    padding: 8,
+    gap: 3,
+  },
+  suggestItemTitle: {
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  suggestPrice: {
+    fontSize: 12,
     fontWeight: "800",
   },
 });

@@ -44,13 +44,10 @@ export const authRouter = router({
   /**
    * Optional User Credentials / KYC (Binance P2P / Jiji style, non-blocking in Beta)
    */
-  getMyCredentials: publicProcedure
+  getMyCredentials: protectedProcedure
     .input(z.object({ userId: z.string().optional() }).optional())
-    .query(async ({ ctx, input }) => {
-      const resolvedId = await resolveRealStudentId(
-        ctx.db,
-        ctx.user?.id || input?.userId
-      );
+    .query(async ({ ctx }) => {
+      const resolvedId = await resolveRealStudentId(ctx.db, ctx.user.id);
       const service = new AuthService(ctx.db);
       return (
         (await service.getCredentials(resolvedId)) || {
@@ -60,13 +57,10 @@ export const authRouter = router({
       );
     }),
 
-  submitCredentials: publicProcedure
+  submitCredentials: protectedProcedure
     .input(submitCredentialsSchema.extend({ userId: z.string().optional() }))
     .mutation(async ({ ctx, input }) => {
-      const resolvedId = await resolveRealStudentId(
-        ctx.db,
-        ctx.user?.id || input.userId
-      );
+      const resolvedId = await resolveRealStudentId(ctx.db, ctx.user.id);
       const service = new AuthService(ctx.db);
       const saved = await service.submitCredentials(resolvedId, input);
       await recordAuditLog({

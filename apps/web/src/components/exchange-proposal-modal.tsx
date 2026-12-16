@@ -10,6 +10,7 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { ImageUploader } from "./image-uploader";
+import { trpc } from "@/trpc/client";
 import {
   CLEAN_MODAL_CARD,
   CLEAN_PILL_INPUT,
@@ -49,7 +50,18 @@ export function ExchangeProposalModal({
   const [isSuccess, setIsSuccess] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const proposeMutation = trpc.exchanges.proposeMobile.useMutation();
+
   if (!isOpen) return null;
+
+  const mapCondition = (
+    cond: string
+  ): "NEW" | "LIKE_NEW" | "GOOD" | "FAIR" => {
+    if (cond === "Brand New") return "NEW";
+    if (cond === "Like New") return "LIKE_NEW";
+    if (cond === "Fair") return "FAIR";
+    return "GOOD";
+  };
 
   const handleNext = () => {
     setError(null);
@@ -60,7 +72,7 @@ export function ExchangeProposalModal({
     setStep(2);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
@@ -69,11 +81,28 @@ export function ExchangeProposalModal({
       return;
     }
 
+    const cashNote =
+      cashBalanceType !== "none" && cashDifference
+        ? `${cashBalanceType === "buyer_pays" ? "Requester adds" : "Seller adds"} ETB ${Number(cashDifference).toLocaleString()}. `
+        : "";
+
     setIsSubmitting(true);
-    setTimeout(() => {
-      setIsSubmitting(false);
+    try {
+      await proposeMutation.mutateAsync({
+        requestedProductId: targetProduct.id,
+        offeredItemTitle: offeredTitle.trim(),
+        offeredItemCondition: mapCondition(offeredCondition),
+        offeredItemEstimatedValue: Number(offeredEstimatedValue),
+        offeredItemImageUrl: offeredImages[0],
+        campus: targetProduct.campus,
+        notes: `${cashNote}${description.trim()}`.trim() || undefined,
+      });
       setIsSuccess(true);
-    }, 900);
+    } catch (err: any) {
+      setError(err?.message || "Failed to send exchange proposal. Please sign in and try again.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (

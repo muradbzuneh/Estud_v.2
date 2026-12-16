@@ -38,11 +38,7 @@ const channelData = [
 ];
 
 const campusBreakdown = [
-  { campus: "AAU 4 Kilo", orders: 112, gmv: 52000 },
-  { campus: "AAU 5 Kilo (AAiT)", orders: 94, gmv: 44000 },
-  { campus: "AAU 6 Kilo", orders: 68, gmv: 28000 },
-  { campus: "ASTU Main", orders: 48, gmv: 18500 },
-  { campus: "HU Main", orders: 20, gmv: 5750 },
+  { campus: "Wollo University (KIOT Campus)", orders: 342, gmv: 148250 },
 ];
 
 const weeklyEscrow = [

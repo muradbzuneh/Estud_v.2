@@ -9,6 +9,7 @@ import {
   TextInput,
   ActivityIndicator,
   Linking,
+  Modal,
 } from "react-native";
 import * as Animatable from "react-native-animatable";
 import {
@@ -27,10 +28,12 @@ import {
   Upload,
   Send,
   ExternalLink,
+  Trash2,
 } from "lucide-react-native";
 import { useApp } from "../context/AppContext";
 import { showSuccessToast, showInfoToast, showErrorToast } from "../utils/toast";
 import { pickImageFromDevice } from "../utils/imagePicker";
+import { raiseDisputeMobile } from "../utils/api";
 
 export function ActivityScreen() {
   const {
@@ -46,6 +49,13 @@ export function ActivityScreen() {
     submitExchangeFee,
     initiateExchangeFeeTxsure,
     syncTxsurePayment,
+    deleteMyListing,
+    clearNonPendingListings,
+    deleteMyOrder,
+    clearNonPendingOrders,
+    refreshLiveOrders,
+    deleteMyExchange,
+    clearNonPendingExchanges,
     setActiveTab,
     colors,
     t,
@@ -82,15 +92,58 @@ export function ActivityScreen() {
   const displayedOrdersList = showAllOrders ? displayOrders : displayOrders.slice(0, 3);
   const displayedSellerOrders = showAllSellerOrders ? sellerOrders : sellerOrders.slice(0, 3);
 
-  const handleConfirmInspection = (orderId: string, orderNumber: string) => {
-    completeOrder(orderId);
+  const isListingDeletable = (status?: string) =>
+    !["DRAFT", "PENDING_VALUATION", "VALUED", "ACCEPTED_AWAITING_FEE", "FEE_SUBMITTED"].includes(
+      status || ""
+    );
+  const isExchangeDeletable = (status?: string) =>
+    ["REJECTED", "CANCELLED", "COMPLETED", "HANDOVER_COMPLETED"].includes(status || "");
+  const isSellerOrderDeletable = (so: any) =>
+    ["COMPLETED", "DELIVERED", "SELLER_REJECTED", "CANCELLED", "REFUNDED"].includes(so?.status) ||
+    so?.payments?.[0]?.status === "REJECTED";
+
+  const deletableListingsCount = visibleListings.filter((l) => isListingDeletable(l.status)).length;
+  const deletableExchangesCount = visibleExchanges.filter((e) => isExchangeDeletable(e.status)).length;
+  const deletableOrdersCount = displayOrders.filter(
+    (o) => o.status === "completed" || o.status === "rejected"
+  ).length;
+  const deletableSellerOrdersCount = sellerOrders.filter(isSellerOrderDeletable).length;
+
+  const handleConfirmInspection = (orderId: string, _orderNumber: string, handoverPin?: string) => {
+    completeOrder(orderId, handoverPin);
   };
 
-  const handleDispute = (orderNumber: string) => {
-    showInfoToast(
-      language === "am" ? "የገዢ ዋስትና" : "Buyer Protection",
-      `Order ${orderNumber} is under buyer protection. Contact campus desk.`
-    );
+  const [disputeTarget, setDisputeTarget] = useState<{ orderId: string; orderNumber: string } | null>(null);
+  const [disputeReason, setDisputeReason] = useState<"DAMAGED_ITEM" | "WRONG_ITEM" | "UNDELIVERED" | "FRAUD_SUSPECTED" | "OTHER">("DAMAGED_ITEM");
+  const [disputeDescription, setDisputeDescription] = useState("");
+  const [isSubmittingDispute, setIsSubmittingDispute] = useState(false);
+
+  const handleDispute = (orderId: string, orderNumber: string) => {
+    setDisputeTarget({ orderId, orderNumber });
+    setDisputeDescription("");
+  };
+
+  const handleSubmitDispute = async () => {
+    if (!disputeTarget || disputeDescription.trim().length < 10) {
+      showErrorToast("Details Required", "Please describe the issue (at least 10 characters).");
+      return;
+    }
+    setIsSubmittingDispute(true);
+    try {
+      await raiseDisputeMobile({
+        orderId: disputeTarget.orderId,
+        reason: disputeReason,
+        description: disputeDescription.trim(),
+      });
+      showSuccessToast("Dispute Opened", `Dispute submitted for ${disputeTarget.orderNumber}. Escrow is paused.`);
+      setDisputeTarget(null);
+      setDisputeDescription("");
+      await refreshLiveOrders();
+    } catch (err: any) {
+      showErrorToast("Dispute Failed", err?.message || "Could not open dispute.");
+    } finally {
+      setIsSubmittingDispute(false);
+    }
   };
 
   return (
@@ -210,6 +263,28 @@ export function ActivityScreen() {
           </Animatable.View>
         ) : (
           <>
+            {deletableListingsCount > 0 && (
+              <View style={styles.clearBarRow}>
+                <Text style={[styles.clearBarHint, { color: colors.textMuted }]}>
+                  {visibleListings.length} total &bull; {deletableListingsCount} removable
+                </Text>
+                <TouchableOpacity
+                  onPress={() =>
+                    clearNonPendingListings().catch((err: any) =>
+                      showErrorToast("Clear Failed", err?.message || "Could not clear listings.")
+                    )
+                  }
+                  style={styles.clearAllBtn}
+                >
+                  <Trash2 size={12} color="#EF4444" />
+                  <Text style={styles.clearAllBtnText}>
+                    {language === "am"
+                      ? `ያልተጠበቁትን አጥፋ (${deletableListingsCount})`
+                      : `Clear History (${deletableListingsCount})`}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
             {displayedListings.map((item, idx) => {
               const isApproved = item.status === "APPROVED";
               const isRejected = item.status === "REJECTED" || item.status === "ARCHIVED";
@@ -223,6 +298,10 @@ export function ActivityScreen() {
                 !isPaidViaTxsure &&
                 feeDue > 0 &&
                 Boolean(item.gatewayCheckoutUrl || item.gatewayPaymentId);
+              const shortCampus = (item.location || "KIOT Campus").split("(")[0].trim();
+              const isGenericAcceptedNote =
+                isAwaitingFee &&
+                Boolean(item.adminFeedback?.toLowerCase().includes("accepted online"));
               return (
                 <Animatable.View
                   key={item.id}
@@ -263,23 +342,39 @@ export function ActivityScreen() {
                           : isRejected
                           ? t.rejectedLabel
                           : isAwaitingFee
-                          ? `Pay Fee: ETB ${feeDue.toFixed(2)}`
+                          ? "Awaiting Fee"
                           : isPaidViaTxsure
-                          ? "Fee Paid • In Admin Review"
+                          ? "Fee Paid • In Review"
                           : isFeeSubmitted
                           ? "Confirming Payment"
                           : t.pendingAdminLabel}
                       </Text>
                     </View>
-                    <View style={{ alignItems: "flex-end" }}>
-                      <Text style={[styles.orderTime, { color: colors.textMuted }]}>{item.location}</Text>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                      <Text numberOfLines={1} style={[styles.orderTime, { color: colors.textMuted }]}>
+                        {shortCampus}
+                      </Text>
+                      {isListingDeletable(item.status) && (
+                        <TouchableOpacity
+                          onPress={() =>
+                            deleteMyListing(item.id).catch((err: any) =>
+                              showErrorToast("Delete Failed", err?.message || "Could not delete listing.")
+                            )
+                          }
+                          style={styles.singleDeleteBtn}
+                        >
+                          <Trash2 size={13} color="#EF4444" />
+                        </TouchableOpacity>
+                      )}
                     </View>
                   </View>
 
                   <View style={styles.productRow}>
                     <Image source={{ uri: item.imageUrl }} style={styles.productThumb} />
                     <View style={styles.productInfo}>
-                      <Text style={[styles.productTitle, { color: colors.textPrimary }]}>{item.title}</Text>
+                      <Text numberOfLines={1} style={[styles.productTitle, { color: colors.textPrimary }]}>
+                        {item.title}
+                      </Text>
                       <Text style={[styles.priceTag, { color: colors.primary }]}>
                         ETB {item.price.toLocaleString()}
                       </Text>
@@ -348,15 +443,16 @@ export function ActivityScreen() {
 
                 {isAwaitingFee && (
                   <View style={styles.dividerSection}>
-                    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={{ fontSize: 12, color: colors.textSecondary, lineHeight: 17 }}>
-                          <Text style={{ fontWeight: "800", color: "#059669" }}>
-                            Posting Fee Due (ETB {feeDue.toFixed(2)}):{" "}
-                          </Text>
-                          Pay via TXSure (Telebirr / CBE / Awash) to publish live.
-                        </Text>
-                      </View>
+                    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+                      <Text style={{ fontSize: 12, fontWeight: "800", color: colors.textPrimary }}>
+                        Posting Fee: <Text style={{ color: "#059669" }}>ETB {feeDue.toFixed(2)}</Text>
+                      </Text>
+                      <Text style={{ fontSize: 10.5, color: colors.textMuted }}>
+                        Required to publish live
+                      </Text>
+                    </View>
+
+                    <View style={{ flexDirection: "row", gap: 8 }}>
                       <TouchableOpacity
                         disabled={isSubmittingFee}
                         onPress={async () => {
@@ -375,36 +471,48 @@ export function ActivityScreen() {
                           }
                         }}
                         style={{
+                          flex: 1.25,
                           backgroundColor: "#059669",
-                          paddingHorizontal: 12,
-                          paddingVertical: 7,
+                          paddingHorizontal: 10,
+                          paddingVertical: 9,
                           borderRadius: 999,
                           flexDirection: "row",
                           alignItems: "center",
-                          gap: 4,
+                          justifyContent: "center",
+                          gap: 5,
                         }}
                       >
-                        <ExternalLink size={12} color="#FFFFFF" />
+                        <ShieldCheck size={13} color="#FFFFFF" />
                         <Text style={{ fontSize: 11, fontWeight: "800", color: "#FFFFFF" }}>
-                          {isSubmittingFee ? "Opening..." : "Pay via TXSure"}
+                          {isSubmittingFee ? "Opening..." : "TXSure (Recommended)"}
                         </Text>
                       </TouchableOpacity>
-                    </View>
 
-                    {(platformSettings?.enabledPaymentProviders?.includes("MANUAL_RECEIPT") ?? true) && (
-                      <TouchableOpacity
-                        onPress={() => {
-                          setPayingListingId(isPayOpen ? null : item.id);
-                          setFeeRef("");
-                          setFeeScreenshot(null);
-                        }}
-                        style={{ marginTop: 6, alignSelf: "flex-start" }}
-                      >
-                        <Text style={{ fontSize: 10, fontWeight: "700", color: colors.textSecondary }}>
-                          {isPayOpen ? "Hide manual receipt form" : "Or submit manual SMS receipt"}
-                        </Text>
-                      </TouchableOpacity>
-                    )}
+                      {(platformSettings?.enabledPaymentProviders?.includes("MANUAL_RECEIPT") ?? true) && (
+                        <TouchableOpacity
+                          onPress={() => {
+                            setPayingListingId(isPayOpen ? null : item.id);
+                            setFeeRef("");
+                            setFeeScreenshot(null);
+                          }}
+                          style={{
+                            flex: 1,
+                            backgroundColor: isPayOpen ? "#FFF7ED" : "#F3F5F9",
+                            borderWidth: 1,
+                            borderColor: isPayOpen ? colors.primary : colors.border,
+                            paddingHorizontal: 10,
+                            paddingVertical: 9,
+                            borderRadius: 999,
+                            alignItems: "center",
+                            justifyContent: "center",
+                          }}
+                        >
+                          <Text style={{ fontSize: 11, fontWeight: "700", color: isPayOpen ? colors.primary : colors.textPrimary }}>
+                            {isPayOpen ? "Close Manual" : "Manual Transfer"}
+                          </Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
 
                     {isPayOpen && (
                       <View style={{ marginTop: 10, gap: 8 }}>
@@ -428,10 +536,19 @@ export function ActivityScreen() {
                           ))}
                         </View>
 
+                        <Text style={{ fontSize: 11, color: colors.textSecondary, paddingHorizontal: 4 }}>
+                          Transfer to{" "}
+                          <Text style={{ fontWeight: "800", color: colors.textPrimary }}>
+                            {feeChannel === "TELEBIRR"
+                              ? platformSettings?.telebirrAccount || "+251911002233"
+                              : platformSettings?.cbeAccount || "1000234567891"}
+                          </Text>
+                        </Text>
+
                         <TextInput
                           value={feeRef}
                           onChangeText={setFeeRef}
-                          placeholder="SMS Transaction Reference (e.g. 7GA829104)"
+                          placeholder="Transfer Reference Code (e.g. 7GA829104)"
                           placeholderTextColor={colors.textMuted}
                           style={{
                             backgroundColor: "#F3F5F9",
@@ -470,7 +587,7 @@ export function ActivityScreen() {
                             disabled={isSubmittingFee}
                             onPress={async () => {
                               if (!feeRef.trim() || feeRef.trim().length < 2) {
-                                showErrorToast("Reference Required", "Enter SMS transaction reference code.");
+                                showErrorToast("Reference Required", "Enter transfer reference code.");
                                 return;
                               }
                               setIsSubmittingFee(true);
@@ -518,11 +635,11 @@ export function ActivityScreen() {
                   </View>
                 )}
 
-                {item.adminFeedback ? (
+                {item.adminFeedback && !isGenericAcceptedNote ? (
                   <View style={styles.dividerSection}>
-                    <Text style={{ fontSize: 12, lineHeight: 17, color: colors.textSecondary }}>
+                    <Text style={{ fontSize: 11.5, lineHeight: 16, color: colors.textSecondary }}>
                       <Text style={{ fontWeight: "800", color: isRejected ? "#EF4444" : "#059669" }}>
-                        {language === "am" ? "የአድሚን መልስ: " : "Admin Feedback: "}
+                        {language === "am" ? "የአድሚን መልስ: " : "Note: "}
                       </Text>
                       {item.adminFeedback}
                     </Text>
@@ -574,6 +691,23 @@ export function ActivityScreen() {
           </Animatable.View>
         ) : (
           <>
+            {deletableExchangesCount > 0 && (
+              <TouchableOpacity
+                onPress={() =>
+                  clearNonPendingExchanges().catch((err: any) =>
+                    showErrorToast("Clear Failed", err?.message || "Could not clear swaps.")
+                  )
+                }
+                style={styles.clearAllBtn}
+              >
+                <Trash2 size={13} color="#EF4444" />
+                <Text style={styles.clearAllBtnText}>
+                  {language === "am"
+                    ? `የተጠናቀቁ እና የተመለሱትን አጥፋ (${deletableExchangesCount})`
+                    : `Clear Done & Rejected (${deletableExchangesCount})`}
+                </Text>
+              </TouchableOpacity>
+            )}
             {displayedExchanges.map((ex, idx) => {
               const isPending = ex.status === "PROPOSED";
               const isRejected = ex.status === "REJECTED" || ex.status === "CANCELLED";
@@ -593,40 +727,54 @@ export function ActivityScreen() {
                     </Text>
                     <Text style={[styles.orderTime, { color: colors.textMuted }]}>{ex.createdAt}</Text>
                   </View>
-                  <View
-                    style={[
-                      styles.statusBadge,
-                      isDone
-                        ? { backgroundColor: "rgba(16, 185, 129, 0.15)", borderColor: "#10B981" }
-                        : isRejected
-                        ? { backgroundColor: "rgba(239, 68, 68, 0.15)", borderColor: "#EF4444" }
-                        : isPending
-                        ? { backgroundColor: "rgba(249, 115, 22, 0.15)", borderColor: "#F97316" }
-                        : { backgroundColor: colors.cobaltLight, borderColor: colors.cobalt },
-                    ]}
-                  >
-                    <Text
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                    <View
                       style={[
-                        styles.statusBadgeText,
-                        {
-                          color: isDone
-                            ? "#10B981"
-                            : isRejected
-                            ? "#EF4444"
-                            : isPending
-                            ? "#F97316"
-                            : colors.cobalt,
-                        },
+                        styles.statusBadge,
+                        isDone
+                          ? { backgroundColor: "rgba(16, 185, 129, 0.15)", borderColor: "#10B981" }
+                          : isRejected
+                          ? { backgroundColor: "rgba(239, 68, 68, 0.15)", borderColor: "#EF4444" }
+                          : isPending
+                          ? { backgroundColor: "rgba(249, 115, 22, 0.15)", borderColor: "#F97316" }
+                          : { backgroundColor: colors.cobaltLight, borderColor: colors.cobalt },
                       ]}
                     >
-                      {isPending
-                        ? t.pendingAdminLabel
-                        : isDone
-                        ? (language === "am" ? "ልውውጥ ተጠናቋል" : "Swap Completed")
-                        : isRejected
-                        ? t.rejectedLabel
-                        : `${t.approvedLiveLabel} (${ex.status})`}
-                    </Text>
+                      <Text
+                        style={[
+                          styles.statusBadgeText,
+                          {
+                            color: isDone
+                              ? "#10B981"
+                              : isRejected
+                              ? "#EF4444"
+                              : isPending
+                              ? "#F97316"
+                              : colors.cobalt,
+                          },
+                        ]}
+                      >
+                        {isPending
+                          ? t.pendingAdminLabel
+                          : isDone
+                          ? (language === "am" ? "ልውውጥ ተጠናቋል" : "Swap Completed")
+                          : isRejected
+                          ? t.rejectedLabel
+                          : `${t.approvedLiveLabel} (${ex.status})`}
+                      </Text>
+                    </View>
+                    {isExchangeDeletable(ex.status) && (
+                      <TouchableOpacity
+                        onPress={() =>
+                          deleteMyExchange(ex.id).catch((err: any) =>
+                            showErrorToast("Delete Failed", err?.message || "Could not delete swap.")
+                          )
+                        }
+                        style={styles.singleDeleteBtn}
+                      >
+                        <Trash2 size={13} color="#EF4444" />
+                      </TouchableOpacity>
+                    )}
                   </View>
                 </View>
 
@@ -665,10 +813,10 @@ export function ActivityScreen() {
 
                 {ex.status === "PAYMENT_PENDING" && (
                   <View style={styles.dividerSection}>
-                    <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                      <Text style={{ fontSize: 12, fontWeight: "800", color: "#2563EB", flex: 1 }}>
-                        Exchange Fee Due (TXSure)
-                      </Text>
+                    <Text style={{ fontSize: 11.5, fontWeight: "800", color: colors.textPrimary, marginBottom: 8 }}>
+                      Exchange Fee Payment
+                    </Text>
+                    <View style={{ flexDirection: "row", gap: 8 }}>
                       <TouchableOpacity
                         disabled={isSubmittingExFee}
                         onPress={async () => {
@@ -685,31 +833,43 @@ export function ActivityScreen() {
                           }
                         }}
                         style={{
+                          flex: 1.25,
                           backgroundColor: "#2563EB",
-                          paddingHorizontal: 12,
-                          paddingVertical: 6,
+                          paddingHorizontal: 10,
+                          paddingVertical: 9,
                           borderRadius: 999,
                           flexDirection: "row",
                           alignItems: "center",
-                          gap: 4,
+                          justifyContent: "center",
+                          gap: 5,
                         }}
                       >
-                        <ExternalLink size={11} color="#FFFFFF" />
-                        <Text style={{ fontSize: 10, fontWeight: "800", color: "#FFFFFF" }}>
-                          {isSubmittingExFee ? "Opening..." : "Pay via TXSure"}
+                        <ShieldCheck size={12} color="#FFFFFF" />
+                        <Text style={{ fontSize: 10.5, fontWeight: "800", color: "#FFFFFF" }}>
+                          {isSubmittingExFee ? "Opening..." : "TXSure (Recommended)"}
                         </Text>
                       </TouchableOpacity>
+                      {(platformSettings?.enabledPaymentProviders?.includes("MANUAL_RECEIPT") ?? true) && (
+                        <TouchableOpacity
+                          onPress={() => setPayingExchangeId(payingExchangeId === ex.id ? null : ex.id)}
+                          style={{
+                            flex: 1,
+                            backgroundColor: payingExchangeId === ex.id ? "#EFF6FF" : "#F3F5F9",
+                            borderWidth: 1,
+                            borderColor: payingExchangeId === ex.id ? "#2563EB" : colors.border,
+                            paddingHorizontal: 10,
+                            paddingVertical: 9,
+                            borderRadius: 999,
+                            alignItems: "center",
+                            justifyContent: "center",
+                          }}
+                        >
+                          <Text style={{ fontSize: 10.5, fontWeight: "700", color: payingExchangeId === ex.id ? "#2563EB" : colors.textPrimary }}>
+                            {payingExchangeId === ex.id ? "Close Manual" : "Manual Transfer"}
+                          </Text>
+                        </TouchableOpacity>
+                      )}
                     </View>
-                    {(platformSettings?.enabledPaymentProviders?.includes("MANUAL_RECEIPT") ?? true) && (
-                      <TouchableOpacity
-                        onPress={() => setPayingExchangeId(payingExchangeId === ex.id ? null : ex.id)}
-                        style={{ marginTop: 6, alignSelf: "flex-start" }}
-                      >
-                        <Text style={{ fontSize: 10, fontWeight: "700", color: colors.textSecondary }}>
-                          {payingExchangeId === ex.id ? "Hide manual receipt form" : "Or submit manual SMS receipt"}
-                        </Text>
-                      </TouchableOpacity>
-                    )}
                     {payingExchangeId === ex.id && (
                       <View style={{ marginTop: 8, gap: 6 }}>
                         <View style={{ flexDirection: "row", gap: 6 }}>
@@ -822,6 +982,23 @@ export function ActivityScreen() {
             </Animatable.View>
           ) : (
             <>
+              {deletableOrdersCount > 0 && (
+                <TouchableOpacity
+                  onPress={() =>
+                    clearNonPendingOrders("BUYER").catch((err: any) =>
+                      showErrorToast("Clear Failed", err?.message || "Could not clear orders.")
+                    )
+                  }
+                  style={styles.clearAllBtn}
+                >
+                  <Trash2 size={13} color="#EF4444" />
+                  <Text style={styles.clearAllBtnText}>
+                    {language === "am"
+                      ? `የተጠናቀቁ እና የተመለሱትን አጥፋ (${deletableOrdersCount})`
+                      : `Clear Done & Rejected (${deletableOrdersCount})`}
+                  </Text>
+                </TouchableOpacity>
+              )}
               {displayedOrdersList.map((order, idx) => {
             const isCompleted = order.status === "completed";
             const isRejected = order.status === "rejected";
@@ -842,42 +1019,56 @@ export function ActivityScreen() {
                       {order.createdAt}
                     </Text>
                   </View>
-                <View
-                  style={[
-                    styles.statusBadge,
-                    isCompleted
-                      ? { backgroundColor: "#ECFDF5", borderColor: "#A7F3D0" }
-                      : isRejected
-                      ? { backgroundColor: "#FEF2F2", borderColor: "#EF4444" }
-                      : order.status === "payment_pending"
-                      ? { backgroundColor: "#FEF3C7", borderColor: "#F59E0B" }
-                      : { backgroundColor: colors.primaryLight, borderColor: colors.primary },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.statusBadgeText,
-                      {
-                        color: isCompleted
-                          ? "#10B981"
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                    <View
+                      style={[
+                        styles.statusBadge,
+                        isCompleted
+                          ? { backgroundColor: "#ECFDF5", borderColor: "#A7F3D0" }
                           : isRejected
-                          ? "#EF4444"
+                          ? { backgroundColor: "#FEF2F2", borderColor: "#EF4444" }
                           : order.status === "payment_pending"
-                          ? "#D97706"
-                          : colors.primary,
-                      },
-                    ]}
-                  >
-                    {isCompleted
-                      ? (language === "am" ? "ተጠናቋል" : "Completed")
-                      : isRejected
-                      ? t.rejectedLabel
-                      : order.status === "payment_pending"
-                      ? t.pendingAdminLabel
-                      : (language === "am" ? "ለመፈተሽ ዝግጁ" : "Ready for Pickup")}
-                  </Text>
+                          ? { backgroundColor: "#FEF3C7", borderColor: "#F59E0B" }
+                          : { backgroundColor: colors.primaryLight, borderColor: colors.primary },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.statusBadgeText,
+                          {
+                            color: isCompleted
+                              ? "#10B981"
+                              : isRejected
+                              ? "#EF4444"
+                              : order.status === "payment_pending"
+                              ? "#D97706"
+                              : colors.primary,
+                          },
+                        ]}
+                      >
+                        {isCompleted
+                          ? (language === "am" ? "ተጠናቋል" : "Completed")
+                          : isRejected
+                          ? t.rejectedLabel
+                          : order.status === "payment_pending"
+                          ? t.pendingAdminLabel
+                          : (language === "am" ? "ለመፈተሽ ዝግጁ" : "Ready for Pickup")}
+                      </Text>
+                    </View>
+                    {(isCompleted || isRejected) && (
+                      <TouchableOpacity
+                        onPress={() =>
+                          deleteMyOrder(order.id, "BUYER").catch((err: any) =>
+                            showErrorToast("Delete Failed", err?.message || "Could not delete order.")
+                          )
+                        }
+                        style={styles.singleDeleteBtn}
+                      >
+                        <Trash2 size={13} color="#EF4444" />
+                      </TouchableOpacity>
+                    )}
+                  </View>
                 </View>
-              </View>
 
               {/* Product Info */}
               <View style={styles.productRow}>
@@ -1006,7 +1197,7 @@ export function ActivityScreen() {
                 <View style={styles.actionBtnRow}>
                   {order.status === "ready_inspection" ? (
                     <TouchableOpacity
-                      onPress={() => handleConfirmInspection(order.id, order.orderNumber)}
+                      onPress={() => handleConfirmInspection(order.id, order.orderNumber, order.secretPin)}
                       activeOpacity={0.88}
                       style={[styles.confirmInspectBtn, { backgroundColor: colors.primary }]}
                     >
@@ -1028,7 +1219,7 @@ export function ActivityScreen() {
                   )}
 
                   <TouchableOpacity
-                    onPress={() => handleDispute(order.orderNumber)}
+                    onPress={() => handleDispute(order.id, order.orderNumber)}
                     style={styles.disputeBtn}
                   >
                     <AlertTriangle size={13} color="#EF4444" />
@@ -1060,9 +1251,26 @@ export function ActivityScreen() {
 
           {filter === "active" && sellerOrders.length > 0 && (
             <View style={{ marginTop: 12 }}>
-              <Text style={{ fontSize: 12, fontWeight: "800", color: colors.textSecondary, marginBottom: 8 }}>
-                INCOMING SALES ({sellerOrders.length})
-              </Text>
+              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+                <Text style={{ fontSize: 12, fontWeight: "800", color: colors.textSecondary }}>
+                  INCOMING SALES ({sellerOrders.length})
+                </Text>
+                {deletableSellerOrdersCount > 0 && (
+                  <TouchableOpacity
+                    onPress={() =>
+                      clearNonPendingOrders("SELLER").catch((err: any) =>
+                        showErrorToast("Clear Failed", err?.message || "Could not clear sales.")
+                      )
+                    }
+                    style={[styles.clearAllBtn, { marginBottom: 0, paddingVertical: 5, paddingHorizontal: 10 }]}
+                  >
+                    <Trash2 size={12} color="#EF4444" />
+                    <Text style={[styles.clearAllBtnText, { fontSize: 10 }]}>
+                      Clear ({deletableSellerOrdersCount})
+                    </Text>
+                  </TouchableOpacity>
+                )}
+              </View>
               {displayedSellerOrders.map((so: any) => (
                 <View
                   key={so.id}
@@ -1070,7 +1278,21 @@ export function ActivityScreen() {
                 >
                   <View style={styles.orderTopRow}>
                     <Text style={[styles.orderNumber, { color: colors.textPrimary }]}>{so.orderNumber}</Text>
-                    <Text style={{ fontSize: 11, fontWeight: "800", color: "#059669" }}>{so.status}</Text>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                      <Text style={{ fontSize: 11, fontWeight: "800", color: "#059669" }}>{so.status}</Text>
+                      {isSellerOrderDeletable(so) && (
+                        <TouchableOpacity
+                          onPress={() =>
+                            deleteMyOrder(so.id, "SELLER").catch((err: any) =>
+                              showErrorToast("Delete Failed", err?.message || "Could not delete sale.")
+                            )
+                          }
+                          style={styles.singleDeleteBtn}
+                        >
+                          <Trash2 size={13} color="#EF4444" />
+                        </TouchableOpacity>
+                      )}
+                    </View>
                   </View>
                   <Text style={[styles.productTitle, { color: colors.textPrimary }]}>
                     {so.product?.title || "Item"} — ETB {Number(so.itemValue || 0).toLocaleString()}
@@ -1079,7 +1301,10 @@ export function ActivityScreen() {
                     <Text style={{ fontWeight: "700" }}>Buyer: </Text>
                     {so.buyer?.profile?.fullName || so.buyer?.name || "Student Buyer"}
                   </Text>
-                  {!so.sellerHandoverConfirmed && so.status === "PAYMENT_VERIFIED" && (
+                  {!so.sellerHandoverConfirmed &&
+                    (so.status === "PAYMENT_VERIFIED" ||
+                      so.status === "IN_DELIVERY" ||
+                      so.status === "DELIVERED") && (
                     <TouchableOpacity
                       onPress={() => confirmSellerHandover(so.id)}
                       style={{
@@ -1117,6 +1342,79 @@ export function ActivityScreen() {
           )}
         </>
       )}
+
+      <Modal
+        visible={Boolean(disputeTarget)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setDisputeTarget(null)}
+      >
+        <View style={{ flex: 1, backgroundColor: "rgba(15,23,42,0.55)", justifyContent: "center", padding: 20 }}>
+          <View style={{ backgroundColor: colors.card, borderRadius: 20, padding: 18, borderWidth: 1, borderColor: colors.border }}>
+            <Text style={{ fontSize: 16, fontWeight: "800", color: colors.textPrimary, marginBottom: 4 }}>
+              {language === "am" ? "ችግር ሪፖርት ያድርጉ" : "Report Order Issue"}
+            </Text>
+            <Text style={{ fontSize: 11, color: colors.textSecondary, marginBottom: 12 }}>
+              Order {disputeTarget?.orderNumber} • Escrow payout will be paused during review.
+            </Text>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
+              {(["DAMAGED_ITEM", "WRONG_ITEM", "UNDELIVERED", "FRAUD_SUSPECTED", "OTHER"] as const).map((r) => (
+                <TouchableOpacity
+                  key={r}
+                  onPress={() => setDisputeReason(r)}
+                  style={{
+                    paddingHorizontal: 10,
+                    paddingVertical: 6,
+                    borderRadius: 999,
+                    backgroundColor: disputeReason === r ? colors.primary : colors.background,
+                    borderWidth: 1,
+                    borderColor: disputeReason === r ? colors.primary : colors.border,
+                  }}
+                >
+                  <Text style={{ fontSize: 10, fontWeight: "700", color: disputeReason === r ? "#FFF" : colors.textSecondary }}>
+                    {r.replace("_", " ")}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <TextInput
+              value={disputeDescription}
+              onChangeText={setDisputeDescription}
+              placeholder="Describe what happened (min 10 chars)..."
+              placeholderTextColor={colors.textMuted}
+              multiline
+              numberOfLines={3}
+              style={{
+                borderWidth: 1,
+                borderColor: colors.border,
+                borderRadius: 12,
+                padding: 10,
+                color: colors.textPrimary,
+                minHeight: 80,
+                textAlignVertical: "top",
+                marginBottom: 14,
+              }}
+            />
+            <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 10 }}>
+              <TouchableOpacity
+                onPress={() => setDisputeTarget(null)}
+                style={{ paddingHorizontal: 14, paddingVertical: 9, borderRadius: 999, backgroundColor: colors.background }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: "700", color: colors.textSecondary }}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={handleSubmitDispute}
+                disabled={isSubmittingDispute}
+                style={{ paddingHorizontal: 16, paddingVertical: 9, borderRadius: 999, backgroundColor: "#EF4444", opacity: isSubmittingDispute ? 0.6 : 1 }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: "800", color: "#FFF" }}>
+                  {isSubmittingDispute ? "Submitting..." : "Submit Dispute"}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
 }
@@ -1174,21 +1472,21 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   orderCard: {
-    borderRadius: 20,
+    borderRadius: 18,
     borderWidth: 1,
-    padding: 16,
-    marginBottom: 14,
+    padding: 14,
+    marginBottom: 12,
     shadowColor: "#0F172A",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
     shadowRadius: 6,
-    elevation: 2,
+    elevation: 1.5,
   },
   orderTopRow: {
     flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "flex-start",
-    marginBottom: 12,
+    alignItems: "center",
+    marginBottom: 10,
   },
   orderNumber: {
     fontSize: 14,
@@ -1210,13 +1508,15 @@ const styles = StyleSheet.create({
   },
   productRow: {
     flexDirection: "row",
+    alignItems: "center",
     gap: 12,
-    marginBottom: 12,
+    marginBottom: 4,
   },
   productThumb: {
-    width: 60,
-    height: 60,
+    width: 54,
+    height: 54,
     borderRadius: 12,
+    backgroundColor: "#F3F5F9",
   },
   productInfo: {
     flex: 1,
@@ -1403,5 +1703,39 @@ const styles = StyleSheet.create({
   viewMoreBtnText: {
     fontSize: 12,
     fontWeight: "800",
+  },
+  clearBarRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 10,
+  },
+  clearBarHint: {
+    fontSize: 11,
+    fontWeight: "600",
+  },
+  clearAllBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-end",
+    gap: 6,
+    backgroundColor: "#FEF2F2",
+    borderWidth: 1,
+    borderColor: "#FECACA",
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  clearAllBtnText: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: "#EF4444",
+  },
+  singleDeleteBtn: {
+    padding: 5,
+    borderRadius: 999,
+    backgroundColor: "#FEF2F2",
+    borderWidth: 1,
+    borderColor: "#FECACA",
   },
 });

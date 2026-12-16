@@ -18,7 +18,7 @@ export const exchangesRouter = router({
       return service.propose(ctx.user.id, input);
     }),
 
-  proposeMobile: publicProcedure
+  proposeMobile: protectedProcedure
     .input(
       z.object({
         requestedProductId: z.string().min(1),
@@ -37,15 +37,29 @@ export const exchangesRouter = router({
       const service = new ExchangesService(ctx.db);
       return service.proposeMobile({
         ...input,
-        requesterId: ctx.user?.id || input.requesterId,
+        requesterId: ctx.user.id,
       });
     }),
 
-  listMobileExchanges: publicProcedure
+  listMobileExchanges: protectedProcedure
     .input(z.object({ requesterId: z.string().optional() }).optional())
-    .query(async ({ ctx, input }) => {
+    .query(async ({ ctx }) => {
       const service = new ExchangesService(ctx.db);
-      return service.listMobileExchanges(ctx.user?.id || input?.requesterId);
+      return service.listMobileExchanges(ctx.user.id);
+    }),
+
+  deleteMyExchange: protectedProcedure
+    .input(z.object({ exchangeId: z.string().uuid(), userId: z.string().optional() }))
+    .mutation(async ({ ctx, input }) => {
+      const service = new ExchangesService(ctx.db);
+      return service.deleteMyExchange(ctx.user.id, input.exchangeId);
+    }),
+
+  clearNonPendingExchanges: protectedProcedure
+    .input(z.object({ userId: z.string().optional() }).optional())
+    .mutation(async ({ ctx }) => {
+      const service = new ExchangesService(ctx.db);
+      return service.clearNonPendingExchanges(ctx.user.id);
     }),
 
   respond: protectedProcedure
@@ -74,17 +88,17 @@ export const exchangesRouter = router({
       return service.adminModerate(ctx.user.id, input);
     }),
 
-  submitExchangeFeeProof: publicProcedure
+  submitExchangeFeeProof: protectedProcedure
     .input(submitExchangeFeeSchema)
     .mutation(async ({ ctx, input }) => {
       const service = new ExchangesService(ctx.db);
-      return service.submitExchangeFeeProof(ctx.user?.id || "", input);
+      return service.submitExchangeFeeProof(ctx.user.id, input);
     }),
 
-  initiateExchangeFeeCheckout: publicProcedure
+  initiateExchangeFeeCheckout: protectedProcedure
     .input(initiateExchangeFeeCheckoutSchema)
     .mutation(async ({ ctx, input }) => {
       const service = new ExchangesService(ctx.db);
-      return service.initiateExchangeFeeCheckout(ctx.user?.id || "", input);
+      return service.initiateExchangeFeeCheckout(ctx.user.id, input);
     }),
 });

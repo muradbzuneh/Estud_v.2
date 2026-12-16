@@ -39,31 +39,31 @@ async function seedMarketplace() {
   }
 
   // 3. Seed Institutions & Campuses if needed
-  let aau = await db.query.institutions.findFirst({
-    where: eq(institutions.shortCode, "AAU"),
+  let wu = await db.query.institutions.findFirst({
+    where: eq(institutions.shortCode, "WU"),
   });
-  if (!aau) {
-    [aau] = await db
+  if (!wu) {
+    [wu] = await db
       .insert(institutions)
       .values({
-        name: "Addis Ababa University",
-        shortCode: "AAU",
-        city: "Addis Ababa",
-        region: "Addis Ababa",
+        name: "Wollo University",
+        shortCode: "WU",
+        city: "Kombolcha",
+        region: "Amhara",
       })
       .returning();
   }
 
-  let fourKilo = await db.query.campuses.findFirst({
-    where: eq(campuses.name, "4 Kilo Science Campus"),
+  let kiotCampus = await db.query.campuses.findFirst({
+    where: eq(campuses.name, "KIOT Campus"),
   });
-  if (!fourKilo && aau) {
-    [fourKilo] = await db
+  if (!kiotCampus && wu) {
+    [kiotCampus] = await db
       .insert(campuses)
       .values({
-        institutionId: aau.id,
-        name: "4 Kilo Science Campus",
-        details: "Gate 1 Main Entrance",
+        institutionId: wu.id,
+        name: "KIOT Campus",
+        details: "KIOT Main Gate SafeTrade Hub",
       })
       .returning();
   }
@@ -81,7 +81,7 @@ async function seedMarketplace() {
     },
     {
       title: "Calculus Early Transcendentals (8th Edition)",
-      description: "Hardcover university calculus textbook by Stewart. Minimal highlighting, all pages and exercises intact. Used for AAU and ASTU Math 101/102.",
+      description: "Hardcover university calculus textbook by Stewart. Minimal highlighting, all pages and exercises intact. Used for Wollo University KIOT Math 101/102.",
       categorySlug: "books",
       condition: "GOOD" as const,
       price: "600.00",
@@ -146,8 +146,8 @@ async function seedMarketplace() {
           proposedPrice: item.price,
           approvedItemValue: item.price,
           status: item.status,
-          institutionId: aau?.id,
-          campusId: fourKilo?.id,
+          institutionId: wu?.id,
+          campusId: kiotCampus?.id,
           isExchangeEligible: true,
         })
         .returning();

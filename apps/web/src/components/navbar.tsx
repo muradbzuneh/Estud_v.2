@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import {
@@ -19,6 +19,8 @@ import { useLanguage } from "./language-context";
 import { LanguageToggle } from "./language-toggle";
 import { AuthModal } from "./auth-modal";
 import { useSession, signOut } from "@/lib/auth-client";
+import { trpc } from "@/trpc/client";
+import { SAMPLE_FEATURED_PRODUCTS } from "./featured-products";
 
 interface NavbarProps {
   onSearch?: (query: string) => void;
@@ -40,7 +42,92 @@ export function Navbar({
   const [searchQuery, setSearchQuery] = useState("");
   const [categoriesOpen, setCategoriesOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
+  const [wishlistOpen, setWishlistOpen] = useState(false);
+  const [likedIds, setLikedIds] = useState<string[]>([]);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+
+  useEffect(() => {
+    const syncLiked = () => {
+      try {
+        const raw =
+          localStorage.getItem("bekise_favorites") ||
+          localStorage.getItem("estud_favorites");
+        if (!raw) {
+          setLikedIds([]);
+          return;
+        }
+        const parsed = JSON.parse(raw) as Record<string, boolean>;
+        setLikedIds(Object.keys(parsed).filter((k) => Boolean(parsed[k])));
+      } catch {
+        setLikedIds([]);
+      }
+    };
+    syncLiked();
+    window.addEventListener("bekise:favorites-updated", syncLiked);
+    window.addEventListener("storage", syncLiked);
+    return () => {
+      window.removeEventListener("bekise:favorites-updated", syncLiked);
+      window.removeEventListener("storage", syncLiked);
+    };
+  }, []);
+
+  const dbProductsQuery = trpc.products.list.useQuery(
+    { limit: 50 },
+    { enabled: wishlistOpen || likedIds.length > 0 }
+  );
+
+  const likedProducts = React.useMemo(() => {
+    if (likedIds.length === 0) return [];
+    const likedSet = new Set(likedIds);
+    const dbItems = (dbProductsQuery.data?.items ?? []).map((prod: any) => ({
+      id: prod.id as string,
+      title: prod.title as string,
+      price: parseFloat(prod.publishedPrice || prod.approvedItemValue || prod.proposedPrice || "0"),
+      location: prod.campus?.name || "Wollo University (KIOT Campus)",
+      imageUrl:
+        prod.images?.[0]?.imageUrl ||
+        "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205480/estud/products/i1rk4m8ywq8mccyfzuv1.jpg",
+    }));
+    const pool = new Map<string, { id: string; title: string; price: number; location: string; imageUrl: string }>();
+    dbItems.forEach((p) => pool.set(p.id, p));
+    SAMPLE_FEATURED_PRODUCTS.forEach((p) => {
+      if (!pool.has(p.id)) {
+        pool.set(p.id, {
+          id: p.id,
+          title: p.title,
+          price: p.price,
+          location: p.location,
+          imageUrl: p.imageUrl,
+        });
+      }
+    });
+    return likedIds
+      .filter((id) => likedSet.has(id))
+      .map((id) => pool.get(id))
+      .filter((p): p is NonNullable<typeof p> => Boolean(p));
+  }, [likedIds, dbProductsQuery.data]);
+
+  const removeLikedItem = (id: string) => {
+    try {
+      const raw =
+        localStorage.getItem("bekise_favorites") ||
+        localStorage.getItem("estud_favorites") ||
+        "{}";
+      const parsed = JSON.parse(raw) as Record<string, boolean>;
+      delete parsed[id];
+      localStorage.setItem("bekise_favorites", JSON.stringify(parsed));
+      window.dispatchEvent(new Event("bekise:favorites-updated"));
+    } catch {}
+  };
+
+  const clearLikedItems = () => {
+    try {
+      localStorage.setItem("bekise_favorites", JSON.stringify({}));
+      window.dispatchEvent(new Event("bekise:favorites-updated"));
+    } catch {}
+  };
+
+  const effectiveWishlistCount = likedIds.length > 0 ? likedIds.length : wishlistCount;
 
   const isAdmin =
     session?.user &&
@@ -201,20 +288,106 @@ export function Navbar({
           <div className="flex items-center gap-2 sm:gap-2.5">
             <LanguageToggle />
 
-            {/* Wishlist */}
-            <button
-              type="button"
-              onClick={() => navigateToSection("products")}
-              aria-label="Wishlist"
-              className="relative hidden sm:flex h-8 w-8 items-center justify-center rounded-full border border-slate-200/80 bg-white text-slate-600 hover:border-[#F97316]/40 hover:text-[#F97316] transition cursor-pointer"
-            >
-              <Heart className="h-3.5 w-3.5" />
-              {wishlistCount > 0 && (
-                <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-[#F97316] text-[9px] font-bold text-white">
-                  {wishlistCount}
-                </span>
+            {/* Wishlist / Liked Products */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setWishlistOpen((prev) => !prev);
+                  setUserDropdownOpen(false);
+                  setCategoriesOpen(false);
+                }}
+                aria-label="Liked products"
+                className={`relative flex h-8 w-8 items-center justify-center rounded-full border transition cursor-pointer ${
+                  wishlistOpen || effectiveWishlistCount > 0
+                    ? "border-[#F97316]/40 bg-orange-50/60 text-[#F97316]"
+                    : "border-slate-200/80 bg-white text-slate-600 hover:border-[#F97316]/40 hover:text-[#F97316]"
+                }`}
+              >
+                <Heart className={`h-3.5 w-3.5 ${effectiveWishlistCount > 0 ? "fill-[#F97316]" : ""}`} />
+                {effectiveWishlistCount > 0 && (
+                  <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-[#F97316] text-[9px] font-bold text-white">
+                    {effectiveWishlistCount}
+                  </span>
+                )}
+              </button>
+
+              {wishlistOpen && (
+                <div
+                  onMouseLeave={() => setWishlistOpen(false)}
+                  className="absolute right-0 top-full mt-2 w-72 sm:w-80 rounded-2xl bg-white p-3 shadow-xl border border-slate-100 z-50 text-xs"
+                >
+                  <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-100">
+                    <span className="font-bold text-slate-900">
+                      Liked Products ({effectiveWishlistCount})
+                    </span>
+                    {likedIds.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={clearLikedItems}
+                        className="text-[11px] font-semibold text-rose-500 hover:underline cursor-pointer"
+                      >
+                        Clear all
+                      </button>
+                    )}
+                  </div>
+
+                  {likedProducts.length === 0 ? (
+                    <div className="py-6 text-center space-y-2">
+                      <Heart className="h-6 w-6 text-slate-300 mx-auto" />
+                      <p className="text-slate-500">No liked products yet.</p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setWishlistOpen(false);
+                          navigateToSection("products");
+                        }}
+                        className="text-[#F97316] font-bold hover:underline cursor-pointer"
+                      >
+                        Browse Marketplace
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="max-h-72 overflow-y-auto space-y-2 pr-0.5">
+                      {likedProducts.map((item) => (
+                        <div
+                          key={item.id}
+                          className="flex items-center gap-2.5 rounded-xl p-1.5 hover:bg-slate-50 transition"
+                        >
+                          <Link
+                            href={`/products/${item.id}`}
+                            onClick={() => setWishlistOpen(false)}
+                            className="flex items-center gap-2.5 flex-1 min-w-0"
+                          >
+                            <img
+                              src={item.imageUrl}
+                              alt={item.title}
+                              className="h-10 w-10 rounded-lg object-cover bg-slate-100 shrink-0"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <p className="font-semibold text-slate-900 truncate">
+                                {item.title}
+                              </p>
+                              <p className="text-[11px] text-slate-500 truncate">
+                                ETB {item.price.toLocaleString()} · {item.location}
+                              </p>
+                            </div>
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={() => removeLikedItem(item.id)}
+                            aria-label={`Remove ${item.title} from liked products`}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 transition cursor-pointer shrink-0"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               )}
-            </button>
+            </div>
 
             {/* Sell CTA */}
             <Link

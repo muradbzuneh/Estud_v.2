@@ -20,6 +20,12 @@ import {
 } from "@estud/db";
 import { recordAuditLog } from "../../core/audit";
 import { resolveRealAdminId, resolveRealStudentId } from "../../core/admin-resolver";
+import {
+  ACTIVITY_DISMISS_ACTIONS,
+  dismissActivityIds,
+  getDismissedActivityIds,
+  isExchangePending,
+} from "../../core/activity-retention";
 import { cloudinary } from "../../core/cloudinary";
 import { calculateCustomFee, getPlatformSettings } from "../../core/fee-engine";
 import { createTxsureCheckoutSession } from "../../core/txsure";
@@ -130,51 +136,54 @@ export class ExchangesService {
   async proposeMobile(input: ProposeMobileExchangeInput) {
     const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-    // 1. Resolve requester student user
-    let requesterId = input.requesterId;
-    let existingUser =
-      requesterId && UUID_REGEX.test(requesterId)
-        ? await this.db.query.users.findFirst({ where: eq(users.id, requesterId) })
-        : requesterId
-        ? await this.db.query.users.findFirst({ where: eq(users.id, requesterId) })
-        : null;
+    // 1. Resolve authenticated requester student user strictly
+    const requesterId = input.requesterId;
+    const existingUser = requesterId
+      ? await this.db.query.users.findFirst({ where: eq(users.id, requesterId) })
+      : null;
 
-    if (!existingUser) {
-      existingUser =
-        (await this.db.query.users.findFirst({
-          where: or(
-            ilike(users.email, "%muradbzuneh%"),
-            ilike(users.email, "%student%"),
-            ilike(users.name, "%Murad%")
-          ),
-        })) || (await this.db.query.users.findFirst());
-      requesterId = existingUser?.id;
-    }
-
-    if (!requesterId) {
+    if (!requesterId || !existingUser) {
       throw new TRPCError({
-        code: "BAD_REQUEST",
-        message: "No active student user found in database.",
+        code: "UNAUTHORIZED",
+        message: "Please sign in with your student account to propose an exchange.",
       });
     }
 
-    // 2. Resolve requested product
-    let requestedProduct =
-      input.requestedProductId && UUID_REGEX.test(input.requestedProductId)
-        ? await this.db.query.products.findFirst({
-            where: eq(products.id, input.requestedProductId),
-          })
-        : null;
-
-    if (!requestedProduct) {
-      requestedProduct =
-        (await this.db.query.products.findFirst({
-          where: eq(products.status, "APPROVED"),
-        })) || (await this.db.query.products.findFirst());
+    // 2. Resolve requested product strictly
+    if (!input.requestedProductId || !UUID_REGEX.test(input.requestedProductId)) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "A valid product ID is required to propose an exchange.",
+      });
     }
+
+    const requestedProduct = await this.db.query.products.findFirst({
+      where: eq(products.id, input.requestedProductId),
+    });
 
     if (!requestedProduct) {
       throw new TRPCError({ code: "NOT_FOUND", message: "Requested product not found." });
+    }
+
+    if (requestedProduct.status !== "APPROVED") {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "The requested item is not currently available for exchange.",
+      });
+    }
+
+    if (!requestedProduct.isExchangeEligible) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "The requested item is not open for exchange.",
+      });
+    }
+
+    if (requestedProduct.sellerId === requesterId) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "You cannot propose an exchange for your own listing.",
+      });
     }
 
     // 3. Resolve or create offered product (requires Admin activation)
@@ -349,20 +358,25 @@ export class ExchangesService {
 
     if (!resolvedId) return [];
 
-    return this.db.query.exchanges.findMany({
-      where: or(
-        eq(exchanges.requesterId, resolvedId),
-        eq(exchanges.receiverId, resolvedId)
-      ),
-      limit: 100,
-      orderBy: [desc(exchanges.createdAt)],
-      with: {
-        offeredProduct: { with: { images: true, campus: true } },
-        requestedProduct: { with: { images: true, campus: true } },
-        requester: { with: { profile: true } },
-        receiver: { with: { profile: true } },
-      },
-    });
+    const [rows, dismissedIds] = await Promise.all([
+      this.db.query.exchanges.findMany({
+        where: or(
+          eq(exchanges.requesterId, resolvedId),
+          eq(exchanges.receiverId, resolvedId)
+        ),
+        limit: 100,
+        orderBy: [desc(exchanges.createdAt)],
+        with: {
+          offeredProduct: { with: { images: true, campus: true } },
+          requestedProduct: { with: { images: true, campus: true } },
+          requester: { with: { profile: true } },
+          receiver: { with: { profile: true } },
+        },
+      }),
+      getDismissedActivityIds(this.db, resolvedId, ACTIVITY_DISMISS_ACTIONS.EXCHANGE),
+    ]);
+
+    return rows.filter((r) => !dismissedIds.has(r.id));
   }
 
   async respond(receiverId: string, input: z.infer<typeof respondExchangeSchema>) {
@@ -378,28 +392,105 @@ export class ExchangesService {
       throw new TRPCError({ code: "FORBIDDEN", message: "Only the receiver can respond." });
     }
 
+    if (exchange.status !== "PROPOSED") {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "This exchange proposal has already been responded to.",
+      });
+    }
+
     const newStatus = input.accept ? "ACCEPTED" : "REJECTED";
 
     await this.db
       .update(exchanges)
-      .set({ status: newStatus })
+      .set({ status: newStatus, updatedAt: new Date() })
       .where(eq(exchanges.id, exchange.id));
+
+    await recordAuditLog({
+      db: this.db,
+      actorId: receiverId,
+      action: input.accept ? "EXCHANGE_ACCEPTED_BY_RECEIVER" : "EXCHANGE_REJECTED_BY_RECEIVER",
+      targetType: "order",
+      targetId: exchange.id,
+      metadata: { newStatus },
+    });
 
     return { status: newStatus };
   }
 
   async listMyExchanges(userId: string) {
-    return this.db.query.exchanges.findMany({
-      where: or(
-        eq(exchanges.requesterId, userId),
-        eq(exchanges.receiverId, userId)
+    const [rows, dismissedIds] = await Promise.all([
+      this.db.query.exchanges.findMany({
+        where: or(
+          eq(exchanges.requesterId, userId),
+          eq(exchanges.receiverId, userId)
+        ),
+        orderBy: [desc(exchanges.createdAt)],
+        with: {
+          offeredProduct: { with: { images: true } },
+          requestedProduct: { with: { images: true } },
+        },
+      }),
+      getDismissedActivityIds(this.db, userId, ACTIVITY_DISMISS_ACTIONS.EXCHANGE),
+    ]);
+    return rows.filter((r) => !dismissedIds.has(r.id));
+  }
+
+  async deleteMyExchange(userId: string | undefined, exchangeId: string) {
+    const resolvedId = await resolveRealStudentId(this.db, userId);
+    const exchange = await this.db.query.exchanges.findFirst({
+      where: and(
+        eq(exchanges.id, exchangeId),
+        or(eq(exchanges.requesterId, resolvedId), eq(exchanges.receiverId, resolvedId))
       ),
-      orderBy: [desc(exchanges.createdAt)],
-      with: {
-        offeredProduct: { with: { images: true } },
-        requestedProduct: { with: { images: true } },
-      },
     });
+
+    if (!exchange) {
+      throw new TRPCError({ code: "NOT_FOUND", message: "Exchange proposal not found." });
+    }
+
+    if (isExchangePending(exchange.status)) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "Pending or active exchange proposals cannot be deleted.",
+      });
+    }
+
+    await dismissActivityIds(
+      this.db,
+      resolvedId,
+      ACTIVITY_DISMISS_ACTIONS.EXCHANGE,
+      "order",
+      [exchange.id]
+    );
+    return { success: true, id: exchange.id };
+  }
+
+  async clearNonPendingExchanges(userId?: string) {
+    const resolvedId = await resolveRealStudentId(this.db, userId);
+    const [rows, dismissedIds] = await Promise.all([
+      this.db.query.exchanges.findMany({
+        where: or(
+          eq(exchanges.requesterId, resolvedId),
+          eq(exchanges.receiverId, resolvedId)
+        ),
+        columns: { id: true, status: true },
+      }),
+      getDismissedActivityIds(this.db, resolvedId, ACTIVITY_DISMISS_ACTIONS.EXCHANGE),
+    ]);
+
+    const targets = rows
+      .filter((r) => !dismissedIds.has(r.id) && !isExchangePending(r.status))
+      .map((r) => r.id);
+
+    const deletedCount = await dismissActivityIds(
+      this.db,
+      resolvedId,
+      ACTIVITY_DISMISS_ACTIONS.EXCHANGE,
+      "order",
+      targets
+    );
+    return { success: true, deletedCount };
   }
 
   async adminList(input: z.infer<typeof adminListExchangesFilterSchema>) {
@@ -545,6 +636,20 @@ export class ExchangesService {
       throw new TRPCError({ code: "NOT_FOUND", message: "Exchange not found." });
     }
 
+    if (exchange.requesterId !== resolvedUserId && exchange.receiverId !== resolvedUserId) {
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message: "You are not a party to this exchange.",
+      });
+    }
+
+    if (exchange.status !== "ACCEPTED" && exchange.status !== "PAYMENT_PENDING") {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "Exchange must be accepted before submitting the exchange fee.",
+      });
+    }
+
     const settings = await getPlatformSettings(this.db);
     const amountDue = Number(exchange.estudFee || 0);
     const paymentReference = `EST-EXF-${Date.now().toString(36).toUpperCase()}`;
@@ -603,6 +708,20 @@ export class ExchangesService {
 
     if (!exchange) {
       throw new TRPCError({ code: "NOT_FOUND", message: "Exchange not found." });
+    }
+
+    if (exchange.requesterId !== resolvedUserId && exchange.receiverId !== resolvedUserId) {
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message: "You are not a party to this exchange.",
+      });
+    }
+
+    if (exchange.status !== "ACCEPTED" && exchange.status !== "PAYMENT_PENDING") {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "Exchange must be accepted before paying the exchange fee.",
+      });
     }
 
     const amountDue = Number(exchange.estudFee || 0);

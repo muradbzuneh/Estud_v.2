@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { router, publicProcedure, adminProcedure } from "../../core/trpc";
+import { router, publicProcedure, protectedProcedure, adminProcedure } from "../../core/trpc";
 import { LostFoundService } from "./lost-found.service";
 import {
   listLostFoundSchema,
@@ -19,19 +19,19 @@ export const lostFoundRouter = router({
       return service.list(input);
     }),
 
-  listMyReports: publicProcedure
+  listMyReports: protectedProcedure
     .input(z.object({ reporterId: z.string().optional() }).optional())
-    .query(async ({ ctx, input }) => {
+    .query(async ({ ctx }) => {
       const service = new LostFoundService(ctx.db);
-      return service.listMyReports(ctx.user?.id || input?.reporterId);
+      return service.listMyReports(ctx.user.id);
     }),
 
-  createReport: publicProcedure
+  createReport: protectedProcedure
     .input(createLostFoundReportSchema)
     .mutation(async ({ ctx, input }) => {
       const service = new LostFoundService(ctx.db);
       // Student submissions ALWAYS start as PENDING_APPROVAL until Admin approves them
-      return service.createReport(ctx.user?.id, input, "PENDING_APPROVAL");
+      return service.createReport(ctx.user.id, input, "PENDING_APPROVAL");
     }),
 
   adminCreateReport: adminProcedure
@@ -41,11 +41,18 @@ export const lostFoundRouter = router({
       return service.createReport(ctx.user.id, input, "OPEN");
     }),
 
-  submitClaim: publicProcedure
+  submitClaim: protectedProcedure
     .input(submitRecoveryClaimSchema)
     .mutation(async ({ ctx, input }) => {
       const service = new LostFoundService(ctx.db);
-      return service.submitClaim(ctx.user?.id, input);
+      return service.submitClaim(ctx.user.id, input);
+    }),
+
+  closeMyReport: protectedProcedure
+    .input(z.object({ reportId: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      const service = new LostFoundService(ctx.db);
+      return service.closeMyReport(ctx.user.id, input.reportId);
     }),
 
   adminReviewClaim: adminProcedure

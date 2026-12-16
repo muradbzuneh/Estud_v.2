@@ -12,12 +12,7 @@ export function Footer() {
   const [selectedCampus, setSelectedCampus] = useState<string | null>(null);
 
   const campuses = [
-    { id: "wu", label: "Wollo University" },
-    { id: "aa", label: "Addis Ababa University" },
-    { id: "astu", label: "ASTU Adama" },
-    { id: "hu", label: "Hawassa University" },
-    { id: "ju", label: "Jimma University" },
-    { id: "bdu", label: "More Universities..." },
+    { id: "wu-kiot", label: "Wollo University (KIOT Campus)" },
   ];
 
   return (

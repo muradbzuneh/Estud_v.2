@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Bell, Send, Users, Building2, CheckCircle2, Clock, AlertTriangle, Sparkles, Smartphone, Link as LinkIcon } from "lucide-react";
+import { Bell, Send, CheckCircle2, Clock, Sparkles, Smartphone } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -125,7 +125,7 @@ export default function AdminNotificationsPage() {
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-muted-foreground">Notification Title</label>
                 <Input
-                  placeholder="e.g. AAU 4 Kilo Campus Gate Handover Center Maintenance"
+                  placeholder="e.g. Wollo University KIOT Campus Hub Maintenance"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   required
@@ -140,10 +140,8 @@ export default function AdminNotificationsPage() {
                     onChange={(e) => setTargetAudience(e.target.value)}
                     className="h-10 w-full px-3 rounded-md border border-input bg-background text-sm font-medium"
                   >
-                    <option>All Universities & Campuses (Ethiopia Nationwide)</option>
-                    <option>Addis Ababa University (AAU) Only</option>
-                    <option>Adama Science and Technology University (ASTU) Only</option>
-                    <option>Hawassa University (HU) Only</option>
+                    <option>Wollo University (KIOT Campus)</option>
+                    <option>All Universities & Campuses</option>
                     <option>Verified Campus Representatives Only</option>
                   </select>
                 </div>
@@ -189,16 +187,8 @@ export default function AdminNotificationsPage() {
             </CardHeader>
             <CardContent className="space-y-3 text-xs">
               <div className="flex items-center justify-between">
-                <span className="text-muted-foreground">AAU Registered Students:</span>
-                <span className="font-bold">284</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-muted-foreground">ASTU Registered Students:</span>
-                <span className="font-bold">142</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-muted-foreground">HU Registered Students:</span>
-                <span className="font-bold">86</span>
+                <span className="text-muted-foreground">Wollo University (KIOT) Students:</span>
+                <span className="font-bold">512</span>
               </div>
               <div className="flex items-center justify-between border-t border-border pt-2">
                 <span className="text-muted-foreground">Campus Representatives:</span>
@@ -216,15 +206,15 @@ export default function AdminNotificationsPage() {
         </div>
       </div>
 
-      {/* Mobile App Release & In-App Update Link Publisher */}
+      {/* Mobile App Real-Time Online OTA Release Publisher (No Link Needed) */}
       <Card className="border border-primary/30 bg-gradient-to-br from-card to-primary/5">
         <CardHeader>
           <CardTitle className="text-base font-bold flex items-center gap-2">
             <Smartphone className="w-5 h-5 text-primary" />
-            Push Mobile App Update &amp; Download Link
+            Push Real-Time Mobile OTA Release Notice
           </CardTitle>
           <p className="text-xs text-muted-foreground">
-            Publish a new app version or APK download link here. Every connected mobile app automatically receives an in-app notification, update banner, and download button without requiring manual code edits.
+            Publish a live release notice after pushing an EAS Over-The-Air update. Every remote mobile app checks automatically online and downloads the update inside the app with zero download links required.
           </p>
         </CardHeader>
         <CardContent>
@@ -259,18 +249,7 @@ export default function AdminNotificationsPage() {
               </div>
             </div>
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
-                <LinkIcon className="w-3.5 h-3.5 text-primary" />
-                Optional Native APK Link (leave empty for Over-The-Air in-app update)
-              </label>
-              <Input
-                type="url"
-                placeholder="Leave blank for OTA update (no APK link needed)"
-                value={releaseDownloadUrl}
-                onChange={(e) => setReleaseDownloadUrl(e.target.value)}
-              />
-            </div>
+            {/* Updates run over-the-air online without external APK links */}
 
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-muted-foreground">

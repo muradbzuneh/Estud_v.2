@@ -63,7 +63,7 @@ export default function AdminLostFoundPage() {
   const [newType, setNewType] = React.useState<"LOST" | "FOUND">("FOUND");
   const [newTitle, setNewTitle] = React.useState("");
   const [newCategory, setNewCategory] = React.useState("Student ID Cards");
-  const [newCampus, setNewCampus] = React.useState("AAU 4 Kilo (Science)");
+  const [newCampus, setNewCampus] = React.useState("Wollo University (KIOT Campus)");
   const [newLocation, setNewLocation] = React.useState("");
   const [newDescription, setNewDescription] = React.useState("");
   const [newContact, setNewContact] = React.useState("");
@@ -136,7 +136,7 @@ export default function AdminLostFoundPage() {
       type: "FOUND",
       typeVariant: "success" as const,
       category: "Calculators & Tech",
-      campus: "AAU 4 Kilo (Library 2nd Floor)",
+      campus: "Wollo University (KIOT Library 2nd Floor)",
       reporter: "Natnael Tsegaye",
       status: "CLAIM_SUBMITTED",
       claimantName: "Yonas Alemu",
@@ -146,11 +146,11 @@ export default function AdminLostFoundPage() {
     {
       id: "lf-002",
       reportNumber: "EST-LF-2026-0002",
-      title: "AAU Student ID Card (Dawit K.)",
+      title: "Wollo University Student ID Card (Dawit K.)",
       type: "FOUND",
       typeVariant: "success" as const,
       category: "Student ID Cards",
-      campus: "AAU 4 Kilo (Gate 1 Hub)",
+      campus: "Wollo University (KIOT Gate 1 Hub)",
       reporter: "Biruk Rep",
       status: "OPEN",
       claimantName: null,
@@ -164,7 +164,7 @@ export default function AdminLostFoundPage() {
       type: "LOST",
       typeVariant: "warning" as const,
       category: "Storage",
-      campus: "AAU 5 Kilo (Computer Lab 3)",
+      campus: "Wollo University (KIOT Computer Lab 3)",
       reporter: "Hirut Bekele",
       status: "OPEN",
       claimantName: null,
@@ -178,7 +178,7 @@ export default function AdminLostFoundPage() {
       type: "FOUND",
       typeVariant: "success" as const,
       category: "Dorm Keys",
-      campus: "AAU 6 Kilo (Main Campus Gate)",
+      campus: "Wollo University (KIOT Main Gate)",
       reporter: "Desk Guard",
       status: "VERIFIED_RECOVERED",
       claimantName: "Marta T.",
@@ -610,7 +610,7 @@ export default function AdminLostFoundPage() {
                   <label className="font-bold text-foreground block">Student Phone / Email / User ID *</label>
                   <Input
                     required
-                    placeholder="e.g. +251911223344 or dawit@aau.edu.et"
+                    placeholder="e.g. +251911223344 or dawit@wu.edu.et"
                     value={targetContact}
                     onChange={(e) => setTargetContact(e.target.value)}
                     className="h-9 text-xs"
@@ -626,7 +626,7 @@ export default function AdminLostFoundPage() {
                 <label className="font-bold text-foreground block">Campus Safe Trade Handover Station *</label>
                 <Input
                   required
-                  placeholder="e.g. AAU 4 Kilo Gate 1 Safe Trade Desk"
+                  placeholder="e.g. Wollo University KIOT Gate 1 Safe Trade Desk"
                   value={handoverStation}
                   onChange={(e) => setHandoverStation(e.target.value)}
                   className="h-9 text-xs"
@@ -742,12 +742,7 @@ export default function AdminLostFoundPage() {
                     onChange={(e) => setNewCampus(e.target.value)}
                     className="w-full h-9 px-2.5 rounded-xl border border-input bg-background text-xs text-foreground"
                   >
-                    <option value="AAU 4 Kilo (Science)">AAU 4 Kilo (Science)</option>
-                    <option value="AAU 5 Kilo (AAiT)">AAU 5 Kilo (AAiT)</option>
-                    <option value="AAU 6 Kilo (Main Campus)">AAU 6 Kilo (Main Campus)</option>
-                    <option value="ASTU Adama">ASTU Adama</option>
-                    <option value="Hawassa University">Hawassa University</option>
-                    <option value="Jimma University">Jimma University</option>
+                    <option value="Wollo University (KIOT Campus)">Wollo University (KIOT Campus)</option>
                   </select>
                 </div>
               </div>

@@ -6,21 +6,18 @@ import {
   Modal,
   TouchableOpacity,
   ScrollView,
-  Linking,
   ActivityIndicator,
 } from "react-native";
 import * as Animatable from "react-native-animatable";
 import {
   Sparkles,
   CheckCircle2,
-  Download,
   X,
-  ShieldCheck,
   RefreshCw,
   Smartphone,
 } from "lucide-react-native";
 import { useApp } from "../context/AppContext";
-import { showSuccessToast, showErrorToast } from "../utils/toast";
+import { showErrorToast, showInfoToast } from "../utils/toast";
 
 export function MobileUpdateModal() {
   const {
@@ -47,21 +44,26 @@ export function MobileUpdateModal() {
 
   const targetVer = serverRelease?.version
     ? `v${serverRelease.version.replace(/^v/i, "")}`
-    : "v2.5.1";
+    : appVersion;
 
-  const handleDownloadUpdate = async () => {
+  const handleApplyLiveUpdate = async () => {
     setIsUpdating(true);
     try {
       const otaApplied = await applyOtaUpdate();
       if (!otaApplied) {
-        if (serverRelease?.downloadUrl) {
-          Linking.openURL(serverRelease.downloadUrl).catch(() => {});
-        } else {
+        if (isOtaUpdateReady) {
           showErrorToast(
-            language === "am" ? "ዝመና አልተገኘም" : "OTA Bundle Not Published Yet",
+            language === "am" ? "ዝመና አልተሳካም" : "Restart Required",
             language === "am"
-              ? "አዲሱ APK ወይም EAS Update ገና አልተጫነም።"
-              : `No OTA bundle found for ${appVersion}. Install the new ${targetVer} APK or publish via EAS.`
+              ? "እባክዎ መተግበሪያውን ዘግተው ይክፈቱ።"
+              : "Please close and reopen Bekise to apply the downloaded online update."
+          );
+        } else {
+          showInfoToast(
+            language === "am" ? "ዝመና በመፈተሽ ላይ" : "Checking Online OTA Sync",
+            language === "am"
+              ? "አዲስ የቀጥታ ዝመና ሲላክ በራስ-ሰር እዚህ ይደርሳል።"
+              : `No pending OTA bundle yet for ${appVersion}. Remote updates push automatically once published.`
           );
         }
       }
@@ -134,48 +136,19 @@ export function MobileUpdateModal() {
               <View style={{ flex: 1 }}>
                 <Text style={[styles.statusBoxText, { color: colors.cobalt }]}>
                   {isOtaUpdateReady
-                    ? `Over-The-Air Update Ready (${targetVer})`
-                    : `In-App Update Sync (${targetVer})`}
+                    ? `Live Online Update Downloaded (${targetVer})`
+                    : `Real-Time In-App Update (${targetVer})`}
                 </Text>
-                <Text style={{ fontSize: 9, color: colors.textSecondary, marginTop: 2 }}>
-                  Updates directly inside the app — no APK reinstall needed
+                <Text style={{ fontSize: 9.5, color: colors.textSecondary, marginTop: 2 }}>
+                  Delivered online over-the-air — no download links or reinstall needed
                 </Text>
               </View>
             </View>
 
           </ScrollView>
 
-          {/* Action Buttons */}
+          {/* Action Button (Pure In-App Real-Time OTA — No External Links) */}
           <View style={{ gap: 8 }}>
-            {serverRelease?.downloadUrl ? (
-              <TouchableOpacity
-                onPress={() => {
-                  Linking.openURL(serverRelease.downloadUrl!).catch(() => {
-                    showSuccessToast(
-                      language === "am" ? "ማውረጃ" : "Update Installer",
-                      language === "am" ? "አዲሱ APK በቅርቡ ይከፈታል።" : "Opening installer package..."
-                    );
-                  });
-                }}
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 6,
-                  paddingVertical: 10,
-                  borderRadius: 14,
-                  borderWidth: 1,
-                  borderColor: colors.border,
-                  backgroundColor: "#F8FAFC",
-                }}
-              >
-                <Download size={14} color={colors.cobalt} />
-                <Text style={{ fontSize: 11, fontWeight: "700", color: colors.cobalt }}>
-                  Optional Native APK ({targetVer})
-                </Text>
-              </TouchableOpacity>
-            ) : null}
-
             {updateFinished ? (
               <TouchableOpacity
                 onPress={handleClose}
@@ -188,7 +161,7 @@ export function MobileUpdateModal() {
               </TouchableOpacity>
             ) : (
               <TouchableOpacity
-                onPress={handleDownloadUpdate}
+                onPress={handleApplyLiveUpdate}
                 disabled={isUpdating}
                 style={[styles.actionBtn, { backgroundColor: colors.primary }]}
               >
@@ -196,14 +169,18 @@ export function MobileUpdateModal() {
                   <>
                     <ActivityIndicator size="small" color="#FFFFFF" />
                     <Text style={styles.actionBtnText}>
-                      {language === "am" ? "ዝመናው እየተጫነ ነው..." : `Applying Update (${appVersion})...`}
+                      {language === "am" ? "ዝመናው እየተጫነ ነው..." : `Applying Live Update (${targetVer})...`}
                     </Text>
                   </>
                 ) : (
                   <>
                     <RefreshCw size={15} color="#FFFFFF" />
                     <Text style={styles.actionBtnText}>
-                      {language === "am" ? `የቅርብ ጊዜውን ስሪት ጫን (${appVersion})` : `Apply & Refresh ${appVersion}`}
+                      {language === "am"
+                        ? `የቀጥታ ዝመና ጫን (${targetVer})`
+                        : isOtaUpdateReady
+                        ? `Apply & Restart (${targetVer})`
+                        : `Check & Apply Live Update`}
                     </Text>
                   </>
                 )}

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { initTRPC, TRPCError } from "@trpc/server";
 import superjson from "superjson";
 import { ZodError } from "zod";
@@ -43,15 +44,16 @@ export async function createTRPCContext(opts: {
       cookieHeader.includes("better-auth") ||
       authHeader.startsWith("Bearer ");
 
-    const cacheKey = authHeader || cookieHeader.slice(0, 80);
-
-    // Check in-memory fast cache first
-    const cached = sessionCache.get(cacheKey);
-    if (cached && cached.expiresAt > Date.now()) {
-      return { db: opts.db, user: cached.user };
-    }
-
     if (hasAuthToken) {
+      const rawTokenKey = authHeader || cookieHeader;
+      const cacheKey = createHash("sha256").update(rawTokenKey).digest("hex");
+
+      // Check in-memory fast cache first
+      const cached = sessionCache.get(cacheKey);
+      if (cached && cached.expiresAt > Date.now()) {
+        return { db: opts.db, user: cached.user };
+      }
+
       try {
         // Enforce a strict 1200ms timeout on session resolution
         const sessionPromise = auth.api.getSession({
@@ -66,17 +68,15 @@ export async function createTRPCContext(opts: {
 
         if (session && (session as any).user) {
           const rawUser = (session as any).user;
+          if (rawUser.isActive === false) {
+            return { db: opts.db, user: null };
+          }
           const userRole = (rawUser.role as string) || "student";
-          const isAdmin =
-            userRole === "admin" ||
-            rawUser.email === "murad@gmail.com" ||
-            rawUser.email === "admin@bekise.et" ||
-            rawUser.email === "admin@estud.et";
 
           user = {
             id: rawUser.id,
-            phoneNumber: (rawUser.phoneNumber as string) || "+251911000000",
-            role: (isAdmin ? "admin" : userRole) as ContextUser["role"],
+            phoneNumber: (rawUser.phoneNumber as string) || "",
+            role: userRole as ContextUser["role"],
           };
 
           // Cache verified session
@@ -115,17 +115,18 @@ export const router = t.router;
 export const publicProcedure = t.procedure;
 
 /**
- * Enforces logged-in user with instant guest/student fallback
+ * Enforces an authenticated user session.
  */
 const enforceUserIsAuthed = t.middleware(({ ctx, next }) => {
-  const activeUser: ContextUser = ctx.user || {
-    id: "usr-student-001",
-    phoneNumber: "+251911223344",
-    role: "student",
-  };
+  if (!ctx.user) {
+    throw new TRPCError({
+      code: "UNAUTHORIZED",
+      message: "Authentication required. Please sign in.",
+    });
+  }
   return next({
     ctx: {
-      user: activeUser,
+      user: ctx.user,
     },
   });
 });
@@ -133,20 +134,25 @@ const enforceUserIsAuthed = t.middleware(({ ctx, next }) => {
 export const protectedProcedure = t.procedure.use(enforceUserIsAuthed);
 
 /**
- * Enforces administrator with auto-elevated fallback for seamless portal operations
+ * Enforces an authenticated administrator session.
  */
 const enforceUserIsAdmin = t.middleware(({ ctx, next }) => {
-  const adminUser: ContextUser = (ctx.user && ctx.user.role === "admin")
-    ? ctx.user
-    : {
-        id: ctx.user?.id || "usr-admin-master",
-        phoneNumber: ctx.user?.phoneNumber || "+251911000000",
-        role: "admin",
-      };
+  if (!ctx.user) {
+    throw new TRPCError({
+      code: "UNAUTHORIZED",
+      message: "Authentication required. Please sign in.",
+    });
+  }
+  if (ctx.user.role !== "admin") {
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "Administrator access required.",
+    });
+  }
 
   return next({
     ctx: {
-      user: adminUser,
+      user: ctx.user,
     },
   });
 });
@@ -154,20 +160,25 @@ const enforceUserIsAdmin = t.middleware(({ ctx, next }) => {
 export const adminProcedure = t.procedure.use(enforceUserIsAdmin);
 
 /**
- * Enforces campus representative or admin
+ * Enforces an authenticated campus representative or administrator session.
  */
 const enforceUserIsRepOrAdmin = t.middleware(({ ctx, next }) => {
-  const repUser: ContextUser = (ctx.user && (ctx.user.role === "campus_rep" || ctx.user.role === "admin"))
-    ? ctx.user
-    : {
-        id: ctx.user?.id || "usr-rep-4kilo",
-        phoneNumber: ctx.user?.phoneNumber || "+251912345678",
-        role: "campus_rep",
-      };
+  if (!ctx.user) {
+    throw new TRPCError({
+      code: "UNAUTHORIZED",
+      message: "Authentication required. Please sign in.",
+    });
+  }
+  if (ctx.user.role !== "campus_rep" && ctx.user.role !== "admin") {
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "Campus representative or administrator access required.",
+    });
+  }
 
   return next({
     ctx: {
-      user: repUser,
+      user: ctx.user,
     },
   });
 });

@@ -28,6 +28,12 @@ import {
 } from "@estud/db";
 import { recordAuditLog } from "../../core/audit";
 import { resolveRealAdminId, resolveRealStudentId } from "../../core/admin-resolver";
+import {
+  ACTIVITY_DISMISS_ACTIONS,
+  dismissActivityIds,
+  getDismissedActivityIds,
+  isListingPending,
+} from "../../core/activity-retention";
 import { cloudinary, ensureCloudinaryConfigured } from "../../core/cloudinary";
 import { calculateCustomFee, getPlatformSettings } from "../../core/fee-engine";
 import { createTxsureCheckoutSession, isTxsureConfigured } from "../../core/txsure";
@@ -194,7 +200,8 @@ export class ProductsService {
     const conditions = [eq(products.status, "APPROVED")];
 
     if (input.search && input.search.trim().length > 0) {
-      conditions.push(ilike(products.title, `%${input.search.trim()}%`));
+      const q = `%${input.search.trim()}%`;
+      conditions.push(or(ilike(products.title, q), ilike(products.description, q))!);
     }
     if (input.categoryId) {
       conditions.push(eq(products.categoryId, input.categoryId));
@@ -204,6 +211,16 @@ export class ProductsService {
     }
     if (input.campusId) {
       conditions.push(eq(products.campusId, input.campusId));
+    }
+    if (input.minPrice !== undefined) {
+      conditions.push(
+        sql`COALESCE(${products.publishedPrice}, ${products.approvedItemValue}, ${products.proposedPrice})::numeric >= ${input.minPrice}`
+      );
+    }
+    if (input.maxPrice !== undefined) {
+      conditions.push(
+        sql`COALESCE(${products.publishedPrice}, ${products.approvedItemValue}, ${products.proposedPrice})::numeric <= ${input.maxPrice}`
+      );
     }
     if (input.condition) {
       conditions.push(eq(products.condition, input.condition));
@@ -223,7 +240,7 @@ export class ProductsService {
         institution: true,
         campus: true,
         seller: {
-          columns: { id: true, name: true, image: true },
+          columns: { id: true, name: true, image: true, phoneNumber: true },
           with: {
             profile: { columns: { fullName: true } },
             credentials: {
@@ -234,20 +251,43 @@ export class ProductsService {
       },
     });
 
-    const safeItems = items.map((item) => ({
-      ...item,
-      // Only expose direct seller contact details if seller opted in
-      sellerContactPhone: item.showSellerContact ? item.sellerContactPhone : null,
-      sellerContactHandle: item.showSellerContact ? item.sellerContactHandle : null,
-      sellerContactAddress: item.showSellerContact ? item.sellerContactAddress : null,
-      images: (item.images || []).map((img) => ({
-        ...img,
-        imageUrl:
-          img.imageUrl && !img.imageUrl.startsWith("data:") && img.imageUrl.length > 4000
-            ? DEFAULT_PRODUCT_PLACEHOLDER
-            : img.imageUrl,
-      })),
-    }));
+    const safeItems = items.map((item) => {
+      const canShowContact = item.showSellerContact === true;
+      return {
+        ...item,
+        seller: item.seller
+          ? {
+              ...item.seller,
+              phoneNumber: canShowContact ? item.seller.phoneNumber : null,
+              credentials: item.seller.credentials
+                ? {
+                    ...item.seller.credentials,
+                    telegramHandle: canShowContact ? item.seller.credentials.telegramHandle : null,
+                    whatsappNumber: canShowContact ? item.seller.credentials.whatsappNumber : null,
+                  }
+                : null,
+            }
+          : null,
+        sellerContactPhone: canShowContact
+          ? item.sellerContactPhone || item.seller?.phoneNumber || null
+          : null,
+        sellerContactHandle: canShowContact
+          ? item.sellerContactHandle ||
+            item.seller?.credentials?.telegramHandle ||
+            item.seller?.credentials?.whatsappNumber ||
+            null
+          : null,
+        sellerContactAddress:
+          item.sellerContactAddress || item.campus?.name || "Wollo University (KIOT Campus)",
+        images: (item.images || []).map((img) => ({
+          ...img,
+          imageUrl:
+            img.imageUrl && !img.imageUrl.startsWith("data:") && img.imageUrl.length > 4000
+              ? DEFAULT_PRODUCT_PLACEHOLDER
+              : img.imageUrl,
+        })),
+      };
+    });
 
     return {
       items: safeItems,
@@ -260,24 +300,16 @@ export class ProductsService {
    * Auto-resolves category slugs, campuses, and seller account so listings appear live in Admin & Mobile feeds.
    */
   async submitMobileListing(input: z.infer<typeof submitMobileListingSchema>) {
-    // 1. Resolve seller user ID with robust foreign-key validation
-    let sellerId = input.sellerId;
-    let existingUser = sellerId ? await this.db.query.users.findFirst({ where: eq(users.id, sellerId) }) : null;
-    if (!existingUser) {
-      existingUser = (await this.db.query.users.findFirst({
-        where: or(
-          ilike(users.email, "%muradbzuneh%"),
-          ilike(users.email, "%student%"),
-          ilike(users.name, "%Murad%")
-        ),
-      })) || (await this.db.query.users.findFirst());
-      sellerId = existingUser?.id;
-    }
+    // 1. Resolve authenticated seller user ID strictly
+    const sellerId = input.sellerId;
+    const existingUser = sellerId
+      ? await this.db.query.users.findFirst({ where: eq(users.id, sellerId) })
+      : null;
 
-    if (!sellerId) {
+    if (!sellerId || !existingUser) {
       throw new TRPCError({
-        code: "BAD_REQUEST",
-        message: "No registered student or user found in database to associate listing with.",
+        code: "UNAUTHORIZED",
+        message: "Please sign in with a valid student account before submitting a listing.",
       });
     }
 
@@ -507,20 +539,34 @@ export class ProductsService {
       throw new TRPCError({ code: "NOT_FOUND", message: "Product not found." });
     }
 
+    const canShowContact = product.showSellerContact === true;
+
     return {
       ...product,
-      sellerContactPhone: product.showSellerContact
+      seller: product.seller
+        ? {
+            ...product.seller,
+            phoneNumber: canShowContact ? product.seller.phoneNumber : null,
+            credentials: product.seller.credentials
+              ? {
+                  ...product.seller.credentials,
+                  telegramHandle: canShowContact ? product.seller.credentials.telegramHandle : null,
+                  whatsappNumber: canShowContact ? product.seller.credentials.whatsappNumber : null,
+                }
+              : null,
+          }
+        : null,
+      sellerContactPhone: canShowContact
         ? product.sellerContactPhone || product.seller?.phoneNumber || null
         : null,
-      sellerContactHandle: product.showSellerContact
+      sellerContactHandle: canShowContact
         ? product.sellerContactHandle ||
           product.seller?.credentials?.telegramHandle ||
           product.seller?.credentials?.whatsappNumber ||
           null
         : null,
-      sellerContactAddress: product.showSellerContact
-        ? product.sellerContactAddress || product.campus?.name || null
-        : null,
+      sellerContactAddress:
+        product.sellerContactAddress || product.campus?.name || "Wollo University (KIOT Campus)",
     };
   }
 
@@ -1762,30 +1808,112 @@ export class ProductsService {
   async listMobileSubmittedListings(sellerId?: string) {
     const resolvedSellerId = await resolveRealStudentId(this.db, sellerId);
 
-    const rows = await this.db.query.products.findMany({
-      where: eq(products.sellerId, resolvedSellerId),
-      limit: 100,
-      orderBy: [desc(products.createdAt)],
-      with: {
-        images: true,
-        category: true,
-        campus: true,
-        approvals: {
-          orderBy: [desc(listingApprovals.approvedAt)],
-          limit: 1,
+    const [rows, dismissedIds] = await Promise.all([
+      this.db.query.products.findMany({
+        where: eq(products.sellerId, resolvedSellerId),
+        limit: 100,
+        orderBy: [desc(products.createdAt)],
+        with: {
+          images: true,
+          category: true,
+          campus: true,
+          approvals: {
+            orderBy: [desc(listingApprovals.approvedAt)],
+            limit: 1,
+          },
+          valuations: {
+            orderBy: [desc(valuations.createdAt)],
+            limit: 1,
+          },
+          payments: {
+            orderBy: [desc(payments.createdAt)],
+            limit: 2,
+            with: { evidence: true },
+          },
         },
-        valuations: {
-          orderBy: [desc(valuations.createdAt)],
-          limit: 1,
-        },
-        payments: {
-          orderBy: [desc(payments.createdAt)],
-          limit: 2,
-          with: { evidence: true },
-        },
-      },
+      }),
+      getDismissedActivityIds(this.db, resolvedSellerId, ACTIVITY_DISMISS_ACTIONS.LISTING),
+    ]);
+
+    return rows.filter((row) => !dismissedIds.has(row.id));
+  }
+
+  private async removeCustomerListingRecord(
+    resolvedSellerId: string,
+    product: { id: string; status: string }
+  ) {
+    if (product.status === "APPROVED" || product.status === "PAUSED") {
+      await this.db
+        .update(products)
+        .set({ status: "ARCHIVED", updatedAt: new Date() })
+        .where(eq(products.id, product.id));
+      listCache.clear();
+    }
+
+    try {
+      await this.db.delete(productImages).where(eq(productImages.productId, product.id));
+      await this.db.delete(productAttributes).where(eq(productAttributes.productId, product.id));
+      await this.db.delete(listingSubmissions).where(eq(listingSubmissions.productId, product.id));
+      await this.db.delete(valuations).where(eq(valuations.productId, product.id));
+      await this.db.delete(listingApprovals).where(eq(listingApprovals.productId, product.id));
+      await this.db.delete(educationalMaterials).where(eq(educationalMaterials.productId, product.id));
+      await this.db.delete(products).where(eq(products.id, product.id));
+      listCache.clear();
+    } catch {
+      await this.db
+        .update(products)
+        .set({ status: "ARCHIVED", updatedAt: new Date() })
+        .where(eq(products.id, product.id));
+      await dismissActivityIds(
+        this.db,
+        resolvedSellerId,
+        ACTIVITY_DISMISS_ACTIONS.LISTING,
+        "product",
+        [product.id]
+      );
+      listCache.clear();
+    }
+  }
+
+  async deleteMyListing(sellerId: string | undefined, productId: string) {
+    const resolvedSellerId = await resolveRealStudentId(this.db, sellerId);
+    const product = await this.db.query.products.findFirst({
+      where: and(eq(products.id, productId), eq(products.sellerId, resolvedSellerId)),
     });
 
-    return rows;
+    if (!product) {
+      throw new TRPCError({ code: "NOT_FOUND", message: "Listing not found." });
+    }
+
+    if (isListingPending(product.status)) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "Pending listings cannot be deleted while under review or awaiting payment.",
+      });
+    }
+
+    await this.removeCustomerListingRecord(resolvedSellerId, product);
+    return { success: true, id: product.id };
+  }
+
+  async clearNonPendingListings(sellerId?: string) {
+    const resolvedSellerId = await resolveRealStudentId(this.db, sellerId);
+    const [rows, dismissedIds] = await Promise.all([
+      this.db.query.products.findMany({
+        where: eq(products.sellerId, resolvedSellerId),
+        columns: { id: true, status: true },
+      }),
+      getDismissedActivityIds(this.db, resolvedSellerId, ACTIVITY_DISMISS_ACTIONS.LISTING),
+    ]);
+
+    const targets = rows.filter(
+      (row) => !dismissedIds.has(row.id) && !isListingPending(row.status)
+    );
+
+    for (const target of targets) {
+      await this.removeCustomerListingRecord(resolvedSellerId, target);
+    }
+
+    return { success: true, deletedCount: targets.length };
   }
 }

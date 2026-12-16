@@ -6,7 +6,7 @@ import {
   TouchableOpacity,
   Image,
 } from "react-native";
-import { Star, MapPin, Heart, ShoppingBag, ShieldCheck } from "lucide-react-native";
+import { MapPin, Heart, Phone } from "lucide-react-native";
 import { useApp } from "../context/AppContext";
 
 export interface MobileProductItem {
@@ -149,6 +149,25 @@ export function MobileProductCard({
           {product.description?.trim() || `${product.condition} · ${product.location}`}
         </Text>
 
+        {/* Seller Address & Contact */}
+        {(product.sellerContactAddress || product.sellerContactPhone) && (
+          <View style={styles.contactRow}>
+            {product.sellerContactAddress ? (
+              <Text numberOfLines={1} style={[styles.contactText, { color: colors.textMuted }]}>
+                {product.sellerContactAddress}
+              </Text>
+            ) : null}
+            {product.sellerContactPhone ? (
+              <View style={styles.phoneTag}>
+                <Phone size={9} color="#059669" />
+                <Text numberOfLines={1} style={styles.phoneText}>
+                  {product.sellerContactPhone}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+        )}
+
         {/* Price Row */}
         <View style={[styles.priceRow, { borderTopColor: colors.border }]}>
           <Text style={[styles.price, { color: colors.textPrimary }]}>
@@ -235,6 +254,25 @@ const styles = StyleSheet.create({
     lineHeight: 15,
     minHeight: 30,
     marginTop: 3,
+    marginBottom: 6,
+  },
+  contactRow: {
+    marginBottom: 6,
+    gap: 2,
+  },
+  contactText: {
+    fontSize: 9.5,
+    fontWeight: "600",
+  },
+  phoneTag: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+  },
+  phoneText: {
+    fontSize: 9.5,
+    fontWeight: "700",
+    color: "#059669",
   },
   priceRow: {
     flexDirection: "row",

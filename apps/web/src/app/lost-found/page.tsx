@@ -48,14 +48,14 @@ const INITIAL_FALLBACK_ITEMS: LostFoundItem[] = [
     id: "lf-mock-1",
     reportNumber: "EST-LF-2026-001",
     type: "FOUND",
-    title: "AAU Student ID Card (College of Natural Sciences)",
-    description: "Found near 4 Kilo Biology building courtyard benches. Name reads Dawit K. Turned over to Campus Safe Hub Gate 1.",
+    title: "Wollo University Student ID Card (KIOT)",
+    description: "Found near KIOT engineering library courtyard benches. Name reads Dawit K. Turned over to KIOT Campus Safe Hub Gate 1.",
     category: "Student ID Cards",
-    campus: "AAU 4 Kilo (Science)",
-    locationDetail: "Courtyard Benches outside Biology Dept",
+    campus: "Wollo University (KIOT Campus)",
+    locationDetail: "Courtyard Benches outside Engineering Library",
     approximateDate: "Today, 10:30 AM",
     status: "OPEN",
-    reporterName: "Campus Gate 1 Rep (Biruk)",
+    reporterName: "KIOT Gate 1 Rep (Biruk)",
     contactPhone: "+251911223344",
     imageUrl: "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205482/estud/products/gm1mw2kvp0cdxfh0e6ib.jpg",
   },
@@ -66,7 +66,7 @@ const INITIAL_FALLBACK_ITEMS: LostFoundItem[] = [
     title: "Casio FX-991EX ClassWiz Scientific Calculator",
     description: "Lost during Differential Equations midterm in Hall 302. Has a yellow periodic table sticker on the slipcase cover.",
     category: "Calculators & Tech",
-    campus: "AAU 5 Kilo (AAiT)",
+    campus: "Wollo University (KIOT Campus)",
     locationDetail: "Lecture Hall 302 / 3rd Floor",
     approximateDate: "Yesterday, 3:15 PM",
     status: "OPEN",
@@ -81,11 +81,11 @@ const INITIAL_FALLBACK_ITEMS: LostFoundItem[] = [
     title: "HP 65W USB-C Laptop Charger & Adapter",
     description: "Turned in to library circulation desk. Black braided cable with Ethiopian 2-pin wall plug adapter.",
     category: "Calculators & Tech",
-    campus: "ASTU Adama",
-    locationDetail: "Central University Library 2nd Floor Study Cubicle",
+    campus: "Wollo University (KIOT Campus)",
+    locationDetail: "KIOT Central Library 2nd Floor Study Cubicle",
     approximateDate: "Nov 05, 2026",
     status: "OPEN",
-    reporterName: "Library Admin Desk",
+    reporterName: "KIOT Library Admin Desk",
     contactPhone: "+251933445566",
     imageUrl: "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205483/estud/products/vmgc9gbcyr8x8w2sej01.jpg",
   },
@@ -94,10 +94,10 @@ const INITIAL_FALLBACK_ITEMS: LostFoundItem[] = [
     reportNumber: "EST-LF-2026-004",
     type: "FOUND",
     title: "Dorm Room Keys with Red Leather Keychain",
-    description: "Key set with 2 brass keys and a red circular leather fob. Safely stored with student rep at Gate 2.",
+    description: "Key set with 2 brass keys and a red circular leather fob. Safely stored with student rep at KIOT Main Gate.",
     category: "Dorm Keys",
-    campus: "AAU 6 Kilo (Main Campus)",
-    locationDetail: "Path between Kennedy Library and Dorm Block 12",
+    campus: "Wollo University (KIOT Campus)",
+    locationDetail: "Path between KIOT Library and Dorm Block 12",
     approximateDate: "Nov 04, 2026",
     status: "CLAIM_SUBMITTED",
     reporterName: "Abebe G.",
@@ -111,8 +111,8 @@ const INITIAL_FALLBACK_ITEMS: LostFoundItem[] = [
     title: "Black Leather Wallet with CBE Birr Card & ID",
     description: "Brown leather bi-fold wallet lost around cafeteria entrance. Need student ID and debit card back urgently.",
     category: "Wallets & Bags",
-    campus: "Hawassa University",
-    locationDetail: "Main Student Cafeteria walkway",
+    campus: "Wollo University (KIOT Campus)",
+    locationDetail: "KIOT Main Student Cafeteria walkway",
     approximateDate: "Nov 04, 2026",
     status: "OPEN",
     reporterName: "Selamawit B.",
@@ -126,11 +126,11 @@ const INITIAL_FALLBACK_ITEMS: LostFoundItem[] = [
     title: "Engineering Mechanics: Statics Textbook (8th Edition)",
     description: "Found on cafeteria table after lunch. Contains hand-written lecture summaries on chapter 4.",
     category: "Books & Folders",
-    campus: "AAU 5 Kilo (AAiT)",
-    locationDetail: "Engineering Canteen 1st floor",
+    campus: "Wollo University (KIOT Campus)",
+    locationDetail: "KIOT Engineering Canteen 1st floor",
     approximateDate: "Nov 03, 2026",
     status: "VERIFIED_RECOVERED",
-    reporterName: "Campus Safe Hub Rep",
+    reporterName: "KIOT Campus Safe Hub Rep",
     imageUrl: "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205482/estud/products/gm1mw2kvp0cdxfh0e6ib.jpg",
   },
 ];
@@ -181,7 +181,7 @@ export default function LostFoundPage() {
   // Form states for reporting
   const [formTitle, setFormTitle] = useState("");
   const [formCategory, setFormCategory] = useState("Student ID Cards");
-  const [formCampus, setFormCampus] = useState("AAU 4 Kilo (Science)");
+  const [formCampus, setFormCampus] = useState("Wollo University (KIOT Campus)");
   const [formLocation, setFormLocation] = useState("");
   const [formDate, setFormDate] = useState("Today");
   const [formDescription, setFormDescription] = useState("");
@@ -673,7 +673,7 @@ export default function LostFoundPage() {
                 <input
                   type="text"
                   required
-                  placeholder="e.g. AAU Student ID Card, Casio Calculator, Dorm Key..."
+                  placeholder="e.g. KIOT Student ID Card, Casio Calculator, Dorm Key..."
                   value={formTitle}
                   onChange={(e) => setFormTitle(e.target.value)}
                   className="w-full h-11 px-4 rounded-full bg-[#F3F5F9] border border-transparent text-xs text-slate-900 placeholder:text-slate-400 transition-all focus:bg-white focus:border-[#F97316]/60 focus:ring-4 focus:ring-[#F97316]/10 focus:outline-none"

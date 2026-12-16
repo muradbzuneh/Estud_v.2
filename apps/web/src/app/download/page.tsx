@@ -217,7 +217,7 @@ export default function DownloadPage() {
               </div>
               <div className="font-bold text-[#0A2458]">Install &amp; Sign In</div>
               <p className="text-slate-500 leading-relaxed">
-                Tap &ldquo;Install&rdquo;. Open Bekise, select your campus (e.g. AAU 4 Kilo), and sign in with Google in one tap!
+                Tap &ldquo;Install&rdquo;. Open Bekise, select your campus (e.g. Wollo University KIOT), and sign in with Google in one tap!
               </p>
             </div>
           </div>

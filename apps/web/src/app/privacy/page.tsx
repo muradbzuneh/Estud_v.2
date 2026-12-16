@@ -54,7 +54,7 @@ export default function PrivacyPolicyPage() {
             </h2>
             <ul className="list-disc pl-5 space-y-2">
               <li>
-                <strong>Student Identification:</strong> Full name, university email address (e.g., student@aau.edu.et or personal email), campus location, and optional Ethiopian phone number (e.g. 09xxxxxxxx) for Telebirr/CBE payment receipt matching.
+                <strong>Student Identification:</strong> Full name, university email address (e.g., student@wu.edu.et or personal email), campus location, and optional Ethiopian phone number (e.g. 09xxxxxxxx) for Telebirr/CBE payment receipt matching.
               </li>
               <li>
                 <strong>Marketplace Activity:</strong> Listings submitted, item details, condition photos, campus pickup choices, and payment references submitted for verification.

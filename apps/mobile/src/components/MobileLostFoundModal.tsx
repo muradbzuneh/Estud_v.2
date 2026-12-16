@@ -288,7 +288,7 @@ export function MobileLostFoundModal({ visible, onClose }: MobileLostFoundModalP
                 <View style={styles.inputGroup}>
                   <Text style={[styles.label, { color: colors.textSecondary }]}>{t.itemTitleLabel}</Text>
                   <TextInput
-                    placeholder={language === "am" ? "ለምሳሌ፡ የAAU መታወቂያ ወይም ካልኩሌተር" : "e.g. AAU Student ID, Calculator"}
+                    placeholder={language === "am" ? "ለምሳሌ፡ የKIOT መታወቂያ ወይም ካልኩሌተር" : "e.g. KIOT Student ID, Calculator"}
                     placeholderTextColor={colors.textMuted}
                     value={formTitle}
                     onChangeText={setFormTitle}

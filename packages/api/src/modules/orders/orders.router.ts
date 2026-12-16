@@ -13,19 +13,19 @@ import {
 } from "./orders.schema";
 
 export const ordersRouter = router({
-  checkoutWithEscrow: publicProcedure
+  checkoutWithEscrow: protectedProcedure
     .input(checkoutWithEscrowSchema)
     .mutation(async ({ ctx, input }) => {
       const service = new OrdersService(ctx.db);
-      const buyerId = await resolveRealStudentId(ctx.db, ctx.user?.id);
+      const buyerId = await resolveRealStudentId(ctx.db, ctx.user.id);
       return service.checkoutWithEscrow(buyerId, input);
     }),
 
-  initiateTxsureEscrowCheckout: publicProcedure
+  initiateTxsureEscrowCheckout: protectedProcedure
     .input(initiateTxsureEscrowSchema)
     .mutation(async ({ ctx, input }) => {
       const service = new OrdersService(ctx.db);
-      const buyerId = await resolveRealStudentId(ctx.db, ctx.user?.id);
+      const buyerId = await resolveRealStudentId(ctx.db, ctx.user.id);
       return service.initiateTxsureEscrowCheckout(buyerId, input);
     }),
 
@@ -48,19 +48,48 @@ export const ordersRouter = router({
     return service.getBuyerOrders(ctx.user.id);
   }),
 
-  listMobileOrders: publicProcedure
+  listMobileOrders: protectedProcedure
     .input(z.object({ buyerId: z.string().optional() }).optional())
-    .query(async ({ ctx, input }) => {
+    .query(async ({ ctx }) => {
       const service = new OrdersService(ctx.db);
-      const buyerId = await resolveRealStudentId(ctx.db, ctx.user?.id || input?.buyerId);
+      const buyerId = await resolveRealStudentId(ctx.db, ctx.user.id);
       return service.getBuyerOrders(buyerId);
     }),
 
-  completeMobileOrder: publicProcedure
+  deleteMyOrder: protectedProcedure
+    .input(
+      z.object({
+        orderId: z.string().uuid(),
+        role: z.enum(["BUYER", "SELLER"]).default("BUYER"),
+        userId: z.string().optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const service = new OrdersService(ctx.db);
+      const actorId = await resolveRealStudentId(ctx.db, ctx.user.id);
+      return service.deleteMyOrder(actorId, input.orderId, input.role);
+    }),
+
+  clearNonPendingOrders: protectedProcedure
+    .input(
+      z
+        .object({
+          role: z.enum(["BUYER", "SELLER"]).default("BUYER"),
+          userId: z.string().optional(),
+        })
+        .optional()
+    )
+    .mutation(async ({ ctx, input }) => {
+      const service = new OrdersService(ctx.db);
+      const actorId = await resolveRealStudentId(ctx.db, ctx.user.id);
+      return service.clearNonPendingOrders(actorId, input?.role ?? "BUYER");
+    }),
+
+  completeMobileOrder: protectedProcedure
     .input(z.object({ orderId: z.string().min(1) }))
     .mutation(async ({ ctx, input }) => {
       const service = new OrdersService(ctx.db);
-      const buyerId = await resolveRealStudentId(ctx.db, ctx.user?.id);
+      const buyerId = await resolveRealStudentId(ctx.db, ctx.user.id);
       return service.completeMobileOrder(buyerId, input.orderId);
     }),
 
@@ -69,19 +98,19 @@ export const ordersRouter = router({
     return service.getSellerOrders(ctx.user.id);
   }),
 
-  listSellerMobileOrders: publicProcedure
+  listSellerMobileOrders: protectedProcedure
     .input(z.object({ sellerId: z.string().optional() }).optional())
-    .query(async ({ ctx, input }) => {
+    .query(async ({ ctx }) => {
       const service = new OrdersService(ctx.db);
-      const sellerId = await resolveRealStudentId(ctx.db, ctx.user?.id || input?.sellerId);
+      const sellerId = await resolveRealStudentId(ctx.db, ctx.user.id);
       return service.getSellerOrders(sellerId);
     }),
 
-  confirmP2PHandover: publicProcedure
+  confirmP2PHandover: protectedProcedure
     .input(confirmP2PHandoverSchema)
     .mutation(async ({ ctx, input }) => {
       const service = new OrdersService(ctx.db);
-      const actorId = await resolveRealStudentId(ctx.db, ctx.user?.id);
+      const actorId = await resolveRealStudentId(ctx.db, ctx.user.id);
       return service.confirmP2PHandover(actorId, input);
     }),
 
