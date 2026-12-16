@@ -33,7 +33,7 @@ import {
 import { useApp } from "../context/AppContext";
 import { showSuccessToast, showInfoToast, showErrorToast } from "../utils/toast";
 import { pickImageFromDevice } from "../utils/imagePicker";
-import { raiseDisputeMobile } from "../utils/api";
+import { raiseDisputeMobile, listTradeMessagesMobile, sendTradeMessageMobile } from "../utils/api";
 
 export function ActivityScreen() {
   const {
@@ -117,6 +117,36 @@ export function ActivityScreen() {
   const [disputeReason, setDisputeReason] = useState<"DAMAGED_ITEM" | "WRONG_ITEM" | "UNDELIVERED" | "FRAUD_SUSPECTED" | "OTHER">("DAMAGED_ITEM");
   const [disputeDescription, setDisputeDescription] = useState("");
   const [isSubmittingDispute, setIsSubmittingDispute] = useState(false);
+
+  const [chatTarget, setChatTarget] = useState<{ orderId?: string; exchangeId?: string; label: string } | null>(null);
+  const [chatMessages, setChatMessages] = useState<any[]>([]);
+  const [chatInput, setChatInput] = useState("");
+  const [isSendingChat, setIsSendingChat] = useState(false);
+
+  const openMeetupChat = async (target: { orderId?: string; exchangeId?: string; label: string }) => {
+    setChatTarget(target);
+    const msgs = await listTradeMessagesMobile({ orderId: target.orderId, exchangeId: target.exchangeId });
+    setChatMessages(msgs);
+  };
+
+  const handleSendChat = async () => {
+    if (!chatTarget || !chatInput.trim()) return;
+    setIsSendingChat(true);
+    try {
+      await sendTradeMessageMobile({
+        orderId: chatTarget.orderId,
+        exchangeId: chatTarget.exchangeId,
+        body: chatInput.trim(),
+      });
+      setChatInput("");
+      const msgs = await listTradeMessagesMobile({ orderId: chatTarget.orderId, exchangeId: chatTarget.exchangeId });
+      setChatMessages(msgs);
+    } catch (err: any) {
+      showErrorToast("Chat Error", err?.message || "Could not send message.");
+    } finally {
+      setIsSendingChat(false);
+    }
+  };
 
   const handleDispute = (orderId: string, orderNumber: string) => {
     setDisputeTarget({ orderId, orderNumber });
@@ -1225,6 +1255,12 @@ export function ActivityScreen() {
                     <AlertTriangle size={13} color="#EF4444" />
                     <Text style={styles.disputeBtnText}>{t.btnReportIssue}</Text>
                   </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => openMeetupChat({ orderId: order.id, label: order.orderNumber })}
+                    style={[styles.disputeBtn, { borderColor: "#BFDBFE", backgroundColor: "#EFF6FF" }]}
+                  >
+                    <Text style={[styles.disputeBtnText, { color: "#1D4ED8" }]}>Chat</Text>
+                  </TouchableOpacity>
                 </View>
               )}
               </Animatable.View>
@@ -1410,6 +1446,80 @@ export function ActivityScreen() {
                 <Text style={{ fontSize: 12, fontWeight: "800", color: "#FFF" }}>
                   {isSubmittingDispute ? "Submitting..." : "Submit Dispute"}
                 </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={Boolean(chatTarget)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setChatTarget(null)}
+      >
+        <View style={{ flex: 1, backgroundColor: "rgba(15,23,42,0.55)", justifyContent: "center", padding: 20 }}>
+          <View style={{ backgroundColor: colors.card, borderRadius: 20, padding: 18, borderWidth: 1, borderColor: colors.border, maxHeight: "75%" }}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+              <Text style={{ fontSize: 15, fontWeight: "800", color: colors.textPrimary }}>
+                Meetup Chat ({chatTarget?.label})
+              </Text>
+              <TouchableOpacity onPress={() => setChatTarget(null)}>
+                <Text style={{ fontSize: 12, fontWeight: "700", color: colors.primary }}>Close</Text>
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: 240, marginBottom: 12 }}>
+              {chatMessages.length === 0 ? (
+                <Text style={{ fontSize: 12, color: colors.textMuted, textAlign: "center", paddingVertical: 20 }}>
+                  No messages yet. Coordinate a campus meetup spot!
+                </Text>
+              ) : (
+                chatMessages.map((m: any) => (
+                  <View
+                    key={m.id}
+                    style={{
+                      alignSelf: m.isMe ? "flex-end" : "flex-start",
+                      backgroundColor: m.isMe ? colors.primary : colors.background,
+                      paddingHorizontal: 12,
+                      paddingVertical: 8,
+                      borderRadius: 14,
+                      marginBottom: 6,
+                      maxWidth: "85%",
+                    }}
+                  >
+                    <Text style={{ fontSize: 10, fontWeight: "700", color: m.isMe ? "#FFFFFFCC" : colors.textMuted }}>
+                      {m.isMe ? "You" : m.senderName}
+                    </Text>
+                    <Text style={{ fontSize: 12, color: m.isMe ? "#FFFFFF" : colors.textPrimary }}>
+                      {m.body}
+                    </Text>
+                  </View>
+                ))
+              )}
+            </ScrollView>
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <TextInput
+                value={chatInput}
+                onChangeText={setChatInput}
+                placeholder="Suggest campus gate or library..."
+                placeholderTextColor={colors.textMuted}
+                style={{
+                  flex: 1,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                  borderRadius: 999,
+                  paddingHorizontal: 14,
+                  paddingVertical: 8,
+                  color: colors.textPrimary,
+                  fontSize: 12,
+                }}
+              />
+              <TouchableOpacity
+                onPress={handleSendChat}
+                disabled={isSendingChat}
+                style={{ backgroundColor: colors.primary, borderRadius: 999, paddingHorizontal: 16, justifyContent: "center" }}
+              >
+                <Text style={{ color: "#FFF", fontSize: 12, fontWeight: "800" }}>Send</Text>
               </TouchableOpacity>
             </View>
           </View>

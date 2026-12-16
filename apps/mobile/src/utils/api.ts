@@ -572,7 +572,11 @@ export async function fetchLiveProductsMobile(): Promise<MobileProductItem[] | n
           sellerContactAddress:
             p.sellerContactAddress || p.campus?.name || "Wollo University (KIOT Campus)",
           allowInAppP2P: p.allowInAppP2P !== false,
-          sellerVerified: p.seller?.credentials?.kycStatus === "VERIFIED",
+          sellerVerified: Boolean(
+            p.sellerVerified ||
+              p.seller?.credentials?.kycStatus === "VERIFIED" ||
+              p.seller?.emailVerified
+          ),
         };
       });
     }
@@ -1148,5 +1152,32 @@ export async function raiseDisputeMobile(payload: {
     "disputes.raiseDispute",
     payload,
     "Failed to submit dispute."
+  );
+}
+
+export async function listTradeMessagesMobile(payload: {
+  orderId?: string;
+  exchangeId?: string;
+}) {
+  const inputParam = encodeURIComponent(JSON.stringify({ "0": { json: payload } }));
+  const data = await resilientFetch(
+    `/api/trpc/messages.list?batch=1&input=${inputParam}`,
+    { cache: "no-store" },
+    15000
+  );
+  if (!data.ok) return [];
+  const json = await data.json();
+  return json?.[0]?.result?.data?.json || [];
+}
+
+export async function sendTradeMessageMobile(payload: {
+  orderId?: string;
+  exchangeId?: string;
+  body: string;
+}) {
+  return postTrpcMutation(
+    "messages.send",
+    payload,
+    "Failed to send message."
   );
 }

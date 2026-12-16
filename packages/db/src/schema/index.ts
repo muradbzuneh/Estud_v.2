@@ -7,4 +7,5 @@ export * from "./logistics";
 export * from "./disputes";
 export * from "./lost-found";
 export * from "./audit";
+export * from "./messages";
 export * from "./relations";

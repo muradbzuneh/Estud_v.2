@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { router, publicProcedure, protectedProcedure, adminProcedure } from "../../core/trpc";
+import { enforceRateLimit } from "../../core/rate-limit";
 import { ProductsService } from "./products.service";
 import {
   listProductsFilterSchema,
@@ -39,6 +40,7 @@ export const productsRouter = router({
   submitListing: protectedProcedure
     .input(submitListingSchema)
     .mutation(async ({ ctx, input }) => {
+      enforceRateLimit(`listing:${ctx.user.id}`, 10, 60_000);
       const service = new ProductsService(ctx.db);
       return service.submitListing(ctx.user.id, input);
     }),
@@ -46,6 +48,7 @@ export const productsRouter = router({
   submitMobileListing: protectedProcedure
     .input(submitMobileListingSchema)
     .mutation(async ({ ctx, input }) => {
+      enforceRateLimit(`listing:${ctx.user.id}`, 10, 60_000);
       const service = new ProductsService(ctx.db);
       return service.submitMobileListing({
         ...input,

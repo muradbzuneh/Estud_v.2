@@ -121,7 +121,9 @@ export const auth = betterAuth({
         }
       : {},
   emailVerification: {
-    sendOnSignUp: false, // Don't block student access on unconfigured email servers
+    sendOnSignUp: Boolean(
+      process.env.RESEND_API_KEY && !process.env.RESEND_API_KEY.startsWith("re_dummy")
+    ),
     async sendVerificationEmail(data) {
       if (!process.env.RESEND_API_KEY || process.env.RESEND_API_KEY.startsWith("re_dummy")) {
         console.log(`[Dev] Verification URL for ${data.user.email}: ${data.url}`);

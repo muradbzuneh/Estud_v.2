@@ -254,7 +254,7 @@ export class ProductsService {
         institution: true,
         campus: true,
         seller: {
-          columns: { id: true, name: true, image: true, phoneNumber: true },
+          columns: { id: true, name: true, image: true, phoneNumber: true, emailVerified: true },
           with: {
             profile: { columns: { fullName: true } },
             credentials: {
@@ -269,6 +269,9 @@ export class ProductsService {
       const canShowContact = item.showSellerContact === true;
       return {
         ...item,
+        sellerVerified: Boolean(
+          item.seller?.credentials?.kycStatus === "VERIFIED" || item.seller?.emailVerified
+        ),
         seller: item.seller
           ? {
               ...item.seller,
@@ -530,7 +533,7 @@ export class ProductsService {
         campus: true,
         educationalMaterial: true,
         seller: {
-          columns: { id: true, name: true, image: true, phoneNumber: true },
+          columns: { id: true, name: true, image: true, phoneNumber: true, emailVerified: true },
           with: {
             profile: {
               with: {
@@ -557,6 +560,9 @@ export class ProductsService {
 
     return {
       ...product,
+      sellerVerified: Boolean(
+        product.seller?.credentials?.kycStatus === "VERIFIED" || (product.seller as any)?.emailVerified
+      ),
       seller: product.seller
         ? {
             ...product.seller,
