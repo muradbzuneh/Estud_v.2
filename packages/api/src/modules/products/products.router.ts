@@ -43,49 +43,49 @@ export const productsRouter = router({
       return service.submitListing(ctx.user.id, input);
     }),
 
-  submitMobileListing: publicProcedure
+  submitMobileListing: protectedProcedure
     .input(submitMobileListingSchema)
     .mutation(async ({ ctx, input }) => {
       const service = new ProductsService(ctx.db);
       return service.submitMobileListing({
         ...input,
-        sellerId: ctx.user?.id || input.sellerId,
+        sellerId: ctx.user.id,
       });
     }),
 
-  listMyMobileListings: publicProcedure
+  listMyMobileListings: protectedProcedure
     .input(z.object({ sellerId: z.string().optional() }).optional())
-    .query(async ({ ctx, input }) => {
+    .query(async ({ ctx }) => {
       const service = new ProductsService(ctx.db);
-      return service.listMobileSubmittedListings(ctx.user?.id || input?.sellerId);
+      return service.listMobileSubmittedListings(ctx.user.id);
     }),
 
-  deleteMyListing: publicProcedure
+  deleteMyListing: protectedProcedure
     .input(z.object({ productId: z.string().uuid(), sellerId: z.string().optional() }))
     .mutation(async ({ ctx, input }) => {
       const service = new ProductsService(ctx.db);
-      return service.deleteMyListing(ctx.user?.id || input.sellerId, input.productId);
+      return service.deleteMyListing(ctx.user.id, input.productId);
     }),
 
-  clearNonPendingListings: publicProcedure
+  clearNonPendingListings: protectedProcedure
     .input(z.object({ sellerId: z.string().optional() }).optional())
-    .mutation(async ({ ctx, input }) => {
+    .mutation(async ({ ctx }) => {
       const service = new ProductsService(ctx.db);
-      return service.clearNonPendingListings(ctx.user?.id || input?.sellerId);
+      return service.clearNonPendingListings(ctx.user.id);
     }),
 
-  submitPostingFeePayment: publicProcedure
+  submitPostingFeePayment: protectedProcedure
     .input(submitPostingFeeSchema)
     .mutation(async ({ ctx, input }) => {
       const service = new ProductsService(ctx.db);
-      return service.submitPostingFeePayment(ctx.user?.id || "", input);
+      return service.submitPostingFeePayment(ctx.user.id, input);
     }),
 
-  initiatePostingFeeCheckout: publicProcedure
+  initiatePostingFeeCheckout: protectedProcedure
     .input(initiatePostingFeeCheckoutSchema)
     .mutation(async ({ ctx, input }) => {
       const service = new ProductsService(ctx.db);
-      return service.initiatePostingFeeCheckout(ctx.user?.id || "", input);
+      return service.initiatePostingFeeCheckout(ctx.user.id, input);
     }),
 
   adminValuate: adminProcedure

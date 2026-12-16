@@ -106,8 +106,8 @@ export function ActivityScreen() {
   ).length;
   const deletableSellerOrdersCount = sellerOrders.filter(isSellerOrderDeletable).length;
 
-  const handleConfirmInspection = (orderId: string, orderNumber: string) => {
-    completeOrder(orderId);
+  const handleConfirmInspection = (orderId: string, _orderNumber: string, handoverPin?: string) => {
+    completeOrder(orderId, handoverPin);
   };
 
   const handleDispute = (orderNumber: string) => {
@@ -1168,7 +1168,7 @@ export function ActivityScreen() {
                 <View style={styles.actionBtnRow}>
                   {order.status === "ready_inspection" ? (
                     <TouchableOpacity
-                      onPress={() => handleConfirmInspection(order.id, order.orderNumber)}
+                      onPress={() => handleConfirmInspection(order.id, order.orderNumber, order.secretPin)}
                       activeOpacity={0.88}
                       style={[styles.confirmInspectBtn, { backgroundColor: colors.primary }]}
                     >
@@ -1272,7 +1272,10 @@ export function ActivityScreen() {
                     <Text style={{ fontWeight: "700" }}>Buyer: </Text>
                     {so.buyer?.profile?.fullName || so.buyer?.name || "Student Buyer"}
                   </Text>
-                  {!so.sellerHandoverConfirmed && so.status === "PAYMENT_VERIFIED" && (
+                  {!so.sellerHandoverConfirmed &&
+                    (so.status === "PAYMENT_VERIFIED" ||
+                      so.status === "IN_DELIVERY" ||
+                      so.status === "DELIVERED") && (
                     <TouchableOpacity
                       onPress={() => confirmSellerHandover(so.id)}
                       style={{

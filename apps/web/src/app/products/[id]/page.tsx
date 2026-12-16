@@ -256,6 +256,7 @@ export default function ProductDetailPage() {
             ? "Like New"
             : "Used",
         campus: dbProd.campus?.name || "Wollo University (KIOT Campus)",
+        showSellerContact: (dbProd as any).showSellerContact === true,
         sellerContactPhone: (dbProd as any).sellerContactPhone as string | null,
         sellerContactHandle: (dbProd as any).sellerContactHandle as string | null,
         sellerContactAddress:
@@ -449,41 +450,49 @@ export default function ProductDetailPage() {
                   </span>
                 </div>
 
-                {product.sellerContactPhone && (
-                  <div className="flex items-center justify-between gap-2 bg-white rounded-lg px-3 py-1.5 border border-slate-200/80">
-                    <a
-                      href={`tel:${product.sellerContactPhone}`}
-                      className="inline-flex items-center gap-1.5 font-mono font-bold text-slate-900 hover:text-[#F97316] truncate"
-                    >
-                      <Phone className="h-3.5 w-3.5 text-[#059669] shrink-0" />
-                      <span className="truncate">{product.sellerContactPhone}</span>
-                    </a>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        navigator.clipboard.writeText(product.sellerContactPhone!);
-                        setCopiedContact(true);
-                        setTimeout(() => setCopiedContact(false), 2000);
-                      }}
-                      className="text-[11px] font-semibold text-slate-500 hover:text-slate-900 inline-flex items-center gap-1 cursor-pointer shrink-0"
-                    >
-                      {copiedContact ? (
-                        <Check className="h-3 w-3 text-emerald-600" />
-                      ) : (
-                        <Copy className="h-3 w-3" />
-                      )}
-                      {copiedContact ? "Copied" : "Copy"}
-                    </button>
-                  </div>
-                )}
+                {product.showSellerContact !== false ? (
+                  <>
+                    {product.sellerContactPhone && (
+                      <div className="flex items-center justify-between gap-2 bg-white rounded-lg px-3 py-1.5 border border-slate-200/80">
+                        <a
+                          href={`tel:${product.sellerContactPhone}`}
+                          className="inline-flex items-center gap-1.5 font-mono font-bold text-slate-900 hover:text-[#F97316] truncate"
+                        >
+                          <Phone className="h-3.5 w-3.5 text-[#059669] shrink-0" />
+                          <span className="truncate">{product.sellerContactPhone}</span>
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard.writeText(product.sellerContactPhone!);
+                            setCopiedContact(true);
+                            setTimeout(() => setCopiedContact(false), 2000);
+                          }}
+                          className="text-[11px] font-semibold text-slate-500 hover:text-slate-900 inline-flex items-center gap-1 cursor-pointer shrink-0"
+                        >
+                          {copiedContact ? (
+                            <Check className="h-3 w-3 text-emerald-600" />
+                          ) : (
+                            <Copy className="h-3 w-3" />
+                          )}
+                          {copiedContact ? "Copied" : "Copy"}
+                        </button>
+                      </div>
+                    )}
 
-                {product.sellerContactHandle && (
-                  <div className="flex items-center gap-1.5 text-slate-700">
-                    <MessageSquare className="h-3.5 w-3.5 text-[#2563EB] shrink-0" />
-                    <span className="font-semibold text-slate-900">
-                      {product.sellerContactHandle}
-                    </span>
-                  </div>
+                    {product.sellerContactHandle && (
+                      <div className="flex items-center gap-1.5 text-slate-700">
+                        <MessageSquare className="h-3.5 w-3.5 text-[#2563EB] shrink-0" />
+                        <span className="font-semibold text-slate-900">
+                          {product.sellerContactHandle}
+                        </span>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <p className="text-[11px] text-slate-500">
+                    Seller prefers in-app Protected Checkout (direct contact hidden).
+                  </p>
                 )}
               </div>
 

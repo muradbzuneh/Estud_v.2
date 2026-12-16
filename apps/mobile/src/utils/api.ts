@@ -559,13 +559,16 @@ export async function fetchLiveProductsMobile(): Promise<MobileProductItem[] | n
           sellerName: p.seller?.profile?.fullName || p.seller?.name || "Campus Verified Seller",
           isExchangeEligible: Boolean(p.isExchangeEligible),
           status: p.status || "APPROVED",
-          showSellerContact: true,
-          sellerContactPhone: p.sellerContactPhone || p.seller?.phoneNumber || null,
+          showSellerContact: p.showSellerContact === true,
+          sellerContactPhone:
+            p.showSellerContact === true ? p.sellerContactPhone || p.seller?.phoneNumber || null : null,
           sellerContactHandle:
-            p.sellerContactHandle ||
-            p.seller?.credentials?.telegramHandle ||
-            p.seller?.credentials?.whatsappNumber ||
-            null,
+            p.showSellerContact === true
+              ? p.sellerContactHandle ||
+                p.seller?.credentials?.telegramHandle ||
+                p.seller?.credentials?.whatsappNumber ||
+                null
+              : null,
           sellerContactAddress:
             p.sellerContactAddress || p.campus?.name || "Wollo University (KIOT Campus)",
           allowInAppP2P: p.allowInAppP2P !== false,

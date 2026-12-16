@@ -7,9 +7,13 @@ import {
   payments,
   paymentEvidence,
   deliveries,
+  sellerPayouts,
+  userCredentials,
+  users,
   notifications,
   eq,
   and,
+  inArray,
   desc,
   sql,
   type EstudDatabase,
@@ -54,6 +58,26 @@ export class OrdersService {
       throw new TRPCError({
         code: "BAD_REQUEST",
         message: "You cannot purchase your own listing.",
+      });
+    }
+
+    const existingActiveOrder = await this.db.query.orders.findFirst({
+      where: and(
+        eq(orders.productId, product.id),
+        inArray(orders.status, [
+          "PAYMENT_SUBMITTED",
+          "PAYMENT_VERIFIED",
+          "IN_DELIVERY",
+          "DELIVERED",
+          "COMPLETED",
+        ])
+      ),
+    });
+
+    if (existingActiveOrder) {
+      throw new TRPCError({
+        code: "CONFLICT",
+        message: "This item already has an active or completed escrow order.",
       });
     }
 
@@ -125,32 +149,56 @@ export class OrdersService {
   }
 
   async checkoutWithEscrow(buyerId: string, input: z.infer<typeof checkoutWithEscrowSchema>) {
-    // 1. Find product (with resilient fallback for mobile demo IDs or invalid UUIDs)
     const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    let product = null;
-    if (input.productId && UUID_REGEX.test(input.productId)) {
-      product = await this.db.query.products.findFirst({
-        where: eq(products.id, input.productId),
+    if (!input.productId || !UUID_REGEX.test(input.productId)) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "A valid product ID is required for escrow checkout.",
       });
-      if (product && product.status !== "APPROVED") {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "This listing must be approved by Admin before it can be purchased.",
-        });
-      }
     }
 
-    if (!product) {
-      // Find first approved listing in database so mobile orders always persist cleanly
-      product = await this.db.query.products.findFirst({
-        where: eq(products.status, "APPROVED"),
-      });
-    }
+    const product = await this.db.query.products.findFirst({
+      where: eq(products.id, input.productId),
+    });
 
     if (!product) {
       throw new TRPCError({
         code: "NOT_FOUND",
-        message: "No product found to create order.",
+        message: "Product not found.",
+      });
+    }
+
+    if (product.status !== "APPROVED") {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "This listing must be approved and available before it can be purchased.",
+      });
+    }
+
+    if (product.sellerId === buyerId) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "You cannot purchase your own listing.",
+      });
+    }
+
+    const existingActiveOrder = await this.db.query.orders.findFirst({
+      where: and(
+        eq(orders.productId, product.id),
+        inArray(orders.status, [
+          "PAYMENT_SUBMITTED",
+          "PAYMENT_VERIFIED",
+          "IN_DELIVERY",
+          "DELIVERED",
+          "COMPLETED",
+        ])
+      ),
+    });
+
+    if (existingActiveOrder) {
+      throw new TRPCError({
+        code: "CONFLICT",
+        message: "This item already has an active or completed escrow order.",
       });
     }
 
@@ -287,29 +335,55 @@ export class OrdersService {
     input: z.infer<typeof initiateTxsureEscrowSchema>
   ) {
     const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    let product = null;
-    if (input.productId && UUID_REGEX.test(input.productId)) {
-      product = await this.db.query.products.findFirst({
-        where: eq(products.id, input.productId),
+    if (!input.productId || !UUID_REGEX.test(input.productId)) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "A valid product ID is required for TXSure checkout.",
       });
-      if (product && product.status !== "APPROVED") {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "This listing must be approved by Admin before it can be purchased.",
-        });
-      }
     }
 
-    if (!product) {
-      product = await this.db.query.products.findFirst({
-        where: eq(products.status, "APPROVED"),
-      });
-    }
+    const product = await this.db.query.products.findFirst({
+      where: eq(products.id, input.productId),
+    });
 
     if (!product) {
       throw new TRPCError({
         code: "NOT_FOUND",
-        message: "No product found to create order.",
+        message: "Product not found.",
+      });
+    }
+
+    if (product.status !== "APPROVED") {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "This listing must be approved and available before it can be purchased.",
+      });
+    }
+
+    if (product.sellerId === buyerId) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "You cannot purchase your own listing.",
+      });
+    }
+
+    const existingActiveOrder = await this.db.query.orders.findFirst({
+      where: and(
+        eq(orders.productId, product.id),
+        inArray(orders.status, [
+          "PAYMENT_SUBMITTED",
+          "PAYMENT_VERIFIED",
+          "IN_DELIVERY",
+          "DELIVERED",
+          "COMPLETED",
+        ])
+      ),
+    });
+
+    if (existingActiveOrder) {
+      throw new TRPCError({
+        code: "CONFLICT",
+        message: "This item already has an active or completed escrow order.",
       });
     }
 
@@ -543,7 +617,7 @@ export class OrdersService {
   async completeMobileOrder(buyerId: string, orderId: string) {
     const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     if (!UUID_REGEX.test(orderId)) {
-      return { success: true, status: "COMPLETED" };
+      throw new TRPCError({ code: "BAD_REQUEST", message: "Invalid order ID." });
     }
 
     const order = await this.db.query.orders.findFirst({
@@ -552,6 +626,20 @@ export class OrdersService {
 
     if (!order) {
       throw new TRPCError({ code: "NOT_FOUND", message: "Order not found." });
+    }
+
+    if (order.buyerId !== buyerId) {
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message: "Only the buyer on this order can confirm receipt.",
+      });
+    }
+
+    if (!["PAYMENT_VERIFIED", "IN_DELIVERY", "DELIVERED"].includes(order.status)) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "Order payment must be verified before confirming completion.",
+      });
     }
 
     await this.db
@@ -598,16 +686,37 @@ export class OrdersService {
       throw new TRPCError({ code: "NOT_FOUND", message: "Order not found." });
     }
 
-    if (
-      input.role === "BUYER" &&
-      input.handoverPin &&
-      order.delivery?.recipientHandoverCode &&
-      input.handoverPin.trim() !== order.delivery.recipientHandoverCode.trim()
-    ) {
+    if (input.role === "BUYER" && order.buyerId !== actorId) {
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message: "Only the buyer on this order can confirm buyer receipt.",
+      });
+    }
+
+    if (input.role === "SELLER" && order.sellerId !== actorId) {
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message: "Only the seller on this order can confirm item handover.",
+      });
+    }
+
+    if (!["PAYMENT_VERIFIED", "IN_DELIVERY", "DELIVERED"].includes(order.status)) {
       throw new TRPCError({
         code: "BAD_REQUEST",
-        message: "Invalid handover PIN. Please check your unlocked 4-digit PIN.",
+        message: "Order payment must be verified before confirming handover.",
       });
+    }
+
+    if (input.role === "BUYER" && order.delivery?.recipientHandoverCode) {
+      if (
+        !input.handoverPin ||
+        input.handoverPin.trim() !== order.delivery.recipientHandoverCode.trim()
+      ) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Invalid or missing handover PIN. Please enter your unlocked 4-digit PIN.",
+        });
+      }
     }
 
     const sellerConfirmed =
@@ -615,7 +724,12 @@ export class OrdersService {
     const buyerConfirmed =
       order.buyerReceiptConfirmed || input.role === "BUYER";
 
-    const nextStatus = buyerConfirmed ? "DELIVERED" : order.status;
+    const nextStatus =
+      sellerConfirmed && buyerConfirmed
+        ? "COMPLETED"
+        : buyerConfirmed
+        ? "DELIVERED"
+        : order.status;
 
     const [updated] = await this.db
       .update(orders)
@@ -623,10 +737,37 @@ export class OrdersService {
         sellerHandoverConfirmed: sellerConfirmed,
         buyerReceiptConfirmed: buyerConfirmed,
         status: nextStatus,
+        ...(nextStatus === "COMPLETED" ? { completedAt: new Date() } : {}),
         updatedAt: new Date(),
       })
       .where(eq(orders.id, order.id))
       .returning();
+
+    if (nextStatus === "COMPLETED") {
+      const existingPayout = await this.db.query.sellerPayouts.findFirst({
+        where: eq(sellerPayouts.orderId, order.id),
+      });
+      if (!existingPayout) {
+        const [sellerUser, sellerCreds] = await Promise.all([
+          this.db.query.users.findFirst({ where: eq(users.id, order.sellerId) }),
+          this.db.query.userCredentials.findFirst({
+            where: eq(userCredentials.userId, order.sellerId),
+          }),
+        ]);
+        await this.db.insert(sellerPayouts).values({
+          orderId: order.id,
+          sellerId: order.sellerId,
+          payoutReference: `EST-PO-${Date.now().toString(36).toUpperCase()}`,
+          payableAmount: order.itemValue,
+          payoutChannel: (sellerCreds?.payoutChannel as any) || "TELEBIRR",
+          sellerAccountNumber:
+            sellerCreds?.payoutAccountNumber || sellerUser?.phoneNumber || "PENDING_ACCOUNT",
+          sellerAccountName:
+            sellerCreds?.payoutAccountName || sellerUser?.name || "Campus Seller",
+          status: "PENDING",
+        });
+      }
+    }
 
     if (buyerConfirmed && order.delivery?.id) {
       await this.db

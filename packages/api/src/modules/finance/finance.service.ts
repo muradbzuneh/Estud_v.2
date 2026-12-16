@@ -533,6 +533,13 @@ export class FinanceService {
         .set({ status: "IN_DELIVERY", updatedAt: new Date() })
         .where(eq(orders.id, payment.order.id));
 
+      if (payment.order.productId) {
+        await this.db
+          .update(products)
+          .set({ status: "SOLD", updatedAt: new Date() })
+          .where(eq(products.id, payment.order.productId));
+      }
+
       const existingDelivery = await this.db.query.deliveries.findFirst({
         where: eq(deliveries.orderId, payment.order.id),
       });

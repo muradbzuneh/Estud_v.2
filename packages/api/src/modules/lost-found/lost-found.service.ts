@@ -47,6 +47,11 @@ export class LostFoundService {
       where: and(...conditions),
       limit: input.limit,
       orderBy: [desc(lostFoundReports.createdAt)],
+      columns: {
+        privateOwnershipMark: false,
+        contactPhone: false,
+        contactTelegram: false,
+      },
       with: {
         images: true,
         institution: true,
@@ -79,8 +84,8 @@ export class LostFoundService {
   ) {
     const reporterId =
       initialStatus === "OPEN"
-        ? await resolveRealAdminId(this.db, candidateReporterId || "usr-admin-master")
-        : await resolveRealStudentId(this.db, input.reporterId || candidateReporterId);
+        ? await resolveRealAdminId(this.db, candidateReporterId || "")
+        : await resolveRealStudentId(this.db, candidateReporterId);
 
     const reportNumber = `EST-LF-${Date.now().toString(36).toUpperCase()}`;
 
@@ -107,12 +112,6 @@ export class LostFoundService {
     if (input.locationDetail?.trim()) {
       fullDescriptionParts.push(`Location: ${input.locationDetail.trim()}`);
     }
-    if (input.contactPhone?.trim()) {
-      fullDescriptionParts.push(`Contact: ${input.contactPhone.trim()}`);
-    }
-    if (input.privateOwnershipMark?.trim()) {
-      fullDescriptionParts.push(`Verification Mark: ${input.privateOwnershipMark.trim()}`);
-    }
 
     const [report] = await this.db
       .insert(lostFoundReports)
@@ -122,6 +121,9 @@ export class LostFoundService {
         type: input.type,
         title: input.title.trim(),
         description: fullDescriptionParts.join(" • "),
+        privateOwnershipMark: input.privateOwnershipMark?.trim() || null,
+        contactPhone: input.contactPhone?.trim() || null,
+        contactTelegram: input.contactTelegram?.trim() || null,
         category: input.category,
         approximateDate: parsedDate,
         institutionId,
@@ -172,7 +174,7 @@ export class LostFoundService {
   }
 
   async submitClaim(candidateClaimantId: string | undefined, input: z.infer<typeof submitRecoveryClaimSchema>) {
-    const claimantId = await resolveRealStudentId(this.db, input.claimantId || candidateClaimantId);
+    const claimantId = await resolveRealStudentId(this.db, candidateClaimantId);
 
     const proofText = input.claimantContact?.trim()
       ? `${input.privateProofDescription.trim()} (Contact: ${input.claimantContact.trim()})`

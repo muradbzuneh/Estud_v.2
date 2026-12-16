@@ -33,12 +33,7 @@ export default function AdminLayout({
     );
   }
 
-  const isAdmin =
-    session?.user &&
-    ((session.user as any).role === "admin" ||
-      session.user.email === "murad@gmail.com" ||
-      session.user.email === "admin@bekise.et" ||
-      session.user.email === "admin@estud.et");
+  const isAdmin = Boolean(session?.user && (session.user as any).role === "admin");
 
   if (!session?.user || !isAdmin) {
     return (

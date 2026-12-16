@@ -27,6 +27,9 @@ export const lostFoundReports = pgTable(
     type: lostFoundTypeEnum("type").notNull(), // LOST or FOUND
     title: text("title").notNull(),
     description: text("description").notNull(),
+    privateOwnershipMark: text("private_ownership_mark"),
+    contactPhone: text("contact_phone"),
+    contactTelegram: text("contact_telegram"),
     category: text("category").notNull(),
     approximateDate: date("approximate_date").notNull(),
 

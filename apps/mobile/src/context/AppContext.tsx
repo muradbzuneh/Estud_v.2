@@ -350,7 +350,7 @@ interface AppContextType {
     confirmedImmediately?: boolean;
   }>;
   syncTxsurePayment: (payload: { paymentId?: string; sessionId?: string }) => Promise<any>;
-  completeOrder: (orderId: string) => void;
+  completeOrder: (orderId: string, handoverPin?: string) => void;
   deleteMyListing: (productId: string) => Promise<void>;
   clearNonPendingListings: () => Promise<void>;
   deleteMyOrder: (orderId: string, role?: "BUYER" | "SELLER") => Promise<void>;
@@ -1418,18 +1418,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return newOrder;
   };
 
-  const completeOrder = (orderId: string) => {
-    setOrders((prev) =>
-      prev.map((ord) => (ord.id === orderId ? { ...ord, status: "completed" } : ord))
-    );
-    confirmP2PHandoverMobile({ orderId, role: "BUYER" })
-      .catch(() => completeOrderMobile(orderId))
-      .then(() => refreshLiveOrders())
-      .catch((err) => console.warn("[Mobile API] completeOrder note:", err?.message || err));
-    showSuccessToast(
-      language === "am" ? "ግብይቱ ተጠናቋል!" : "Order Completed!",
-      "Payment released to the seller"
-    );
+  const completeOrder = (orderId: string, handoverPin?: string) => {
+    confirmP2PHandoverMobile({ orderId, role: "BUYER", handoverPin })
+      .then(() => {
+        setOrders((prev) =>
+          prev.map((ord) => (ord.id === orderId ? { ...ord, status: "completed" } : ord))
+        );
+        showSuccessToast(
+          language === "am" ? "ግብይቱ ተጠናቋል!" : "Order Completed!",
+          "Payment released to the seller"
+        );
+        return refreshLiveOrders();
+      })
+      .catch((err) => {
+        const msg = err?.message || "Could not verify handover PIN.";
+        showErrorToast("Handover Failed", msg);
+      });
   };
 
   const initiateTxsureEscrowOrder = async (productId: string) => {

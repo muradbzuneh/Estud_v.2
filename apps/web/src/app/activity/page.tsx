@@ -27,8 +27,11 @@ import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
 import { ImageUploader } from "@/components/image-uploader";
 import { trpc } from "@/trpc/client";
+import { useSession } from "@/lib/auth-client";
 
 export default function ActivityPage() {
+  const { data: session } = useSession();
+  const isSignedIn = Boolean(session?.user);
   const [activeTab, setActiveTab] = useState<
     "purchases" | "sales" | "exchanges" | "credentials"
   >("purchases");
@@ -67,24 +70,24 @@ export default function ActivityPage() {
 
   const settingsQuery = trpc.finance.getPlatformSettings.useQuery();
   const ordersQuery = trpc.orders.listMobileOrders.useQuery(
-    { buyerId: "me" },
-    { retry: false, refetchOnWindowFocus: false }
+    undefined,
+    { enabled: isSignedIn, retry: false, refetchOnWindowFocus: false }
   );
   const sellerOrdersQuery = trpc.orders.listSellerMobileOrders.useQuery(
-    { sellerId: "me" },
-    { retry: false, refetchOnWindowFocus: false }
+    undefined,
+    { enabled: isSignedIn, retry: false, refetchOnWindowFocus: false }
   );
   const myListingsQuery = trpc.products.listMyMobileListings.useQuery(
-    { sellerId: "me" },
-    { retry: false, refetchOnWindowFocus: false }
+    undefined,
+    { enabled: isSignedIn, retry: false, refetchOnWindowFocus: false }
   );
   const exchangesQuery = trpc.exchanges.listMobileExchanges.useQuery(
-    { requesterId: "me" },
-    { retry: false, refetchOnWindowFocus: false }
+    undefined,
+    { enabled: isSignedIn, retry: false, refetchOnWindowFocus: false }
   );
   const credentialsQuery = trpc.auth.getMyCredentials.useQuery(
     undefined,
-    { retry: false, refetchOnWindowFocus: false }
+    { enabled: isSignedIn, retry: false, refetchOnWindowFocus: false }
   );
 
   React.useEffect(() => {
@@ -983,7 +986,10 @@ export default function ActivityPage() {
                       </p>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
-                      {!order.sellerHandoverConfirmed && order.status === "PAYMENT_VERIFIED" && (
+                      {!order.sellerHandoverConfirmed &&
+                        (order.status === "PAYMENT_VERIFIED" ||
+                          order.status === "IN_DELIVERY" ||
+                          order.status === "DELIVERED") && (
                         <button
                           type="button"
                           disabled={confirmHandoverMutation.isPending}

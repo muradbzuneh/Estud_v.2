@@ -240,24 +240,43 @@ export class ProductsService {
       },
     });
 
-    const safeItems = items.map((item) => ({
-      ...item,
-      sellerContactPhone: item.sellerContactPhone || item.seller?.phoneNumber || null,
-      sellerContactHandle:
-        item.sellerContactHandle ||
-        item.seller?.credentials?.telegramHandle ||
-        item.seller?.credentials?.whatsappNumber ||
-        null,
-      sellerContactAddress:
-        item.sellerContactAddress || item.campus?.name || "Wollo University (KIOT Campus)",
-      images: (item.images || []).map((img) => ({
-        ...img,
-        imageUrl:
-          img.imageUrl && !img.imageUrl.startsWith("data:") && img.imageUrl.length > 4000
-            ? DEFAULT_PRODUCT_PLACEHOLDER
-            : img.imageUrl,
-      })),
-    }));
+    const safeItems = items.map((item) => {
+      const canShowContact = item.showSellerContact === true;
+      return {
+        ...item,
+        seller: item.seller
+          ? {
+              ...item.seller,
+              phoneNumber: canShowContact ? item.seller.phoneNumber : null,
+              credentials: item.seller.credentials
+                ? {
+                    ...item.seller.credentials,
+                    telegramHandle: canShowContact ? item.seller.credentials.telegramHandle : null,
+                    whatsappNumber: canShowContact ? item.seller.credentials.whatsappNumber : null,
+                  }
+                : null,
+            }
+          : null,
+        sellerContactPhone: canShowContact
+          ? item.sellerContactPhone || item.seller?.phoneNumber || null
+          : null,
+        sellerContactHandle: canShowContact
+          ? item.sellerContactHandle ||
+            item.seller?.credentials?.telegramHandle ||
+            item.seller?.credentials?.whatsappNumber ||
+            null
+          : null,
+        sellerContactAddress:
+          item.sellerContactAddress || item.campus?.name || "Wollo University (KIOT Campus)",
+        images: (item.images || []).map((img) => ({
+          ...img,
+          imageUrl:
+            img.imageUrl && !img.imageUrl.startsWith("data:") && img.imageUrl.length > 4000
+              ? DEFAULT_PRODUCT_PLACEHOLDER
+              : img.imageUrl,
+        })),
+      };
+    });
 
     return {
       items: safeItems,
@@ -270,24 +289,16 @@ export class ProductsService {
    * Auto-resolves category slugs, campuses, and seller account so listings appear live in Admin & Mobile feeds.
    */
   async submitMobileListing(input: z.infer<typeof submitMobileListingSchema>) {
-    // 1. Resolve seller user ID with robust foreign-key validation
-    let sellerId = input.sellerId;
-    let existingUser = sellerId ? await this.db.query.users.findFirst({ where: eq(users.id, sellerId) }) : null;
-    if (!existingUser) {
-      existingUser = (await this.db.query.users.findFirst({
-        where: or(
-          ilike(users.email, "%muradbzuneh%"),
-          ilike(users.email, "%student%"),
-          ilike(users.name, "%Murad%")
-        ),
-      })) || (await this.db.query.users.findFirst());
-      sellerId = existingUser?.id;
-    }
+    // 1. Resolve authenticated seller user ID strictly
+    const sellerId = input.sellerId;
+    const existingUser = sellerId
+      ? await this.db.query.users.findFirst({ where: eq(users.id, sellerId) })
+      : null;
 
-    if (!sellerId) {
+    if (!sellerId || !existingUser) {
       throw new TRPCError({
-        code: "BAD_REQUEST",
-        message: "No registered student or user found in database to associate listing with.",
+        code: "UNAUTHORIZED",
+        message: "Please sign in with a valid student account before submitting a listing.",
       });
     }
 
@@ -517,14 +528,32 @@ export class ProductsService {
       throw new TRPCError({ code: "NOT_FOUND", message: "Product not found." });
     }
 
+    const canShowContact = product.showSellerContact === true;
+
     return {
       ...product,
-      sellerContactPhone: product.sellerContactPhone || product.seller?.phoneNumber || null,
-      sellerContactHandle:
-        product.sellerContactHandle ||
-        product.seller?.credentials?.telegramHandle ||
-        product.seller?.credentials?.whatsappNumber ||
-        null,
+      seller: product.seller
+        ? {
+            ...product.seller,
+            phoneNumber: canShowContact ? product.seller.phoneNumber : null,
+            credentials: product.seller.credentials
+              ? {
+                  ...product.seller.credentials,
+                  telegramHandle: canShowContact ? product.seller.credentials.telegramHandle : null,
+                  whatsappNumber: canShowContact ? product.seller.credentials.whatsappNumber : null,
+                }
+              : null,
+          }
+        : null,
+      sellerContactPhone: canShowContact
+        ? product.sellerContactPhone || product.seller?.phoneNumber || null
+        : null,
+      sellerContactHandle: canShowContact
+        ? product.sellerContactHandle ||
+          product.seller?.credentials?.telegramHandle ||
+          product.seller?.credentials?.whatsappNumber ||
+          null
+        : null,
       sellerContactAddress:
         product.sellerContactAddress || product.campus?.name || "Wollo University (KIOT Campus)",
     };
