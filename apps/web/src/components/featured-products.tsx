@@ -218,7 +218,22 @@ export function FeaturedProducts({
     onWishlistToggle?.(id, next);
   };
 
-  const dbProductsQuery = trpc.products.list.useQuery({ search: searchQuery || undefined });
+  const [selectedCampusId, setSelectedCampusId] = useState<string>("ALL");
+  const institutionsQuery = trpc.auth.listInstitutions.useQuery();
+  const campusOptions = React.useMemo(() => {
+    const list: Array<{ id: string; label: string }> = [];
+    for (const inst of institutionsQuery.data ?? []) {
+      for (const c of inst.campuses ?? []) {
+        list.push({ id: c.id, label: `${inst.shortCode} – ${c.name}` });
+      }
+    }
+    return list;
+  }, [institutionsQuery.data]);
+
+  const dbProductsQuery = trpc.products.list.useQuery({
+    search: searchQuery || undefined,
+    campusId: selectedCampusId !== "ALL" ? selectedCampusId : undefined,
+  });
 
   const liveDbProducts: DisplayProduct[] = (dbProductsQuery.data?.items ?? []).map((prod: any) => {
     const val = parseFloat(prod.publishedPrice || prod.approvedItemValue || prod.proposedPrice || "0");
@@ -293,6 +308,24 @@ export function FeaturedProducts({
             {t("products.subtitle")}
           </p>
         </div>
+        {campusOptions.length > 0 && (
+          <select
+            value={selectedCampusId}
+            onChange={(e) => {
+              setSelectedCampusId(e.target.value);
+              setPageIndex(0);
+            }}
+            aria-label="Filter by campus"
+            className="h-9 rounded-full border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 shadow-xs focus:outline-none focus:border-[#F97316]"
+          >
+            <option value="ALL">All Campuses</option>
+            {campusOptions.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        )}
 
         <div className="flex items-center gap-3">
           <button

@@ -9,6 +9,7 @@ import {
   TextInput,
   ActivityIndicator,
   Linking,
+  Modal,
 } from "react-native";
 import * as Animatable from "react-native-animatable";
 import {
@@ -32,6 +33,7 @@ import {
 import { useApp } from "../context/AppContext";
 import { showSuccessToast, showInfoToast, showErrorToast } from "../utils/toast";
 import { pickImageFromDevice } from "../utils/imagePicker";
+import { raiseDisputeMobile } from "../utils/api";
 
 export function ActivityScreen() {
   const {
@@ -51,6 +53,7 @@ export function ActivityScreen() {
     clearNonPendingListings,
     deleteMyOrder,
     clearNonPendingOrders,
+    refreshLiveOrders,
     deleteMyExchange,
     clearNonPendingExchanges,
     setActiveTab,
@@ -110,11 +113,37 @@ export function ActivityScreen() {
     completeOrder(orderId, handoverPin);
   };
 
-  const handleDispute = (orderNumber: string) => {
-    showInfoToast(
-      language === "am" ? "የገዢ ዋስትና" : "Buyer Protection",
-      `Order ${orderNumber} is under buyer protection. Contact campus desk.`
-    );
+  const [disputeTarget, setDisputeTarget] = useState<{ orderId: string; orderNumber: string } | null>(null);
+  const [disputeReason, setDisputeReason] = useState<"DAMAGED_ITEM" | "WRONG_ITEM" | "UNDELIVERED" | "FRAUD_SUSPECTED" | "OTHER">("DAMAGED_ITEM");
+  const [disputeDescription, setDisputeDescription] = useState("");
+  const [isSubmittingDispute, setIsSubmittingDispute] = useState(false);
+
+  const handleDispute = (orderId: string, orderNumber: string) => {
+    setDisputeTarget({ orderId, orderNumber });
+    setDisputeDescription("");
+  };
+
+  const handleSubmitDispute = async () => {
+    if (!disputeTarget || disputeDescription.trim().length < 10) {
+      showErrorToast("Details Required", "Please describe the issue (at least 10 characters).");
+      return;
+    }
+    setIsSubmittingDispute(true);
+    try {
+      await raiseDisputeMobile({
+        orderId: disputeTarget.orderId,
+        reason: disputeReason,
+        description: disputeDescription.trim(),
+      });
+      showSuccessToast("Dispute Opened", `Dispute submitted for ${disputeTarget.orderNumber}. Escrow is paused.`);
+      setDisputeTarget(null);
+      setDisputeDescription("");
+      await refreshLiveOrders();
+    } catch (err: any) {
+      showErrorToast("Dispute Failed", err?.message || "Could not open dispute.");
+    } finally {
+      setIsSubmittingDispute(false);
+    }
   };
 
   return (
@@ -1190,7 +1219,7 @@ export function ActivityScreen() {
                   )}
 
                   <TouchableOpacity
-                    onPress={() => handleDispute(order.orderNumber)}
+                    onPress={() => handleDispute(order.id, order.orderNumber)}
                     style={styles.disputeBtn}
                   >
                     <AlertTriangle size={13} color="#EF4444" />
@@ -1313,6 +1342,79 @@ export function ActivityScreen() {
           )}
         </>
       )}
+
+      <Modal
+        visible={Boolean(disputeTarget)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setDisputeTarget(null)}
+      >
+        <View style={{ flex: 1, backgroundColor: "rgba(15,23,42,0.55)", justifyContent: "center", padding: 20 }}>
+          <View style={{ backgroundColor: colors.card, borderRadius: 20, padding: 18, borderWidth: 1, borderColor: colors.border }}>
+            <Text style={{ fontSize: 16, fontWeight: "800", color: colors.textPrimary, marginBottom: 4 }}>
+              {language === "am" ? "ችግር ሪፖርት ያድርጉ" : "Report Order Issue"}
+            </Text>
+            <Text style={{ fontSize: 11, color: colors.textSecondary, marginBottom: 12 }}>
+              Order {disputeTarget?.orderNumber} • Escrow payout will be paused during review.
+            </Text>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
+              {(["DAMAGED_ITEM", "WRONG_ITEM", "UNDELIVERED", "FRAUD_SUSPECTED", "OTHER"] as const).map((r) => (
+                <TouchableOpacity
+                  key={r}
+                  onPress={() => setDisputeReason(r)}
+                  style={{
+                    paddingHorizontal: 10,
+                    paddingVertical: 6,
+                    borderRadius: 999,
+                    backgroundColor: disputeReason === r ? colors.primary : colors.background,
+                    borderWidth: 1,
+                    borderColor: disputeReason === r ? colors.primary : colors.border,
+                  }}
+                >
+                  <Text style={{ fontSize: 10, fontWeight: "700", color: disputeReason === r ? "#FFF" : colors.textSecondary }}>
+                    {r.replace("_", " ")}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <TextInput
+              value={disputeDescription}
+              onChangeText={setDisputeDescription}
+              placeholder="Describe what happened (min 10 chars)..."
+              placeholderTextColor={colors.textMuted}
+              multiline
+              numberOfLines={3}
+              style={{
+                borderWidth: 1,
+                borderColor: colors.border,
+                borderRadius: 12,
+                padding: 10,
+                color: colors.textPrimary,
+                minHeight: 80,
+                textAlignVertical: "top",
+                marginBottom: 14,
+              }}
+            />
+            <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 10 }}>
+              <TouchableOpacity
+                onPress={() => setDisputeTarget(null)}
+                style={{ paddingHorizontal: 14, paddingVertical: 9, borderRadius: 999, backgroundColor: colors.background }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: "700", color: colors.textSecondary }}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={handleSubmitDispute}
+                disabled={isSubmittingDispute}
+                style={{ paddingHorizontal: 16, paddingVertical: 9, borderRadius: 999, backgroundColor: "#EF4444", opacity: isSubmittingDispute ? 0.6 : 1 }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: "800", color: "#FFF" }}>
+                  {isSubmittingDispute ? "Submitting..." : "Submit Dispute"}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
 }

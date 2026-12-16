@@ -332,7 +332,7 @@ interface AppContextType {
 
   // Escrow Orders & Expiration
   orders: EscrowOrder[];
-  createOrder: (order: Omit<EscrowOrder, "id" | "orderNumber" | "secretPin" | "expiresAt" | "expiresFormatted" | "status" | "createdAt">) => EscrowOrder;
+  createOrder: (order: Omit<EscrowOrder, "id" | "orderNumber" | "secretPin" | "expiresAt" | "expiresFormatted" | "status" | "createdAt">) => Promise<EscrowOrder>;
   initiateTxsureEscrowOrder: (productId: string) => Promise<{
     checkoutUrl: string;
     orderNumber: string;
@@ -1317,14 +1317,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
   /**
    * Creates escrow order with 48-Hour PIN expiration and syncs payment proof to Admin Queue
    */
-  const createOrder = (
+  const createOrder = async (
     orderData: Omit<
       EscrowOrder,
       "id" | "orderNumber" | "secretPin" | "expiresAt" | "expiresFormatted" | "status" | "createdAt"
     >
-  ) => {
+  ): Promise<EscrowOrder> => {
+    const channelMap: Record<string, "TELEBIRR" | "CBE_TRANSFER"> = {
+      telebirr: "TELEBIRR",
+      cbe: "CBE_TRANSFER",
+    };
+
+    const serverRes = await checkoutWithEscrowMobile({
+      productId: orderData.productId,
+      channel: channelMap[orderData.paymentMethod] || "TELEBIRR",
+      bankTransactionReference: orderData.transactionReference || ("MOB-" + Date.now().toString(36).toUpperCase()),
+      screenshotUrl: orderData.screenshotUrl,
+      senderAccountOrPhone: user?.name || "Mobile Student User",
+      notes: `Mobile P2P SafeTrade order for ${orderData.productTitle}`,
+      termsAccepted: true,
+    });
+
     const lockedPin = "• • • •";
-    const randomOrderNumber = `EST-${Math.floor(10000 + Math.random() * 89999)}`;
     const expiresAt = Date.now() + 48 * 60 * 60 * 1000; // 48 Hours validity
     const expiresFormatted = new Date(expiresAt).toLocaleDateString("en-US", {
       weekday: "short",
@@ -1336,8 +1350,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
     const newOrder: EscrowOrder = {
       ...orderData,
-      id: "ord-" + Date.now(),
-      orderNumber: randomOrderNumber,
+      id: serverRes?.order?.id || "ord-" + Date.now(),
+      orderNumber: serverRes?.orderNumber || `EST-${Math.floor(10000 + Math.random() * 89999)}`,
       secretPin: lockedPin,
       expiresAt,
       expiresFormatted: `Valid 48h (${expiresFormatted})`,
@@ -1348,7 +1362,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
     setOrders((prev) => [newOrder, ...prev]);
 
-    // Push real-time notification
     setNotifications((prev) => [
       {
         id: "notif-" + Date.now(),
@@ -1360,61 +1373,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
         time: "Just now",
         type: "escrow",
         read: false,
-        orderNumber: randomOrderNumber,
+        orderNumber: newOrder.orderNumber,
       },
       ...prev,
     ]);
 
     showSuccessToast(
-      language === "am" ? "የክፍያ ማረጋገጫ ቀርቧል!" : "Payment Proof Submitted!",
+      language === "am" ? "ክፍያዎ ለአስተዳዳሪው ደርሷል!" : "Payment Synced to Campus Admin!",
       language === "am"
-        ? "የአድሚን ማረጋገጫ በመጠባበቅ ላይ። ከተረጋገጠ በኋላ መፈተሻ ኮዱ ይከፈታል።"
-        : "Awaiting Admin payment approval. Your inspection PIN will unlock once approved."
+        ? `የማረጋገጫ ሰነድ (${orderData.transactionReference}) ለአስተዳዳሪው ተልኳል`
+        : `Receipt proof & ref ${orderData.transactionReference} delivered to Admin verification desk`
     );
 
-    // Live sync order & payment to PostgreSQL and Admin Verification Queue
-    const channelMap: Record<string, "TELEBIRR" | "CBE_TRANSFER"> = {
-      telebirr: "TELEBIRR",
-      cbe: "CBE_TRANSFER",
-    };
-
-    checkoutWithEscrowMobile({
-      productId: orderData.productId,
-      channel: channelMap[orderData.paymentMethod] || "TELEBIRR",
-      bankTransactionReference: orderData.transactionReference || ("MOB-" + Date.now().toString(36).toUpperCase()),
-      screenshotUrl: orderData.screenshotUrl,
-      senderAccountOrPhone: user?.name || "Mobile Student User",
-      notes: `Mobile P2P SafeTrade order for ${orderData.productTitle}`,
-      termsAccepted: true,
-    })
-      .then((serverRes) => {
-        if (serverRes?.orderNumber) {
-          setOrders((current) =>
-            current.map((o) =>
-              o.id === newOrder.id
-                ? {
-                    ...o,
-                    id: serverRes?.order?.id || o.id,
-                    orderNumber: serverRes.orderNumber,
-                  }
-                : o
-            )
-          );
-          refreshLiveOrders();
-        }
-        showSuccessToast(
-          language === "am" ? "ክፍያዎ ለአስተዳዳሪው ደርሷል!" : "Payment Synced to Campus Admin!",
-          language === "am"
-            ? `የማረጋገጫ ሰነድ (${orderData.transactionReference}) ለአስተዳዳሪው ተልኳል`
-            : `Receipt proof & ref ${orderData.transactionReference} delivered to Admin verification desk`
-        );
-      })
-      .catch((err) => {
-        const msg = err?.message || "Could not deliver order to server.";
-        console.error("[Mobile API] Order sync failed:", msg);
-        showErrorToast("Order Sync Failed", msg);
-      });
-
+    await refreshLiveOrders();
     return newOrder;
   };
 

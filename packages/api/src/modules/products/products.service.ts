@@ -200,7 +200,8 @@ export class ProductsService {
     const conditions = [eq(products.status, "APPROVED")];
 
     if (input.search && input.search.trim().length > 0) {
-      conditions.push(ilike(products.title, `%${input.search.trim()}%`));
+      const q = `%${input.search.trim()}%`;
+      conditions.push(or(ilike(products.title, q), ilike(products.description, q))!);
     }
     if (input.categoryId) {
       conditions.push(eq(products.categoryId, input.categoryId));
@@ -210,6 +211,16 @@ export class ProductsService {
     }
     if (input.campusId) {
       conditions.push(eq(products.campusId, input.campusId));
+    }
+    if (input.minPrice !== undefined) {
+      conditions.push(
+        sql`COALESCE(${products.publishedPrice}, ${products.approvedItemValue}, ${products.proposedPrice})::numeric >= ${input.minPrice}`
+      );
+    }
+    if (input.maxPrice !== undefined) {
+      conditions.push(
+        sql`COALESCE(${products.publishedPrice}, ${products.approvedItemValue}, ${products.proposedPrice})::numeric <= ${input.maxPrice}`
+      );
     }
     if (input.condition) {
       conditions.push(eq(products.condition, input.condition));

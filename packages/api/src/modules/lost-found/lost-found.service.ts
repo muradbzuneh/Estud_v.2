@@ -43,6 +43,15 @@ export class LostFoundService {
     if (input.type) {
       conditions.push(eq(lostFoundReports.type, input.type));
     }
+    if (input.institutionId) {
+      conditions.push(eq(lostFoundReports.institutionId, input.institutionId));
+    }
+    if (input.campusId) {
+      conditions.push(eq(lostFoundReports.campusId, input.campusId));
+    }
+    if (input.category) {
+      conditions.push(eq(lostFoundReports.category, input.category));
+    }
     return this.db.query.lostFoundReports.findMany({
       where: and(...conditions),
       limit: input.limit,
@@ -93,12 +102,21 @@ export class LostFoundService {
     let campusId = input.campusId;
     let institutionId = input.institutionId;
     if (!campusId && input.campusName) {
-      const campusMatch = await this.db.query.campuses.findFirst({
-        where: ilike(campuses.name, `%${input.campusName.split("(")[0].trim()}%`),
-      });
-      if (campusMatch) {
-        campusId = campusMatch.id;
-        institutionId = campusMatch.institutionId;
+      const rawName = input.campusName.trim();
+      const afterDash = rawName.includes("–")
+        ? rawName.split("–").slice(1).join("–").trim()
+        : rawName.includes(" - ")
+        ? rawName.split(" - ").slice(1).join(" - ").trim()
+        : rawName;
+      const cleanCampusQuery = afterDash.split("(")[0].trim();
+      if (cleanCampusQuery) {
+        const campusMatch = await this.db.query.campuses.findFirst({
+          where: ilike(campuses.name, `%${cleanCampusQuery}%`),
+        });
+        if (campusMatch) {
+          campusId = campusMatch.id;
+          institutionId = campusMatch.institutionId;
+        }
       }
     }
 
@@ -176,6 +194,28 @@ export class LostFoundService {
   async submitClaim(candidateClaimantId: string | undefined, input: z.infer<typeof submitRecoveryClaimSchema>) {
     const claimantId = await resolveRealStudentId(this.db, candidateClaimantId);
 
+    const report = await this.db.query.lostFoundReports.findFirst({
+      where: eq(lostFoundReports.id, input.reportId),
+    });
+
+    if (!report) {
+      throw new TRPCError({ code: "NOT_FOUND", message: "Lost & Found report not found." });
+    }
+
+    if (report.status !== "OPEN" && report.status !== "CLAIM_SUBMITTED") {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "This report is not open for recovery claims.",
+      });
+    }
+
+    if (report.reporterId === claimantId) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "You cannot submit a recovery claim on your own report.",
+      });
+    }
+
     const proofText = input.claimantContact?.trim()
       ? `${input.privateProofDescription.trim()} (Contact: ${input.claimantContact.trim()})`
       : input.privateProofDescription.trim();
@@ -197,6 +237,36 @@ export class LostFoundService {
       .where(eq(lostFoundReports.id, input.reportId));
 
     return claim;
+  }
+
+  async closeMyReport(reporterId: string, reportId: string) {
+    const report = await this.db.query.lostFoundReports.findFirst({
+      where: eq(lostFoundReports.id, reportId),
+    });
+    if (!report) {
+      throw new TRPCError({ code: "NOT_FOUND", message: "Lost & Found report not found." });
+    }
+    if (report.reporterId !== reporterId) {
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message: "You can only close your own Lost & Found report.",
+      });
+    }
+    const [updated] = await this.db
+      .update(lostFoundReports)
+      .set({ status: "CLOSED", updatedAt: new Date() })
+      .where(eq(lostFoundReports.id, reportId))
+      .returning();
+
+    await recordAuditLog({
+      db: this.db,
+      actorId: reporterId,
+      action: "LOST_FOUND_CLOSED_BY_REPORTER",
+      targetType: "product",
+      targetId: reportId,
+    });
+
+    return updated;
   }
 
   async adminReviewClaim(adminId: string, input: z.infer<typeof adminReviewClaimSchema>) {
@@ -221,13 +291,41 @@ export class LostFoundService {
       })
       .where(eq(recoveryClaims.id, claim.id));
 
-    await this.db
-      .update(lostFoundReports)
-      .set({
-        status: input.accept ? "VERIFIED_RECOVERED" : "OPEN",
-        updatedAt: new Date(),
-      })
-      .where(eq(lostFoundReports.id, claim.reportId));
+    if (input.accept) {
+      await this.db
+        .update(recoveryClaims)
+        .set({
+          status: "REJECTED",
+          reviewedByAdminId: resolvedAdminId,
+          reviewNotes: "Another recovery claim was accepted for this item.",
+          reviewedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(recoveryClaims.reportId, claim.reportId),
+            eq(recoveryClaims.status, "PENDING")
+          )
+        );
+
+      await this.db
+        .update(lostFoundReports)
+        .set({ status: "VERIFIED_RECOVERED", updatedAt: new Date() })
+        .where(eq(lostFoundReports.id, claim.reportId));
+    } else {
+      const remainingPending = await this.db.query.recoveryClaims.findFirst({
+        where: and(
+          eq(recoveryClaims.reportId, claim.reportId),
+          eq(recoveryClaims.status, "PENDING")
+        ),
+      });
+      await this.db
+        .update(lostFoundReports)
+        .set({
+          status: remainingPending ? "CLAIM_SUBMITTED" : "OPEN",
+          updatedAt: new Date(),
+        })
+        .where(eq(lostFoundReports.id, claim.reportId));
+    }
 
     try {
       await this.db.insert(notifications).values({

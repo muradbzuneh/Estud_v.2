@@ -126,12 +126,25 @@ export function HomeScreen() {
     setIsRefreshing(false);
   };
 
-  // Filter products for the home tab
+  // Filter products for the home tab (including active campus)
+  const campusToken = (currentCampus || "")
+    .split(/–|-/)
+    .pop()
+    ?.replace(/\(.*\)/, "")
+    .trim()
+    .toLowerCase();
+
   const filteredProducts = products.filter((item) => {
     const matchesCategory =
       selectedCategory === "all" ||
       selectedCategory === "more" ||
       item.category === selectedCategory;
+
+    const matchesCampus =
+      !campusToken ||
+      campusToken === "all campuses" ||
+      item.location.toLowerCase().includes(campusToken) ||
+      (item.sellerContactAddress || "").toLowerCase().includes(campusToken);
 
     const matchesSearch =
       !searchQuery.trim() ||
@@ -139,7 +152,7 @@ export function HomeScreen() {
       (item.description || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
       item.location.toLowerCase().includes(searchQuery.toLowerCase());
 
-    return matchesCategory && matchesSearch;
+    return matchesCategory && matchesCampus && matchesSearch;
   });
 
   const activeOrdersCount = orders.filter((o) => o.status !== "completed").length;

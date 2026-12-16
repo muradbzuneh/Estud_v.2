@@ -4,6 +4,8 @@ import {
   disputeEvidence,
   orders,
   orderTimeline,
+  exchanges,
+  payments,
   eq,
   and,
   desc,
@@ -22,6 +24,43 @@ export class DisputesService {
   constructor(private db: EstudDatabase) {}
 
   async raiseDispute(userId: string, input: z.infer<typeof raiseDisputeSchema>) {
+    if (!input.orderId && !input.exchangeId) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "An order ID or exchange ID is required to open a dispute.",
+      });
+    }
+
+    if (input.orderId) {
+      const order = await this.db.query.orders.findFirst({
+        where: eq(orders.id, input.orderId),
+      });
+      if (!order) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "Order not found." });
+      }
+      if (order.buyerId !== userId && order.sellerId !== userId) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "You can only raise a dispute on your own orders.",
+        });
+      }
+    }
+
+    if (input.exchangeId) {
+      const exchange = await this.db.query.exchanges.findFirst({
+        where: eq(exchanges.id, input.exchangeId),
+      });
+      if (!exchange) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "Exchange not found." });
+      }
+      if (exchange.requesterId !== userId && exchange.receiverId !== userId) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "You can only raise a dispute on your own exchanges.",
+        });
+      }
+    }
+
     const disputeNumber = `EST-DSP-${Date.now().toString(36).toUpperCase()}`;
 
     const [dispute] = await this.db
@@ -60,6 +99,14 @@ export class DisputesService {
         actorId: userId,
         notes: `Dispute opened (${input.reason}): ${input.description}`,
       });
+    }
+
+    // Freeze exchange
+    if (input.exchangeId) {
+      await this.db
+        .update(exchanges)
+        .set({ status: "DISPUTED", updatedAt: new Date() })
+        .where(eq(exchanges.id, input.exchangeId));
     }
 
     await recordAuditLog({
@@ -101,6 +148,11 @@ export class DisputesService {
           .set({ status: "REFUNDED" })
           .where(eq(orders.id, dispute.order.id));
 
+        await this.db
+          .update(payments)
+          .set({ status: "REFUNDED", updatedAt: new Date() })
+          .where(and(eq(payments.orderId, dispute.order.id), eq(payments.status, "VERIFIED")));
+
         await this.db.insert(orderTimeline).values({
           orderId: dispute.order.id,
           status: "REFUNDED",
@@ -119,6 +171,20 @@ export class DisputesService {
           actorId: adminId,
           notes: `Dispute cleared in seller favor. Payout unpaused: ${input.summary}`,
         });
+      }
+    }
+
+    if (dispute.exchangeId) {
+      if (input.status === "RESOLVED_REFUND") {
+        await this.db
+          .update(exchanges)
+          .set({ status: "CANCELLED", updatedAt: new Date() })
+          .where(eq(exchanges.id, dispute.exchangeId));
+      } else if (input.status === "RESOLVED_SELLER_FAVOR") {
+        await this.db
+          .update(exchanges)
+          .set({ status: "COMPLETED", updatedAt: new Date() })
+          .where(eq(exchanges.id, dispute.exchangeId));
       }
     }
 

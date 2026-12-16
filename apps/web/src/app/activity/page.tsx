@@ -133,6 +133,24 @@ export default function ActivityPage() {
     },
   });
 
+  const [disputeOrder, setDisputeOrder] = useState<{ id: string; orderNumber: string } | null>(null);
+  const [disputeReason, setDisputeReason] = useState<"DAMAGED_ITEM" | "WRONG_ITEM" | "UNDELIVERED" | "FRAUD_SUSPECTED" | "OTHER">("DAMAGED_ITEM");
+  const [disputeDescription, setDisputeDescription] = useState("");
+
+  const respondExchangeMutation = trpc.exchanges.respond.useMutation({
+    onSuccess: () => {
+      exchangesQuery.refetch();
+    },
+  });
+
+  const raiseDisputeMutation = trpc.disputes.raiseDispute.useMutation({
+    onSuccess: () => {
+      setDisputeOrder(null);
+      setDisputeDescription("");
+      ordersQuery.refetch();
+    },
+  });
+
   const confirmHandoverMutation = trpc.orders.confirmP2PHandover.useMutation({
     onSuccess: (_, vars) => {
       if (vars.role === "BUYER") {
@@ -606,19 +624,33 @@ export default function ActivityPage() {
                     </div>
 
                     {!isCompleted && !isLocked && (order.status === "PAYMENT_VERIFIED" || order.status === "AT_HUB" || order.status === "IN_DELIVERY" || order.status === "DELIVERED") && (
-                      <button
-                        disabled={confirmHandoverMutation.isPending}
-                        onClick={() =>
-                          confirmHandoverMutation.mutate({
-                            orderId: order.id,
-                            role: "BUYER",
-                            handoverPin: pin || undefined,
-                          })
-                        }
-                        className="rounded-full bg-[#F97316] hover:bg-[#EA580C] px-6 py-2.5 text-xs font-bold text-white transition shadow-sm cursor-pointer disabled:opacity-50 shrink-0"
-                      >
-                        {confirmHandoverMutation.isPending ? "Releasing..." : "I Inspected & Accept Item"}
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          disabled={confirmHandoverMutation.isPending}
+                          onClick={() =>
+                            confirmHandoverMutation.mutate({
+                              orderId: order.id,
+                              role: "BUYER",
+                              handoverPin: pin || undefined,
+                            })
+                          }
+                          className="rounded-full bg-[#F97316] hover:bg-[#EA580C] px-6 py-2.5 text-xs font-bold text-white transition shadow-sm cursor-pointer disabled:opacity-50 shrink-0"
+                        >
+                          {confirmHandoverMutation.isPending ? "Releasing..." : "I Inspected & Accept Item"}
+                        </button>
+                        {order.status !== "DISPUTED" && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDisputeOrder({ id: order.id, orderNumber: order.orderNumber });
+                              setDisputeDescription("");
+                            }}
+                            className="rounded-full border border-rose-200 bg-rose-50 hover:bg-rose-100 px-4 py-2.5 text-xs font-bold text-rose-600 transition cursor-pointer shrink-0"
+                          >
+                            Report Issue
+                          </button>
+                        )}
+                      </div>
                     )}
                   </div>
                 </div>
@@ -1106,6 +1138,30 @@ export default function ActivityPage() {
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
+                    {ex.status === "PROPOSED" && ex.receiverId === session?.user?.id && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={respondExchangeMutation.isPending}
+                          onClick={() =>
+                            respondExchangeMutation.mutate({ exchangeId: ex.id, accept: true })
+                          }
+                          className="rounded-full bg-[#059669] hover:bg-[#047857] text-white px-4 py-1.5 text-xs font-bold transition cursor-pointer disabled:opacity-50"
+                        >
+                          Accept Swap
+                        </button>
+                        <button
+                          type="button"
+                          disabled={respondExchangeMutation.isPending}
+                          onClick={() =>
+                            respondExchangeMutation.mutate({ exchangeId: ex.id, accept: false })
+                          }
+                          className="rounded-full border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-600 px-4 py-1.5 text-xs font-bold transition cursor-pointer disabled:opacity-50"
+                        >
+                          Reject
+                        </button>
+                      </>
+                    )}
                     {ex.status === "PAYMENT_PENDING" && (
                       <>
                         <button
@@ -1344,6 +1400,63 @@ export default function ActivityPage() {
           </div>
         )}
       </main>
+
+      {disputeOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-xl border border-slate-200 space-y-4">
+            <div>
+              <h3 className="text-base font-bold text-slate-900">Report Order Issue</h3>
+              <p className="text-xs text-slate-500 mt-1">
+                Order {disputeOrder.orderNumber} &bull; Escrow payout will be paused during admin review.
+              </p>
+            </div>
+            <select
+              value={disputeReason}
+              onChange={(e) => setDisputeReason(e.target.value as any)}
+              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-800"
+            >
+              <option value="DAMAGED_ITEM">Damaged Item</option>
+              <option value="WRONG_ITEM">Wrong Item</option>
+              <option value="UNDELIVERED">Item Not Delivered</option>
+              <option value="FRAUD_SUSPECTED">Fraud Suspected</option>
+              <option value="OTHER">Other</option>
+            </select>
+            <textarea
+              rows={3}
+              value={disputeDescription}
+              onChange={(e) => setDisputeDescription(e.target.value)}
+              placeholder="Describe the issue (minimum 10 characters)..."
+              className="w-full rounded-xl border border-slate-200 p-3 text-xs text-slate-900"
+            />
+            {raiseDisputeMutation.error && (
+              <p className="text-xs text-rose-600">{raiseDisputeMutation.error.message}</p>
+            )}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setDisputeOrder(null)}
+                className="rounded-full border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={raiseDisputeMutation.isPending || disputeDescription.trim().length < 10}
+                onClick={() =>
+                  raiseDisputeMutation.mutate({
+                    orderId: disputeOrder.id,
+                    reason: disputeReason,
+                    description: disputeDescription.trim(),
+                  })
+                }
+                className="rounded-full bg-rose-600 hover:bg-rose-700 text-white px-5 py-2 text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                {raiseDisputeMutation.isPending ? "Submitting..." : "Submit Dispute"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <Footer />
     </div>

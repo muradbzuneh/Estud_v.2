@@ -1126,3 +1126,27 @@ export async function clearNonPendingExchangesMobile(userId?: string) {
     "Failed to clear exchanges."
   );
 }
+
+export async function respondExchangeMobile(payload: {
+  exchangeId: string;
+  accept: boolean;
+}) {
+  return postTrpcMutation(
+    "exchanges.respond",
+    payload,
+    "Failed to respond to exchange proposal."
+  );
+}
+
+export async function raiseDisputeMobile(payload: {
+  orderId?: string;
+  exchangeId?: string;
+  reason: "DAMAGED_ITEM" | "WRONG_ITEM" | "MISSING_ITEM" | "UNDELIVERED" | "FRAUD_SUSPECTED" | "OTHER";
+  description: string;
+}) {
+  return postTrpcMutation(
+    "disputes.raiseDispute",
+    payload,
+    "Failed to submit dispute."
+  );
+}

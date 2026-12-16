@@ -48,6 +48,13 @@ export const lostFoundRouter = router({
       return service.submitClaim(ctx.user.id, input);
     }),
 
+  closeMyReport: protectedProcedure
+    .input(z.object({ reportId: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      const service = new LostFoundService(ctx.db);
+      return service.closeMyReport(ctx.user.id, input.reportId);
+    }),
+
   adminReviewClaim: adminProcedure
     .input(adminReviewClaimSchema)
     .mutation(async ({ ctx, input }) => {

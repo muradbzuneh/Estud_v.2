@@ -15,6 +15,7 @@ import {
   eq,
   or,
   and,
+  inArray,
   desc,
   sql,
   type EstudDatabase,
@@ -501,6 +502,18 @@ export class FinanceService {
         .update(exchanges)
         .set({ status: "FEE_CONFIRMED", updatedAt: new Date() })
         .where(eq(exchanges.id, payment.exchange.id));
+
+      if (payment.exchange.offeredProductId) {
+        await this.db
+          .update(products)
+          .set({ status: "APPROVED", updatedAt: new Date() })
+          .where(
+            and(
+              eq(products.id, payment.exchange.offeredProductId),
+              inArray(products.status, ["PENDING_VALUATION", "ACCEPTED_AWAITING_FEE"])
+            )
+          );
+      }
 
       await recordAuditLog({
         db: this.db,

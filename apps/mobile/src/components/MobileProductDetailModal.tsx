@@ -11,8 +11,11 @@ import {
   Linking,
   ActivityIndicator,
   Switch,
+  Platform,
+  Share,
 } from "react-native";
 import * as Animatable from "react-native-animatable";
+import { uploadImageToCloudinaryMobile } from "../utils/api";
 import {
   X,
   ShieldCheck,
@@ -159,6 +162,11 @@ export function MobileProductDetailModal() {
 
     setIsSubmittingExchange(true);
     try {
+      let uploadedOfferImage = offerImage || undefined;
+      if (uploadedOfferImage && (uploadedOfferImage.startsWith("file:") || uploadedOfferImage.startsWith("content:") || uploadedOfferImage.startsWith("data:"))) {
+        uploadedOfferImage = await uploadImageToCloudinaryMobile(uploadedOfferImage, "products");
+      }
+
       await proposeExchange({
         requestedProductId: selectedProduct.id,
         offeredProductId: selectedOfferedListingId || undefined,
@@ -167,7 +175,7 @@ export function MobileProductDetailModal() {
         offeredItemEstimatedValue: selectedOfferedListingId
           ? undefined
           : Number(offerValue) || 1000,
-        offeredItemImageUrl: offerImage || undefined,
+        offeredItemImageUrl: uploadedOfferImage,
         campus: currentCampus,
         notes: offerNotes.trim() || undefined,
       });
@@ -215,13 +223,22 @@ export function MobileProductDetailModal() {
     }
   };
 
-  const handleCopyAccount = (acc: string) => {
-    setCopiedAccount(true);
-    showSuccessToast(
-      language === "am" ? "የሂሳብ ቁጥር ተቀድቷል" : "Account Number Copied",
-      "Transfer ETB " + totalAmount.toLocaleString()
-    );
-    setTimeout(() => setCopiedAccount(false), 2500);
+  const handleCopyAccount = async (acc: string) => {
+    try {
+      if (Platform.OS === "web" && typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(acc);
+      } else {
+        await Share.share({ message: acc });
+      }
+      setCopiedAccount(true);
+      showSuccessToast(
+        language === "am" ? "የሂሳብ ቁጥር ተቀድቷል" : "Account Number Copied",
+        "Transfer ETB " + totalAmount.toLocaleString()
+      );
+      setTimeout(() => setCopiedAccount(false), 2500);
+    } catch {
+      showErrorToast("Copy Failed", `Account: ${acc}`);
+    }
   };
 
   const handleToggleInAppMap = () => {
@@ -274,33 +291,36 @@ export function MobileProductDetailModal() {
     }
 
     const finalRef = cleanRef;
-    const finalProof = screenshotProof || undefined;
+    setIsInitiatingTxsure(true);
+    try {
+      let finalProof = screenshotProof || undefined;
+      if (finalProof && (finalProof.startsWith("file:") || finalProof.startsWith("content:") || finalProof.startsWith("data:"))) {
+        finalProof = await uploadImageToCloudinaryMobile(finalProof, "evidence");
+      }
 
-    createOrder({
-      productId: selectedProduct.id,
-      productTitle: selectedProduct.title,
-      productPrice: selectedProduct.price,
-      escrowFee,
-      totalAmount,
-      imageUrl: selectedProduct.imageUrl,
-      campusHub: selectedProduct.location,
-      sellerName: selectedProduct.sellerName || "Verified Campus Senior",
-      collectionMethod: "hub",
-      paymentMethod: paymentMethod === "cbe" ? "cbe" : "telebirr",
-      transactionReference: finalRef,
-      screenshotUrl: finalProof,
-    });
+      await createOrder({
+        productId: selectedProduct.id,
+        productTitle: selectedProduct.title,
+        productPrice: selectedProduct.price,
+        escrowFee,
+        totalAmount,
+        imageUrl: selectedProduct.imageUrl,
+        campusHub: selectedProduct.location,
+        sellerName: selectedProduct.sellerName || "Verified Campus Senior",
+        collectionMethod: "hub",
+        paymentMethod: paymentMethod === "cbe" ? "cbe" : "telebirr",
+        transactionReference: finalRef,
+        screenshotUrl: finalProof,
+      });
 
-    setConfirmedRef(finalRef);
-    setConfirmedScreenshot(finalProof || null);
-    setIsCheckoutSubmitted(true);
-
-    showSuccessToast(
-      language === "am" ? "የክፍያ ማረጋገጫ ተልኳል!" : "Transfer Proof Sent!",
-      language === "am"
-        ? `ማረጋገጫ: ${finalRef} • ከተረጋገጠ በኋላ የመረከቢያ ፒን ይከፈታል`
-        : `Ref: ${finalRef} • Pickup PIN unlocks automatically once transfer is verified.`
-    );
+      setConfirmedRef(finalRef);
+      setConfirmedScreenshot(finalProof || null);
+      setIsCheckoutSubmitted(true);
+    } catch (err: any) {
+      showErrorToast("Order Failed", err?.message || "Could not submit escrow order.");
+    } finally {
+      setIsInitiatingTxsure(false);
+    }
   };
 
   const handleGoToActivity = () => {
