@@ -29,6 +29,8 @@ import {
 import { cloudinary } from "../../core/cloudinary";
 import { calculateCustomFee, getPlatformSettings } from "../../core/fee-engine";
 import { createTxsureCheckoutSession } from "../../core/txsure";
+import { verifyTransferCodeAndAmount } from "../../core/transfer-verifier";
+import { FinanceService } from "../finance/finance.service";
 import type { z } from "zod";
 import type {
   proposeExchangeSchema,
@@ -658,6 +660,13 @@ export class ExchangesService {
         ? settings.telebirrAccount
         : settings.cbeAccount;
 
+    const transferVerification = await verifyTransferCodeAndAmount(this.db, {
+      channel: input.channel,
+      bankTransactionReference: input.bankTransactionReference,
+      expectedAmount: amountDue,
+      receivingAccount,
+    });
+
     const [payment] = await this.db
       .insert(payments)
       .values({
@@ -694,7 +703,21 @@ export class ExchangesService {
       metadata: { exchangeId: exchange.id, amountDue, channel: input.channel },
     });
 
-    return { success: true, payment };
+    let autoVerified = false;
+    if (transferVerification.verified) {
+      const finance = new FinanceService(this.db);
+      await finance.settleVerifiedPayment(payment.id, "auto-transfer-verify", {
+        transactionRef: input.bankTransactionReference.trim(),
+        receiptUrl: input.screenshotUrl || undefined,
+        gatewayMetadata: {
+          method: transferVerification.method,
+          verifiedAmount: transferVerification.verifiedAmount,
+        },
+      });
+      autoVerified = true;
+    }
+
+    return { success: true, payment, autoVerified };
   }
 
   async initiateExchangeFeeCheckout(

@@ -70,7 +70,7 @@ export function MobileProductDetailModal() {
   } = useApp();
 
   const [viewMode, setViewMode] = useState<"detail" | "checkout" | "exchange">("detail");
-  const [paymentMethod, setPaymentMethod] = useState<"txsure" | "telebirr" | "cbe">("txsure");
+  const [paymentMethod, setPaymentMethod] = useState<"txsure" | "telebirr" | "cbe">("telebirr");
   const isManualTransfer = paymentMethod === "telebirr" || paymentMethod === "cbe";
   const [isInitiatingTxsure, setIsInitiatingTxsure] = useState(false);
   const [isSyncingTxsure, setIsSyncingTxsure] = useState(false);
@@ -125,7 +125,7 @@ export function MobileProductDetailModal() {
     setConfirmedRef(null);
     setConfirmedScreenshot(null);
     setTxsureSessionInfo(null);
-    setPaymentMethod("txsure");
+    setPaymentMethod("telebirr");
     setScreenshotProof(null);
     setTransactionRef("");
     setSelectedOfferedListingId(null);
@@ -980,38 +980,7 @@ export function MobileProductDetailModal() {
               {/* Professional Payment Method Selector */}
               <Text style={[styles.sectionHeading, { color: colors.textPrimary }]}>Select Payment Method</Text>
               <View style={styles.payOptionsCol}>
-                {/* Recommended Option 1: TXSure Payment */}
-                <TouchableOpacity
-                  onPress={() => setPaymentMethod("txsure")}
-                  activeOpacity={0.8}
-                  style={[
-                    styles.payOptionCard,
-                    {
-                      backgroundColor: paymentMethod === "txsure" ? "rgba(5, 150, 105, 0.08)" : colors.cardElevated,
-                      borderColor: paymentMethod === "txsure" ? "#059669" : colors.border,
-                    },
-                  ]}
-                >
-                  <View style={styles.payOptionLeft}>
-                    <View style={[styles.radioCircle, paymentMethod === "txsure" && { borderColor: "#059669" }]}>
-                      {paymentMethod === "txsure" && <View style={[styles.radioDot, { backgroundColor: "#059669" }]} />}
-                    </View>
-                    <ShieldCheck size={22} color="#059669" />
-                    <View style={{ flex: 1 }}>
-                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                        <Text style={[styles.payOptionTitle, { color: colors.textPrimary }]}>TXSure Payment</Text>
-                        <View style={styles.recommendedPill}>
-                          <Text style={styles.recommendedPillText}>Recommended</Text>
-                        </View>
-                      </View>
-                      <Text style={[styles.payOptionSub, { color: colors.textSecondary }]}>
-                        Instant online payment via Telebirr, CBE, or Awash
-                      </Text>
-                    </View>
-                  </View>
-                </TouchableOpacity>
-
-                {/* Option 2: Manual Transfer */}
+                {/* Recommended Option 1: Manual Transfer (Telebirr / CBE with instant code verify) */}
                 {(platformSettings?.enabledPaymentProviders?.includes("MANUAL_RECEIPT") ?? true) && (
                   <TouchableOpacity
                     onPress={() => {
@@ -1032,14 +1001,45 @@ export function MobileProductDetailModal() {
                       </View>
                       <Building2 size={22} color={colors.primary} />
                       <View style={{ flex: 1 }}>
-                        <Text style={[styles.payOptionTitle, { color: colors.textPrimary }]}>Manual Transfer</Text>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                          <Text style={[styles.payOptionTitle, { color: colors.textPrimary }]}>Manual Transfer</Text>
+                          <View style={styles.recommendedPill}>
+                            <Text style={styles.recommendedPillText}>Recommended</Text>
+                          </View>
+                        </View>
                         <Text style={[styles.payOptionSub, { color: colors.textSecondary }]}>
-                          Direct Telebirr or CBE transfer with SMS ref &amp; receipt
+                          Telebirr / CBE with instant transfer code verification
                         </Text>
                       </View>
                     </View>
                   </TouchableOpacity>
                 )}
+
+                {/* Option 2: TXSure Payment */}
+                <TouchableOpacity
+                  onPress={() => setPaymentMethod("txsure")}
+                  activeOpacity={0.8}
+                  style={[
+                    styles.payOptionCard,
+                    {
+                      backgroundColor: paymentMethod === "txsure" ? "rgba(5, 150, 105, 0.08)" : colors.cardElevated,
+                      borderColor: paymentMethod === "txsure" ? "#059669" : colors.border,
+                    },
+                  ]}
+                >
+                  <View style={styles.payOptionLeft}>
+                    <View style={[styles.radioCircle, paymentMethod === "txsure" && { borderColor: "#059669" }]}>
+                      {paymentMethod === "txsure" && <View style={[styles.radioDot, { backgroundColor: "#059669" }]} />}
+                    </View>
+                    <ShieldCheck size={22} color="#059669" />
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.payOptionTitle, { color: colors.textPrimary }]}>TXSure Payment</Text>
+                      <Text style={[styles.payOptionSub, { color: colors.textSecondary }]}>
+                        Instant online payment via Telebirr, CBE, or Awash
+                      </Text>
+                    </View>
+                  </View>
+                </TouchableOpacity>
               </View>
 
               {/* Transfer Details Card */}

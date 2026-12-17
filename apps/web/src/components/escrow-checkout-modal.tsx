@@ -47,7 +47,7 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
     enabled: isOpen,
   });
 
-  const [mode, setMode] = useState<"txsure" | "manual">("txsure");
+  const [mode, setMode] = useState<"txsure" | "manual">("manual");
   const [step, setStep] = useState<1 | 2>(1);
   const [paymentProvider, setPaymentProvider] = useState<"telebirr" | "cbe">("telebirr");
   const [copiedAccount, setCopiedAccount] = useState<string | null>(null);
@@ -56,6 +56,7 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
   const [termsAccepted, setTermsAccepted] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [autoVerified, setAutoVerified] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const txsureCheckoutMutation = trpc.orders.initiateTxsureEscrowCheckout.useMutation();
@@ -165,7 +166,7 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
     };
 
     try {
-      await manualCheckoutMutation.mutateAsync({
+      const res = await manualCheckoutMutation.mutateAsync({
         productId: product.id,
         channel: channelMap[paymentProvider] || "TELEBIRR",
         bankTransactionReference: cleanRef,
@@ -174,6 +175,7 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
         notes: `In-App P2P SafeTrade Escrow for ${product.title}`,
         termsAccepted: true,
       });
+      setAutoVerified(Boolean((res as any)?.autoVerified));
       setIsSuccess(true);
     } catch (err: unknown) {
       setErrorMsg(cleanErrorMessage(err));
@@ -237,10 +239,21 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
             </div>
 
             <div>
-              <h3 className="text-xl font-bold text-slate-900">Payment Proof Submitted!</h3>
+              <h3 className="text-xl font-bold text-slate-900">
+                {autoVerified ? "Transfer Verified & PIN Unlocked!" : "Payment Proof Submitted!"}
+              </h3>
               <p className="mt-1.5 text-xs text-slate-500 max-w-sm mx-auto">
-                Your payment of{" "}
-                <strong className="text-slate-900">ETB {totalAmount.toLocaleString()}</strong> is awaiting verification under Buyer Protection.
+                {autoVerified ? (
+                  <>
+                    Your payment of{" "}
+                    <strong className="text-slate-900">ETB {totalAmount.toLocaleString()}</strong> was verified instantly under Buyer Protection.
+                  </>
+                ) : (
+                  <>
+                    Your payment of{" "}
+                    <strong className="text-slate-900">ETB {totalAmount.toLocaleString()}</strong> is awaiting verification under Buyer Protection.
+                  </>
+                )}
               </p>
             </div>
 
@@ -248,9 +261,19 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
               <div className="flex items-start gap-2.5">
                 <Lock className="h-4 w-4 text-[#F97316] shrink-0 mt-0.5" />
                 <div className="text-xs text-slate-700 leading-relaxed">
-                  <span className="font-bold text-slate-900">Next Step: Verification &amp; Pickup Code</span>
+                  <span className="font-bold text-slate-900">
+                    {autoVerified ? "Pickup Code Ready!" : "Next Step: Verification & Pickup Code"}
+                  </span>
                   <p className="mt-1 text-[11px] text-slate-500">
-                    Once verified (ref <strong>{transactionRef}</strong>), your 4-digit pickup code unlocks in <strong>My Activity</strong>.
+                    {autoVerified ? (
+                      <>
+                        Transfer ref <strong>{transactionRef}</strong> verified. Your 4-digit pickup code is unlocked now in <strong>My Activity</strong>.
+                      </>
+                    ) : (
+                      <>
+                        Once verified (ref <strong>{transactionRef}</strong>), your 4-digit pickup code unlocks in <strong>My Activity</strong>.
+                      </>
+                    )}
                   </p>
                 </div>
               </div>
@@ -317,9 +340,28 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
               </div>
             </div>
 
-            {/* Method Switcher: TXSure (Recommended) vs Manual Transfer */}
+            {/* Method Switcher: Manual Transfer (Recommended) vs TXSure */}
             {allowManualFallback && (
               <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setErrorMsg(null);
+                    setMode("manual");
+                    setStep(1);
+                  }}
+                  className="rounded-2xl border border-slate-200 bg-[#F8FAFC] hover:border-slate-300 p-3 text-left transition cursor-pointer"
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-xs font-bold text-slate-900">Manual Transfer</span>
+                    <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[9.5px] font-bold text-emerald-700">
+                      Recommended
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[10.5px] text-slate-500">
+                    Instant Telebirr / CBE code verify
+                  </p>
+                </button>
                 <button
                   type="button"
                   onClick={() => {
@@ -332,28 +374,9 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
                       : "border-slate-200 bg-[#F8FAFC] hover:border-slate-300"
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-xs font-bold text-slate-900">TXSure Payment</span>
-                    <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[9.5px] font-bold text-emerald-700">
-                      Recommended
-                    </span>
-                  </div>
+                  <div className="text-xs font-bold text-slate-900">TXSure Payment</div>
                   <p className="mt-1 text-[10.5px] text-slate-500">
                     Online Telebirr, CBE, or Awash
-                  </p>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setErrorMsg(null);
-                    setMode("manual");
-                    setStep(1);
-                  }}
-                  className="rounded-2xl border border-slate-200 bg-[#F8FAFC] hover:border-slate-300 p-3 text-left transition cursor-pointer"
-                >
-                  <div className="text-xs font-bold text-slate-900">Manual Transfer</div>
-                  <p className="mt-1 text-[10.5px] text-slate-500">
-                    Telebirr / CBE with SMS ref &amp; receipt
                   </p>
                 </button>
               </div>
@@ -425,24 +448,24 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
               <h2 className="text-xl font-bold text-slate-900">Manual Transfer</h2>
               {allowManualFallback && (
                 <div className="grid grid-cols-2 gap-2.5 text-left">
+                  <div className="rounded-2xl border border-[#F97316] bg-orange-50/70 p-2.5">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-xs font-bold text-slate-900">Manual Transfer</span>
+                      <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[9px] font-bold text-emerald-700">
+                        Recommended
+                      </span>
+                    </div>
+                  </div>
                   <button
                     type="button"
                     onClick={() => {
                       setErrorMsg(null);
                       setMode("txsure");
                     }}
-                    className="rounded-2xl border border-slate-200 bg-[#F8FAFC] hover:border-slate-300 p-2.5 transition cursor-pointer"
+                    className="rounded-2xl border border-slate-200 bg-[#F8FAFC] hover:border-slate-300 p-2.5 transition cursor-pointer text-left"
                   >
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="text-xs font-bold text-slate-900">TXSure Payment</span>
-                      <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[9px] font-bold text-emerald-700">
-                        Recommended
-                      </span>
-                    </div>
+                    <span className="text-xs font-bold text-slate-900">TXSure Payment</span>
                   </button>
-                  <div className="rounded-2xl border border-[#F97316] bg-orange-50/70 p-2.5">
-                    <div className="text-xs font-bold text-slate-900">Manual Transfer</div>
-                  </div>
                 </div>
               )}
               <FormStepper

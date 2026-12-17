@@ -37,6 +37,8 @@ import {
 import { cloudinary, ensureCloudinaryConfigured } from "../../core/cloudinary";
 import { calculateCustomFee, getPlatformSettings } from "../../core/fee-engine";
 import { createTxsureCheckoutSession, isTxsureConfigured } from "../../core/txsure";
+import { verifyTransferCodeAndAmount } from "../../core/transfer-verifier";
+import { FinanceService } from "../finance/finance.service";
 import type { z } from "zod";
 import type {
   listProductsFilterSchema,
@@ -926,6 +928,13 @@ export class ProductsService {
         ? settings.telebirrAccount
         : settings.cbeAccount;
 
+    const transferVerification = await verifyTransferCodeAndAmount(this.db, {
+      channel: input.channel,
+      bankTransactionReference: input.bankTransactionReference,
+      expectedAmount: amountDue,
+      receivingAccount,
+    });
+
     const [payment] = await this.db
       .insert(payments)
       .values({
@@ -997,13 +1006,28 @@ export class ProductsService {
       },
     });
 
+    let autoVerified = false;
+    if (transferVerification.verified) {
+      const finance = new FinanceService(this.db);
+      await finance.settleVerifiedPayment(payment.id, "auto-transfer-verify", {
+        transactionRef: input.bankTransactionReference.trim(),
+        receiptUrl: evidenceUrl,
+        gatewayMetadata: {
+          method: transferVerification.method,
+          verifiedAmount: transferVerification.verifiedAmount,
+        },
+      });
+      autoVerified = true;
+    }
+
     listCache.clear();
 
     return {
       success: true,
       payment,
-      status: "FEE_SUBMITTED",
+      status: autoVerified ? "APPROVED" : "FEE_SUBMITTED",
       amountDue,
+      autoVerified,
     };
   }
 

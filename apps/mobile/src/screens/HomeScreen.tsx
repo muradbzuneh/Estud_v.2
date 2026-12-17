@@ -186,9 +186,28 @@ export function HomeScreen() {
       {/* Screen Body depending on active tab */}
       <View style={[styles.screenBody, { backgroundColor: colors.background }]}>
         {activeTab === "home" && (
-          <ScrollView
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={styles.scrollContent}
+          <>
+            {/* Pinned Sticky Search Bar */}
+            <View
+              style={{
+                paddingHorizontal: 14,
+                paddingTop: 10,
+                paddingBottom: 6,
+                backgroundColor: colors.background,
+                borderBottomWidth: 1,
+                borderBottomColor: colors.border,
+                zIndex: 10,
+              }}
+            >
+              <MobileSearchBar
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                onFilterPress={() => setCampusModalVisible(true)}
+              />
+            </View>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={styles.scrollContent}
             refreshControl={
               <RefreshControl
                 refreshing={isRefreshing}
@@ -348,15 +367,6 @@ export function HomeScreen() {
                 </TouchableOpacity>
               </View>
             )}
-
-            {/* Top Live Search Bar (Direct-to-Marketplace Home Layout — Zero Hero Bloat) */}
-            <View style={{ paddingTop: 12 }}>
-              <MobileSearchBar
-                value={searchQuery}
-                onChangeText={setSearchQuery}
-                onFilterPress={() => setCampusModalVisible(true)}
-              />
-            </View>
 
             {/* Latest Products Smooth Auto-Scrolling Horizontal Showcase */}
             {latestItems.length > 0 && (
@@ -549,86 +559,8 @@ export function HomeScreen() {
               </View>
             </View>
 
-            {/* Bekise Services Section (Sell, Exchange, Lost & Found) */}
-            <View
-              style={[
-                styles.servicesCard,
-                {
-                  backgroundColor: colors.card,
-                  borderColor: colors.border,
-                },
-              ]}
-            >
-              <Text style={[styles.servicesHeading, { color: colors.textPrimary }]}>
-                {language === "am" ? "የቤኪሴ አገልግሎቶች" : "Bekise Services"}
-              </Text>
-              <Text style={[styles.servicesSub, { color: colors.textSecondary }]}>
-                {language === "am"
-                  ? "ለዩኒቨርሲቲ ተማሪዎች ዕቃ መሸጥ፣ መለዋወጥ እና የጠፉ ንብረቶችን ማግኘት"
-                  : "Sell campus items, swap gear with peers, or recover lost essentials"}
-              </Text>
-
-              <TouchableOpacity
-                onPress={() => setActiveTab("sell")}
-                activeOpacity={0.82}
-                style={[styles.serviceRow, { backgroundColor: "#F3F5F9" }]}
-              >
-                <View style={[styles.serviceIconBox, { backgroundColor: "#059669" }]}>
-                  <ShoppingBag size={15} color="#FFFFFF" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.serviceTitle, { color: colors.textPrimary }]}>
-                    {language === "am" ? "ዕቃ መሸጥ" : "Sell Items"}
-                  </Text>
-                  <Text style={[styles.serviceDesc, { color: colors.textSecondary }]}>
-                    {language === "am"
-                      ? "መጽሐፍት፣ ላፕቶፖች እና የዶርም ዕቃዎችን ለጥፈው በቀላል ክፍያ ይሽጡ።"
-                      : "Post books, tech, and dorm gear in minutes with 0% buyer markup."}
-                  </Text>
-                </View>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                onPress={() => setActiveTab("explore")}
-                activeOpacity={0.82}
-                style={[styles.serviceRow, { backgroundColor: "#F3F5F9" }]}
-              >
-                <View style={[styles.serviceIconBox, { backgroundColor: "#2563EB" }]}>
-                  <Repeat size={15} color="#FFFFFF" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.serviceTitle, { color: colors.textPrimary }]}>
-                    {language === "am" ? "የዕቃ ልውውጥ" : "Item Exchange"}
-                  </Text>
-                  <Text style={[styles.serviceDesc, { color: colors.textSecondary }]}>
-                    {language === "am"
-                      ? "ከተማሪዎች ጋር ዕቃ ይለዋወጡ ወይም ልዩነት ካለ በብር ያካክሱ።"
-                      : "Trade study gear or gadgets with fellow students and balance with cash."}
-                  </Text>
-                </View>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                onPress={() => setLostFoundModalVisible(true)}
-                activeOpacity={0.82}
-                style={[styles.serviceRow, { backgroundColor: "#F3F5F9", marginBottom: 0 }]}
-              >
-                <View style={[styles.serviceIconBox, { backgroundColor: "#07152B" }]}>
-                  <SearchCheck size={15} color="#FFFFFF" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.serviceTitle, { color: colors.textPrimary }]}>
-                    {language === "am" ? "የጠፉና የተገኙ" : "Lost & Found"}
-                  </Text>
-                  <Text style={[styles.serviceDesc, { color: colors.textSecondary }]}>
-                    {language === "am"
-                      ? "የጠፉ ዕቃዎችን ያመልክቱ ወይም የተገኙትን በካምፓስ ማዕከል ይመልሱ።"
-                      : "Report lost IDs or devices and verify claims at campus hubs."}
-                  </Text>
-                </View>
-              </TouchableOpacity>
-            </View>
           </ScrollView>
+          </>
         )}
 
         {activeTab === "explore" && <ExploreScreen />}
