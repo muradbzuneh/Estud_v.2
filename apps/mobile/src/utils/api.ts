@@ -515,12 +515,21 @@ export async function submitProductMobile(payload: MobileProductSubmissionPayloa
 }
 
 /**
- * Fetches real active products from the PostgreSQL database via tRPC.
+ * Fetches active products from PostgreSQL 10 at a time (paginated).
  */
-export async function fetchLiveProductsMobile(): Promise<MobileProductItem[] | null> {
+export async function fetchLiveProductsMobile(
+  cursor = 0,
+  limit = 10,
+  search?: string
+): Promise<{ items: MobileProductItem[]; nextCursor: number | null } | null> {
   try {
+    const payload: Record<string, unknown> = { limit, cursor };
+    if (search && search.trim().length > 0) {
+      payload.search = search.trim();
+    }
+    const inputParam = encodeURIComponent(JSON.stringify({ "0": { json: payload } }));
     const response = await resilientFetch(
-      `/api/trpc/products.list?batch=1&input=%7B%220%22%3A%7B%22json%22%3A%7B%22limit%22%3A50%7D%7D%7D`,
+      `/api/trpc/products.list?batch=1&input=${inputParam}`,
       { cache: "no-store" },
       22000
     );
@@ -531,10 +540,13 @@ export async function fetchLiveProductsMobile(): Promise<MobileProductItem[] | n
     }
 
     const data = await response.json();
-    const items = data?.[0]?.result?.data?.json?.items;
+    const resData = data?.[0]?.result?.data?.json;
+    const items = resData?.items;
+    const nextCursor: number | null =
+      typeof resData?.nextCursor === "number" ? resData.nextCursor : null;
 
     if (Array.isArray(items)) {
-      return items.map((p: any) => {
+      const mapped = items.map((p: any) => {
         const rawPrice = Number(p.publishedPrice || p.approvedItemValue || p.proposedPrice || 0);
         let img = p.images?.[0]?.imageUrl || p.images?.[0]?.url;
         if (!img) {
@@ -579,6 +591,7 @@ export async function fetchLiveProductsMobile(): Promise<MobileProductItem[] | n
           ),
         };
       });
+      return { items: mapped, nextCursor };
     }
   } catch (err: any) {
     console.warn("[Mobile API] fetchLiveProducts note:", err?.message || err);

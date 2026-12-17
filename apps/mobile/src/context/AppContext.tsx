@@ -321,6 +321,9 @@ interface AppContextType {
   syncError: string | null;
   lastSyncedAt: Date | null;
   refreshLiveProducts: () => Promise<void>;
+  hasMoreProducts: boolean;
+  isLoadingMoreProducts: boolean;
+  loadMoreProducts: () => Promise<void>;
   refreshMyListings: () => Promise<void>;
   refreshLiveOrders: () => Promise<void>;
   refreshLiveExchanges: () => Promise<void>;
@@ -403,6 +406,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // Products, My Listings, Exchanges and real-time connectivity (live PostgreSQL only — no fake offline state)
   const [products, setProducts] = useState<MobileProductItem[]>([]);
+  const [nextProductCursor, setNextProductCursor] = useState<number | null>(null);
+  const [isLoadingMoreProducts, setIsLoadingMoreProducts] = useState(false);
   const [myListings, setMyListings] = useState<MobileProductItem[]>([]);
   const [exchanges, setExchanges] = useState<MobileExchangeRecord[]>([]);
   const [lostFoundItems, setLostFoundItems] = useState<MobileLostFoundRecord[]>([]);
@@ -585,9 +590,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
    */
   const refreshLiveProducts = useCallback(async () => {
     try {
-      const live = await fetchLiveProductsMobile();
+      const live = await fetchLiveProductsMobile(0, 10);
       if (live) {
-        setProducts(live);
+        setProducts(live.items);
+        setNextProductCursor(live.nextCursor);
         setIsLiveConnected(true);
         setSyncError(null);
         setLastSyncedAt(new Date());
@@ -602,6 +608,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setIsLoadingLive(false);
     }
   }, []);
+
+  const loadMoreProducts = useCallback(async () => {
+    if (nextProductCursor === null || isLoadingMoreProducts) return;
+    setIsLoadingMoreProducts(true);
+    try {
+      const next = await fetchLiveProductsMobile(nextProductCursor, 10);
+      if (next) {
+        setProducts((prev) => {
+          const seen = new Set(prev.map((p) => p.id));
+          return [...prev, ...next.items.filter((item) => !seen.has(item.id))];
+        });
+        setNextProductCursor(next.nextCursor);
+      }
+    } finally {
+      setIsLoadingMoreProducts(false);
+    }
+  }, [nextProductCursor, isLoadingMoreProducts]);
 
   /**
    * Refreshes listings submitted by this student (tracks Pending Approval -> Approved / Rejected)
@@ -1348,6 +1371,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       minute: "2-digit",
     });
 
+    const isAutoVerified = Boolean(serverRes?.autoVerified);
     const newOrder: EscrowOrder = {
       ...orderData,
       id: serverRes?.order?.id || "ord-" + Date.now(),
@@ -1356,7 +1380,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       expiresAt,
       expiresFormatted: `Valid 48h (${expiresFormatted})`,
       isExpired: false,
-      status: "payment_pending",
+      status: isAutoVerified ? "ready_inspection" : "payment_pending",
       createdAt: "Just now",
     };
 
@@ -1365,11 +1389,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setNotifications((prev) => [
       {
         id: "notif-" + Date.now(),
-        title: language === "am" ? "የክፍያ ማረጋገጫ ተልኳል" : "Protected Payment Under Review",
-        message:
-          language === "am"
-            ? `ለ${orderData.productTitle} የከፈሉት ማስረጃ በአድሚን እየተገመገመ ነው። ሲፈቀድ መፈተሻ ኮዱ ይከፈታል!`
-            : `Payment proof for ${orderData.productTitle} submitted to Admin. Inspection PIN will unlock upon verification!`,
+        title: isAutoVerified
+          ? language === "am"
+            ? "ክፍያ ተረጋግጧል!"
+            : "Transfer Verified • PIN Unlocked"
+          : language === "am"
+          ? "የክፍያ ማረጋገጫ ተልኳል"
+          : "Protected Payment Under Review",
+        message: isAutoVerified
+          ? `Transfer ref ${orderData.transactionReference} verified! Your 4-digit Pickup PIN is unlocked in Activity.`
+          : language === "am"
+          ? `ለ${orderData.productTitle} የከፈሉት ማስረጃ በአድሚን እየተገመገመ ነው። ሲፈቀድ መፈተሻ ኮዱ ይከፈታል!`
+          : `Payment proof for ${orderData.productTitle} submitted to Admin. Inspection PIN will unlock upon verification!`,
         time: "Just now",
         type: "escrow",
         read: false,
@@ -1379,8 +1410,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
     ]);
 
     showSuccessToast(
-      language === "am" ? "ክፍያዎ ለአስተዳዳሪው ደርሷል!" : "Payment Synced to Campus Admin!",
-      language === "am"
+      isAutoVerified
+        ? language === "am"
+          ? "ክፍያ ተረጋግጧል!"
+          : "Transfer Verified & PIN Unlocked!"
+        : language === "am"
+        ? "ክፍያዎ ለአስተዳዳሪው ደርሷል!"
+        : "Payment Synced to Campus Admin!",
+      isAutoVerified
+        ? `Ref ${orderData.transactionReference} verified! Check Activity for your Pickup PIN.`
+        : language === "am"
         ? `የማረጋገጫ ሰነድ (${orderData.transactionReference}) ለአስተዳዳሪው ተልኳል`
         : `Receipt proof & ref ${orderData.transactionReference} delivered to Admin verification desk`
     );
@@ -1658,6 +1697,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         syncError,
         lastSyncedAt,
         refreshLiveProducts,
+        hasMoreProducts: nextProductCursor !== null,
+        isLoadingMoreProducts,
+        loadMoreProducts,
         refreshMyListings,
         refreshLiveOrders,
         refreshLiveExchanges,

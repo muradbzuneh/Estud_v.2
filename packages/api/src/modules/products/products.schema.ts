@@ -9,7 +9,7 @@ export const listProductsFilterSchema = z.object({
   minPrice: z.number().nullable().optional(),
   maxPrice: z.number().nullable().optional(),
   search: z.string().nullable().optional(),
-  limit: z.number().min(1).max(100).default(20),
+  limit: z.number().min(1).max(100).default(10),
   cursor: z.number().default(0),
 });
 
