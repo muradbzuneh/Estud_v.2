@@ -8,6 +8,9 @@ interface MobileSearchBarProps {
   onChangeText: (text: string) => void;
   onSubmit?: () => void;
   onFilterPress?: () => void;
+  onPress?: () => void;
+  autoFocus?: boolean;
+  showFilterButton?: boolean;
   placeholder?: string;
 }
 
@@ -16,32 +19,47 @@ export function MobileSearchBar({
   onChangeText,
   onSubmit,
   onFilterPress,
+  onPress,
+  autoFocus = false,
+  showFilterButton = true,
   placeholder,
 }: MobileSearchBarProps) {
   const { colors, t } = useApp();
 
-  return (
-    <View style={styles.container}>
-      <View
-        style={[
-          styles.inputWrapper,
-          {
-            backgroundColor: colors.inputBg,
-            borderColor: colors.border,
-          },
-        ]}
-      >
-        <Search size={16} color={colors.textMuted} style={styles.searchIcon} />
+  const content = (
+    <View
+      style={[
+        styles.inputWrapper,
+        {
+          backgroundColor: colors.inputBg,
+          borderColor: colors.border,
+        },
+      ]}
+    >
+      <Search size={16} color={colors.textMuted} style={styles.searchIcon} />
+      {onPress ? (
+        <TextInput
+          value={value}
+          editable={false}
+          pointerEvents="none"
+          placeholder={placeholder || t.searchPlaceholder}
+          placeholderTextColor={colors.textMuted}
+          style={[styles.input, { color: colors.textPrimary }]}
+        />
+      ) : (
         <TextInput
           value={value}
           onChangeText={onChangeText}
           onSubmitEditing={onSubmit}
+          autoFocus={autoFocus}
           placeholder={placeholder || t.searchPlaceholder}
           placeholderTextColor={colors.textMuted}
           style={[styles.input, { color: colors.textPrimary }]}
           returnKeyType="search"
           clearButtonMode="while-editing"
         />
+      )}
+      {showFilterButton && (
         <TouchableOpacity
           onPress={onFilterPress}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -49,7 +67,19 @@ export function MobileSearchBar({
         >
           <SlidersHorizontal size={15} color={colors.textSecondary} />
         </TouchableOpacity>
-      </View>
+      )}
+    </View>
+  );
+
+  return (
+    <View style={styles.container}>
+      {onPress ? (
+        <TouchableOpacity activeOpacity={0.85} onPress={onPress}>
+          {content}
+        </TouchableOpacity>
+      ) : (
+        content
+      )}
     </View>
   );
 }

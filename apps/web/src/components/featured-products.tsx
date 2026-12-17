@@ -230,30 +230,52 @@ export function FeaturedProducts({
     return list;
   }, [institutionsQuery.data]);
 
+  const [dbCursor, setDbCursor] = useState<number>(0);
+  const [accumulatedDbItems, setAccumulatedDbItems] = useState<DisplayProduct[]>([]);
+
   const dbProductsQuery = trpc.products.list.useQuery({
     search: searchQuery || undefined,
     campusId: selectedCampusId !== "ALL" ? selectedCampusId : undefined,
+    limit: 10,
+    cursor: dbCursor,
   });
 
-  const liveDbProducts: DisplayProduct[] = (dbProductsQuery.data?.items ?? []).map((prod: any) => {
-    const val = parseFloat(prod.publishedPrice || prod.approvedItemValue || prod.proposedPrice || "0");
-    return {
-      id: prod.id,
-      title: prod.title,
-      description: prod.description || "",
-      category: prod.category?.slug || "electronics",
-      condition: prod.condition === "NEW" ? "Brand New" : prod.condition === "LIKE_NEW" ? "Like New" : "Used",
-      price: val,
-      location: prod.campus?.name
-        ? `${prod.institution?.shortCode ? prod.institution.shortCode + " · " : ""}${prod.campus.name}`
-        : prod.institution?.name || "Wollo University (KIOT Campus)",
-      sellerContactPhone: prod.sellerContactPhone || null,
-      sellerContactHandle: prod.sellerContactHandle || null,
-      sellerContactAddress:
-        prod.sellerContactAddress || prod.campus?.name || "Wollo University (KIOT Campus)",
-      imageUrl: prod.images?.[0]?.imageUrl || "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205480/estud/products/i1rk4m8ywq8mccyfzuv1.jpg",
-    };
-  });
+  useEffect(() => {
+    setDbCursor(0);
+    setAccumulatedDbItems([]);
+  }, [searchQuery, selectedCampusId]);
+
+  useEffect(() => {
+    const rawItems = dbProductsQuery.data?.items ?? [];
+    if (!rawItems.length && dbCursor === 0) return;
+    const mapped: DisplayProduct[] = rawItems.map((prod: any) => {
+      const val = parseFloat(prod.publishedPrice || prod.approvedItemValue || prod.proposedPrice || "0");
+      return {
+        id: prod.id,
+        title: prod.title,
+        description: prod.description || "",
+        category: prod.category?.slug || "electronics",
+        condition: prod.condition === "NEW" ? "Brand New" : prod.condition === "LIKE_NEW" ? "Like New" : "Used",
+        price: val,
+        location: prod.campus?.name
+          ? `${prod.institution?.shortCode ? prod.institution.shortCode + " · " : ""}${prod.campus.name}`
+          : prod.institution?.name || "Wollo University (KIOT Campus)",
+        sellerContactPhone: prod.sellerContactPhone || null,
+        sellerContactHandle: prod.sellerContactHandle || null,
+        sellerContactAddress:
+          prod.sellerContactAddress || prod.campus?.name || "Wollo University (KIOT Campus)",
+        imageUrl: prod.images?.[0]?.imageUrl || "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205480/estud/products/i1rk4m8ywq8mccyfzuv1.jpg",
+      };
+    });
+
+    setAccumulatedDbItems((prev) => {
+      if (dbCursor === 0) return mapped;
+      const seen = new Set(prev.map((p) => p.id));
+      return [...prev, ...mapped.filter((m) => !seen.has(m.id))];
+    });
+  }, [dbProductsQuery.data, dbCursor]);
+
+  const liveDbProducts = accumulatedDbItems;
 
   const allProductPool =
     liveDbProducts.length > 0 ? liveDbProducts : SAMPLE_FEATURED_PRODUCTS;
@@ -494,6 +516,19 @@ export function FeaturedProducts({
               </div>
             </motion.div>
           ))}
+        </div>
+      )}
+
+      {dbProductsQuery.data?.nextCursor !== null && dbProductsQuery.data?.nextCursor !== undefined && (
+        <div className="mt-8 flex justify-center">
+          <button
+            type="button"
+            disabled={dbProductsQuery.isFetching}
+            onClick={() => setDbCursor(dbProductsQuery.data!.nextCursor!)}
+            className="rounded-full border border-slate-200 bg-white hover:bg-slate-50 px-6 py-2.5 text-xs font-bold text-[#F97316] shadow-xs transition cursor-pointer disabled:opacity-50"
+          >
+            {dbProductsQuery.isFetching ? "Loading next 10 items..." : "Load Next 10 Items"}
+          </button>
         </div>
       )}
 

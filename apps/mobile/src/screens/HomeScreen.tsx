@@ -58,6 +58,9 @@ export function HomeScreen() {
     broadcasts,
     refreshLiveProducts,
     refreshLiveBroadcasts,
+    hasMoreProducts,
+    isLoadingMoreProducts,
+    loadMoreProducts,
     isLiveConnected,
     isLoadingLive,
     syncError,
@@ -202,6 +205,7 @@ export function HomeScreen() {
               <MobileSearchBar
                 value={searchQuery}
                 onChangeText={setSearchQuery}
+                onPress={() => setActiveTab("explore")}
                 onFilterPress={() => setCampusModalVisible(true)}
               />
             </View>
@@ -533,6 +537,35 @@ export function HomeScreen() {
               onViewAllPress={() => setActiveTab("explore")}
               title={t.featuredTitle}
             />
+
+            {hasMoreProducts && (
+              <TouchableOpacity
+                onPress={loadMoreProducts}
+                disabled={isLoadingMoreProducts}
+                activeOpacity={0.85}
+                style={{
+                  marginHorizontal: 14,
+                  marginTop: 4,
+                  marginBottom: 14,
+                  borderRadius: 999,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                  backgroundColor: colors.card,
+                  paddingVertical: 11,
+                  alignItems: "center",
+                }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: "700", color: colors.primary }}>
+                  {isLoadingMoreProducts
+                    ? language === "am"
+                      ? "በመጫን ላይ..."
+                      : "Loading next 10 items..."
+                    : language === "am"
+                    ? "ቀጣይ 10 ዕቃዎችን አሳይ"
+                    : "Load Next 10 Items"}
+                </Text>
+              </TouchableOpacity>
+            )}
 
             {/* Compact SafeTrade Trust Footer Pill */}
             <View

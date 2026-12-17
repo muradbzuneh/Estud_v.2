@@ -23,6 +23,7 @@ import {
 import { recordAuditLog } from "../../core/audit";
 import { resolveRealAdminId } from "../../core/admin-resolver";
 import { getPlatformSettings } from "../../core/fee-engine";
+import { verifyTransferCodeAndAmount } from "../../core/transfer-verifier";
 import {
   getTxsureBaseUrl,
   txsure,
@@ -825,6 +826,34 @@ export class FinanceService {
 
         if (session.status === "submitted") {
           await this.handleTxsureSubmitted(payment.id, payloadData);
+          if (session.transactionRef) {
+            try {
+              const existingEv = await this.db.query.paymentEvidence.findFirst({
+                where: eq(paymentEvidence.paymentId, payment.id),
+              });
+              const verification = await verifyTransferCodeAndAmount(this.db, {
+                channel: session.bankCode || payment.channel,
+                bankTransactionReference: session.transactionRef,
+                expectedAmount: Number(payment.amount),
+                excludeEvidenceId: existingEv?.id,
+              });
+              if (verification.verified) {
+                await this.settleVerifiedPayment(payment.id, "auto-transfer-verify", {
+                  bankCode: session.bankCode,
+                  transactionRef: session.transactionRef || session.reference,
+                  receiptUrl: session.receiptUrl || session.screenshotUrl,
+                  gatewayTransactionId: session.id,
+                  gatewayMetadata: {
+                    txsureStatus: "submitted_auto_verified",
+                    reference: session.reference,
+                    method: verification.method,
+                  },
+                });
+              }
+            } catch (verifyErr) {
+              console.warn("[FinanceService] TXSure transfer auto-verify skipped:", verifyErr);
+            }
+          }
         } else if (session.status === "approved") {
           await this.settleVerifiedPayment(payment.id, "txsure-sync", {
             bankCode: session.bankCode,

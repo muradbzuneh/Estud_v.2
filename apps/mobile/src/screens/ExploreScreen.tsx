@@ -1,332 +1,328 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  RefreshControl,
+  Image,
+  ActivityIndicator,
 } from "react-native";
-import * as Animatable from "react-native-animatable";
-import { SlidersHorizontal, ArrowUpDown, MapPin, ShieldCheck } from "lucide-react-native";
+import { Search, ArrowUpRight, X } from "lucide-react-native";
 import { useApp } from "../context/AppContext";
 import { MobileSearchBar } from "../components/MobileSearchBar";
-import { MobileCategoryList } from "../components/MobileCategoryList";
-import { MobileProductGrid } from "../components/MobileProductGrid";
+import { fetchLiveProductsMobile } from "../utils/api";
+
+type MobileProductItem = ReturnType<typeof useApp>["products"][number];
+
+const QUICK_SUGGESTIONS = ["Laptop", "Phone", "Book", "Calculator", "Headphones", "Charger"];
 
 export function ExploreScreen() {
   const {
     products,
-    favorites,
-    toggleFavorite,
     setSelectedProduct,
-    currentCampus,
-    setCampusModalVisible,
-    setLostFoundModalVisible,
     colors,
-    t,
-    refreshLiveProducts,
+    language,
   } = useApp();
 
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState("all");
-  const [sortBy, setSortBy] = useState<"featured" | "price_asc" | "rating">("featured");
-  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [remoteResults, setRemoteResults] = useState<MobileProductItem[] | null>(null);
+  const [isSearchingRemote, setIsSearchingRemote] = useState(false);
 
-  const onRefresh = async () => {
-    setIsRefreshing(true);
-    await refreshLiveProducts();
-    setIsRefreshing(false);
-  };
+  const trimmedQuery = searchQuery.trim();
 
-  // Filter products (including active campus)
-  const campusToken = (currentCampus || "")
-    .split(/–|-/)
-    .pop()
-    ?.replace(/\(.*\)/, "")
-    .trim()
-    .toLowerCase();
+  // Debounced live DB search by product name when typing
+  useEffect(() => {
+    if (!trimmedQuery) {
+      setRemoteResults(null);
+      setIsSearchingRemote(false);
+      return;
+    }
 
-  const filteredProducts = products.filter((item) => {
-    const matchesCategory =
-      selectedCategory === "all" ||
-      selectedCategory === "more" ||
-      item.category === selectedCategory;
+    let cancelled = false;
+    setIsSearchingRemote(true);
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetchLiveProductsMobile(0, 10, trimmedQuery);
+        if (!cancelled && res) {
+          setRemoteResults(res.items);
+        }
+      } finally {
+        if (!cancelled) setIsSearchingRemote(false);
+      }
+    }, 250);
 
-    const matchesCampus =
-      !campusToken ||
-      campusToken === "all campuses" ||
-      item.location.toLowerCase().includes(campusToken) ||
-      (item.sellerContactAddress || "").toLowerCase().includes(campusToken);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [trimmedQuery]);
 
-    const matchesSearch =
-      !searchQuery.trim() ||
-      item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (item.description || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.location.toLowerCase().includes(searchQuery.toLowerCase());
+  // Match products strictly by name (title)
+  const localMatches = trimmedQuery
+    ? products.filter((item) =>
+        item.title.toLowerCase().includes(trimmedQuery.toLowerCase())
+      )
+    : [];
 
-    return matchesCategory && matchesCampus && matchesSearch;
-  });
-
-  // Sort products
-  const sortedProducts = [...filteredProducts].sort((a, b) => {
-    if (sortBy === "price_asc") return a.price - b.price;
-    if (sortBy === "rating") return b.rating - a.rating;
-    return 0;
-  });
+  const mergedMatches = (() => {
+    if (!trimmedQuery) return [];
+    const byId = new Map<string, MobileProductItem>();
+    for (const item of localMatches) byId.set(item.id, item);
+    for (const item of remoteResults || []) {
+      if (item.title.toLowerCase().includes(trimmedQuery.toLowerCase())) {
+        byId.set(item.id, item);
+      }
+    }
+    return Array.from(byId.values());
+  })();
 
   return (
-    <ScrollView
-      showsVerticalScrollIndicator={false}
-      contentContainerStyle={[styles.container, { backgroundColor: colors.background }]}
-      refreshControl={
-        <RefreshControl
-          refreshing={isRefreshing}
-          onRefresh={onRefresh}
-          tintColor={colors.primary}
-          colors={[colors.primary]}
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      {/* Play Store-style Auto-Focused Search Header */}
+      <View style={[styles.searchHeader, { borderBottomColor: colors.border }]}>
+        <MobileSearchBar
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          autoFocus={true}
+          showFilterButton={false}
+          placeholder={
+            language === "am" ? "የዕቃ ስም ይፈልጉ..." : "Search products by name..."
+          }
         />
-      }
-    >
-      {/* Top Banner with Animation */}
-      <Animatable.View animation="fadeInDown" duration={450} style={styles.topBanner}>
-        <Text style={[styles.bannerTitle, { color: colors.textPrimary }]}>{t.exploreTitle}</Text>
-        <Text style={[styles.bannerSubtitle, { color: colors.textSecondary }]}>
-          {t.exploreSubtitle}
-        </Text>
-
-        {/* Campus Location Switcher Bar */}
-        <TouchableOpacity
-          onPress={() => setCampusModalVisible(true)}
-          style={[
-            styles.campusBar,
-            {
-              backgroundColor: colors.cobaltLight,
-              borderColor: "#BFDBFE",
-            },
-          ]}
-        >
-          <View style={styles.campusBarLeft}>
-            <MapPin size={13} color={colors.cobalt} />
-            <Text style={[styles.campusBarText, { color: colors.cobalt }]}>
-              {t.filterByCampus} {currentCampus}
-            </Text>
-          </View>
-          <Text style={[styles.changeText, { color: colors.primary }]}>{t.change}</Text>
-        </TouchableOpacity>
-
-        {/* Campus Lost & Found Desk Banner - Deep Royal Navy Card matching Design */}
-        <TouchableOpacity
-          onPress={() => setLostFoundModalVisible(true)}
-          activeOpacity={0.88}
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "space-between",
-            marginTop: 10,
-            padding: 13,
-            borderRadius: 18,
-            backgroundColor: "#0A2458",
-            borderWidth: 1,
-            borderColor: "#153D8A",
-            shadowColor: "#0A2458",
-            shadowOffset: { width: 0, height: 4 },
-            shadowOpacity: 0.16,
-            shadowRadius: 8,
-            elevation: 3,
-          }}
-        >
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flex: 1 }}>
-            <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(249, 115, 22, 0.18)", borderWidth: 1, borderColor: "rgba(249, 115, 22, 0.4)", alignItems: "center", justifyContent: "center" }}>
-              <ShieldCheck size={18} color="#FB923C" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={{ fontSize: 13, fontWeight: "900", color: "#FFFFFF" }}>
-                Campus Lost &amp; Found Desk
-              </Text>
-              <Text style={{ fontSize: 10, color: "#CBD5E1" }}>
-                Find what you lost or claim found gear at campus hubs
-              </Text>
-            </View>
-          </View>
-          <View style={{ backgroundColor: "#F97316", paddingHorizontal: 11, paddingVertical: 5, borderRadius: 12 }}>
-            <Text style={{ color: "#FFFFFF", fontSize: 10, fontWeight: "800" }}>Open Desk</Text>
-          </View>
-        </TouchableOpacity>
-      </Animatable.View>
-
-      {/* Search Input */}
-      <MobileSearchBar
-        value={searchQuery}
-        onChangeText={setSearchQuery}
-        onFilterPress={() => setCampusModalVisible(true)}
-      />
-
-      {/* Category Horizontal Filter */}
-      <MobileCategoryList
-        selectedId={selectedCategory}
-        onSelectCategory={setSelectedCategory}
-      />
-
-      {/* Sort Pills Row */}
-      <View style={styles.sortRow}>
-        <View style={[styles.countBadge, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <Text style={[styles.countText, { color: colors.textSecondary }]}>
-            {sortedProducts.length} {t.itemsCount}
-          </Text>
-        </View>
-
-        <View style={styles.sortOptions}>
+        {trimmedQuery.length > 0 && (
           <TouchableOpacity
-            onPress={() => setSortBy("featured")}
-            style={[
-              styles.sortChip,
-              {
-                backgroundColor: sortBy === "featured" ? colors.primaryLight : colors.card,
-                borderColor: sortBy === "featured" ? colors.primary : colors.border,
-              },
-            ]}
+            onPress={() => setSearchQuery("")}
+            style={styles.clearRow}
           >
-            <Text
-              style={[
-                styles.sortChipText,
-                { color: sortBy === "featured" ? colors.primary : colors.textSecondary },
-                sortBy === "featured" && { fontWeight: "800" },
-              ]}
-            >
-              {t.sortFeatured}
+            <X size={13} color={colors.textMuted} />
+            <Text style={[styles.clearText, { color: colors.textMuted }]}>
+              {language === "am" ? "አጽዳ" : "Clear search"}
             </Text>
           </TouchableOpacity>
-
-          <TouchableOpacity
-            onPress={() => setSortBy("price_asc")}
-            style={[
-              styles.sortChip,
-              {
-                backgroundColor: sortBy === "price_asc" ? colors.primaryLight : colors.card,
-                borderColor: sortBy === "price_asc" ? colors.primary : colors.border,
-              },
-            ]}
-          >
-            <Text
-              style={[
-                styles.sortChipText,
-                { color: sortBy === "price_asc" ? colors.primary : colors.textSecondary },
-                sortBy === "price_asc" && { fontWeight: "800" },
-              ]}
-            >
-              {t.sortLowestPrice}
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            onPress={() => setSortBy("rating")}
-            style={[
-              styles.sortChip,
-              {
-                backgroundColor: sortBy === "rating" ? colors.primaryLight : colors.card,
-                borderColor: sortBy === "rating" ? colors.primary : colors.border,
-              },
-            ]}
-          >
-            <Text
-              style={[
-                styles.sortChipText,
-                { color: sortBy === "rating" ? colors.primary : colors.textSecondary },
-                sortBy === "rating" && { fontWeight: "800" },
-              ]}
-            >
-              {t.sortTopRated}
-            </Text>
-          </TouchableOpacity>
-        </View>
+        )}
       </View>
 
-      {/* Product Grid */}
-      <MobileProductGrid
-        products={sortedProducts}
-        favorites={favorites}
-        onProductPress={(id) => {
-          const item = products.find((p) => p.id === id);
-          if (item) setSelectedProduct(item);
-        }}
-        onFavoritePress={toggleFavorite}
-        title={t.exploreTitle}
-      />
-    </ScrollView>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.scrollContent}
+      >
+        {!trimmedQuery ? (
+          <View style={styles.emptyPrompt}>
+            <View style={[styles.searchBadge, { backgroundColor: colors.cardElevated }]}>
+              <Search size={24} color={colors.primary} />
+            </View>
+            <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>
+              {language === "am" ? "ዕቃዎችን በስም ይፈልጉ" : "Search Campus Marketplace"}
+            </Text>
+            <Text style={[styles.emptySub, { color: colors.textSecondary }]}>
+              {language === "am"
+                ? "ፊደል ሲተይቡ የምርቶች ዝርዝር ወዲያውኑ ይታያል።"
+                : "Type any letter to list matching products by name."}
+            </Text>
+
+            <View style={styles.suggestionsWrap}>
+              {QUICK_SUGGESTIONS.map((term) => (
+                <TouchableOpacity
+                  key={term}
+                  onPress={() => setSearchQuery(term)}
+                  style={[
+                    styles.suggestionChip,
+                    { backgroundColor: colors.card, borderColor: colors.border },
+                  ]}
+                >
+                  <Search size={12} color={colors.textMuted} />
+                  <Text style={[styles.suggestionText, { color: colors.textPrimary }]}>
+                    {term}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+        ) : (
+          <View>
+            <View style={styles.resultsHeader}>
+              <Text style={[styles.resultsCount, { color: colors.textSecondary }]}>
+                {mergedMatches.length}{" "}
+                {mergedMatches.length === 1 ? "item" : "items"} matching &ldquo;{trimmedQuery}&rdquo;
+              </Text>
+              {isSearchingRemote && <ActivityIndicator size="small" color={colors.primary} />}
+            </View>
+
+            {mergedMatches.length === 0 && !isSearchingRemote ? (
+              <View style={styles.noResults}>
+                <Text style={[styles.noResultsTitle, { color: colors.textPrimary }]}>
+                  No products found
+                </Text>
+                <Text style={[styles.noResultsSub, { color: colors.textSecondary }]}>
+                  Try another product name or keyword.
+                </Text>
+              </View>
+            ) : (
+              mergedMatches.map((item) => (
+                <TouchableOpacity
+                  key={item.id}
+                  activeOpacity={0.8}
+                  onPress={() => setSelectedProduct(item)}
+                  style={[
+                    styles.resultRow,
+                    { backgroundColor: colors.card, borderColor: colors.border },
+                  ]}
+                >
+                  <Image
+                    source={{ uri: item.imageUrl }}
+                    style={styles.resultThumb}
+                    resizeMode="cover"
+                  />
+                  <View style={styles.resultInfo}>
+                    <Text
+                      style={[styles.resultTitle, { color: colors.textPrimary }]}
+                      numberOfLines={1}
+                    >
+                      {item.title}
+                    </Text>
+                    <Text
+                      style={[styles.resultMeta, { color: colors.textSecondary }]}
+                      numberOfLines={1}
+                    >
+                      {item.location} &bull; {item.condition}
+                    </Text>
+                    <Text style={styles.resultPrice}>
+                      ETB {item.price.toLocaleString()}
+                    </Text>
+                  </View>
+                  <ArrowUpRight size={16} color={colors.textMuted} />
+                </TouchableOpacity>
+              ))
+            )}
+          </View>
+        )}
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    paddingBottom: 24,
+    flex: 1,
   },
-  topBanner: {
-    paddingHorizontal: 16,
+  searchHeader: {
     paddingTop: 12,
-    paddingBottom: 14,
+    paddingBottom: 4,
+    borderBottomWidth: 1,
   },
-  bannerTitle: {
-    fontSize: 22,
-    fontWeight: "900",
-    letterSpacing: -0.4,
-  },
-  bannerSubtitle: {
-    fontSize: 12,
-    marginTop: 2,
-    marginBottom: 10,
-  },
-  campusBar: {
+  clearRow: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    borderWidth: 1,
+    alignSelf: "flex-end",
+    gap: 4,
+    paddingHorizontal: 16,
+    paddingBottom: 8,
+  },
+  clearText: {
+    fontSize: 11,
+    fontWeight: "600",
+  },
+  scrollContent: {
+    paddingHorizontal: 14,
+    paddingTop: 16,
+    paddingBottom: 28,
+  },
+  emptyPrompt: {
+    alignItems: "center",
+    paddingTop: 32,
+    paddingHorizontal: 16,
+  },
+  searchBadge: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 14,
+  },
+  emptyTitle: {
+    fontSize: 17,
+    fontWeight: "800",
+    marginBottom: 6,
+  },
+  emptySub: {
+    fontSize: 12,
+    textAlign: "center",
+    marginBottom: 20,
+  },
+  suggestionsWrap: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    gap: 8,
+  },
+  suggestionChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    borderRadius: 14,
+    borderRadius: 999,
+    borderWidth: 1,
   },
-  campusBarLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
+  suggestionText: {
+    fontSize: 12,
+    fontWeight: "600",
   },
-  campusBarText: {
-    fontSize: 11,
-    fontWeight: "700",
-  },
-  changeText: {
-    fontSize: 11,
-    fontWeight: "800",
-  },
-  sortRow: {
+  resultsHeader: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 16,
-    marginBottom: 12,
+    marginBottom: 10,
   },
-  countBadge: {
-    borderWidth: 1,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
-  },
-  countText: {
-    fontSize: 11,
-    fontWeight: "700",
-  },
-  sortOptions: {
-    flexDirection: "row",
-    gap: 6,
-  },
-  sortChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 10,
-    borderWidth: 1,
-  },
-  sortChipText: {
-    fontSize: 10,
+  resultsCount: {
+    fontSize: 12,
     fontWeight: "600",
+  },
+  noResults: {
+    paddingVertical: 40,
+    alignItems: "center",
+  },
+  noResultsTitle: {
+    fontSize: 15,
+    fontWeight: "800",
+    marginBottom: 4,
+  },
+  noResultsSub: {
+    fontSize: 12,
+  },
+  resultRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    padding: 10,
+    borderRadius: 16,
+    borderWidth: 1,
+    marginBottom: 10,
+  },
+  resultThumb: {
+    width: 54,
+    height: 54,
+    borderRadius: 12,
+    backgroundColor: "#E2E8F0",
+  },
+  resultInfo: {
+    flex: 1,
+  },
+  resultTitle: {
+    fontSize: 14,
+    fontWeight: "700",
+    marginBottom: 2,
+  },
+  resultMeta: {
+    fontSize: 11,
+    marginBottom: 3,
+  },
+  resultPrice: {
+    fontSize: 13,
+    fontWeight: "800",
+    color: "#F97316",
   },
 });
