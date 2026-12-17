@@ -288,6 +288,46 @@ export default function ProductDetailPage() {
     ? { ...FALLBACK_CATALOG[productId], isExchangeEligible: true }
     : null;
 
+  const suggestedProducts = useMemo(() => {
+    const dbItems = (suggestedQuery.data?.items ?? []).map((prod: any) => ({
+      id: prod.id as string,
+      title: prod.title as string,
+      category: (prod.category?.slug || "general") as string,
+      condition:
+        prod.condition === "NEW"
+          ? "New"
+          : prod.condition === "LIKE_NEW"
+          ? "Like New"
+          : "Used",
+      price: parseFloat(
+        prod.publishedPrice || prod.approvedItemValue || prod.proposedPrice || "0"
+      ),
+      location: prod.campus?.name || "Wollo University (KIOT Campus)",
+      imageUrl: prod.images?.[0]?.imageUrl || DEFAULT_FALLBACK_IMG,
+    }));
+
+    const pool =
+      dbItems.length > 0
+        ? [
+            ...dbItems,
+            ...SAMPLE_FEATURED_PRODUCTS.filter(
+              (s) => !dbItems.some((d) => d.title === s.title)
+            ),
+          ]
+        : SAMPLE_FEATURED_PRODUCTS;
+
+    const currentCat = (product?.categorySlug || product?.category || "").toLowerCase();
+
+    return pool
+      .filter((item) => item.id !== productId && item.title !== product?.title)
+      .sort((a, b) => {
+        const aMatch = (a.category || "").toLowerCase() === currentCat ? 1 : 0;
+        const bMatch = (b.category || "").toLowerCase() === currentCat ? 1 : 0;
+        return bMatch - aMatch;
+      })
+      .slice(0, 4);
+  }, [suggestedQuery.data, productId, product?.categorySlug, product?.category, product?.title]);
+
   if (!dbProductQuery.isLoading && !product) {
     return (
       <div className="min-h-screen flex flex-col bg-[#F8FAFC]">
@@ -322,46 +362,6 @@ export default function ProductDetailPage() {
       </div>
     );
   }
-
-  const suggestedProducts = useMemo(() => {
-    const dbItems = (suggestedQuery.data?.items ?? []).map((prod: any) => ({
-      id: prod.id as string,
-      title: prod.title as string,
-      category: (prod.category?.slug || "general") as string,
-      condition:
-        prod.condition === "NEW"
-          ? "New"
-          : prod.condition === "LIKE_NEW"
-          ? "Like New"
-          : "Used",
-      price: parseFloat(
-        prod.publishedPrice || prod.approvedItemValue || prod.proposedPrice || "0"
-      ),
-      location: prod.campus?.name || "Wollo University (KIOT Campus)",
-      imageUrl: prod.images?.[0]?.imageUrl || DEFAULT_FALLBACK_IMG,
-    }));
-
-    const pool =
-      dbItems.length > 0
-        ? [
-            ...dbItems,
-            ...SAMPLE_FEATURED_PRODUCTS.filter(
-              (s) => !dbItems.some((d) => d.title === s.title)
-            ),
-          ]
-        : SAMPLE_FEATURED_PRODUCTS;
-
-    const currentCat = (product.categorySlug || product.category || "").toLowerCase();
-
-    return pool
-      .filter((item) => item.id !== productId && item.title !== product.title)
-      .sort((a, b) => {
-        const aMatch = (a.category || "").toLowerCase() === currentCat ? 1 : 0;
-        const bMatch = (b.category || "").toLowerCase() === currentCat ? 1 : 0;
-        return bMatch - aMatch;
-      })
-      .slice(0, 4);
-  }, [suggestedQuery.data, productId, product.categorySlug, product.category, product.title]);
 
   const escrowFeeType = settingsQuery.data?.escrowFeeType === "FIXED" ? "FIXED" : "PERCENTAGE";
   const escrowFeeValue = Number(settingsQuery.data?.escrowFeeValue ?? 0);
