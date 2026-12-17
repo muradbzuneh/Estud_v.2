@@ -64,6 +64,9 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
 
   if (!isOpen) return null;
 
+  const isValidProductUuid =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(product.id);
+
   const itemPrice = Number(product.price || 0);
   const escrowFeeType = settingsQuery.data?.escrowFeeType === "FIXED" ? "FIXED" : "PERCENTAGE";
   const escrowFeeValue = Number(settingsQuery.data?.escrowFeeValue ?? 0);
@@ -196,7 +199,26 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
           <X className="h-4 w-4" />
         </button>
 
-        {!session?.user ? (
+        {!isValidProductUuid ? (
+          <div className="text-center py-6 space-y-4">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-amber-500/12 text-amber-600">
+              <AlertCircle className="h-7 w-7" />
+            </div>
+            <div>
+              <h3 className="text-lg font-bold text-slate-900">Sample Preview Listing</h3>
+              <p className="mt-1.5 text-xs text-slate-500 max-w-sm mx-auto leading-relaxed">
+                <strong>{product.title}</strong> ({product.id}) is a sample catalog preview, not a live database listing. Please open a live student listing from the marketplace to test checkout.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className={`${CLEAN_PRIMARY_BTN} w-full`}
+            >
+              Close Preview
+            </button>
+          </div>
+        ) : !session?.user ? (
           <div className="text-center py-6 space-y-5">
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#F97316]/12 text-[#F97316]">
               <Lock className="h-7 w-7" />
