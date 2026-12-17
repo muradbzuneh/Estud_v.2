@@ -8,6 +8,7 @@ import { CategoryDock } from "@/components/category-dock";
 import { FeaturedProducts } from "@/components/featured-products";
 import { LatestProducts } from "@/components/latest-products";
 import { HowItWorks } from "@/components/how-it-works";
+import { BekiseServices } from "@/components/bekise-services";
 import { Footer } from "@/components/footer";
 
 export default function HomePage() {
@@ -83,6 +84,8 @@ export default function HomePage() {
 
 
         <HowItWorks />
+
+        <BekiseServices />
       </main>
 
       <Footer />
