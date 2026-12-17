@@ -188,7 +188,12 @@ export class FinanceService {
   }
 
   async resolveGatewayActorId(actorId: string | null): Promise<string | null> {
-    if (!actorId || actorId === "txsure-webhook" || actorId === "txsure-sync") {
+    if (
+      !actorId ||
+      actorId === "txsure-webhook" ||
+      actorId === "txsure-sync" ||
+      actorId === "auto-transfer-verify"
+    ) {
       return null;
     }
     return resolveRealAdminId(this.db, actorId);

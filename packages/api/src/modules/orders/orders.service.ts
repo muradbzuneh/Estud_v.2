@@ -28,6 +28,8 @@ import {
 } from "../../core/activity-retention";
 import { calculateCustomFee, getPlatformSettings } from "../../core/fee-engine";
 import { createTxsureCheckoutSession } from "../../core/txsure";
+import { verifyTransferCodeAndAmount } from "../../core/transfer-verifier";
+import { FinanceService } from "../finance/finance.service";
 import type { z } from "zod";
 import type {
   createPurchaseRequestSchema,
@@ -211,6 +213,17 @@ export class OrdersService {
     );
     const deliveryFee = 0; // Runner/delivery fees are not part of Estud
     const totalAmount = Number((itemValue + escrowFee.feeAmount).toFixed(2));
+    const receivingAccount =
+      input.channel === "TELEBIRR"
+        ? settings.telebirrAccount
+        : settings.cbeAccount;
+
+    const transferVerification = await verifyTransferCodeAndAmount(this.db, {
+      channel: input.channel,
+      bankTransactionReference: input.bankTransactionReference,
+      expectedAmount: totalAmount,
+      receivingAccount,
+    });
 
     const orderNumber = `EST-ORD-${Date.now().toString(36).toUpperCase()}`;
 
@@ -246,10 +259,6 @@ export class OrdersService {
 
     // 4. Create payment record in SUBMITTED status
     const paymentReference = `EST-PAY-${Date.now().toString(36).toUpperCase()}`;
-    const receivingAccount =
-      input.channel === "TELEBIRR"
-        ? settings.telebirrAccount
-        : settings.cbeAccount;
 
     const [payment] = await this.db
       .insert(payments)
@@ -299,27 +308,41 @@ export class OrdersService {
       },
     });
 
-    // 7. Dispatch notifications for seller & buyer
-    try {
-      if (product.sellerId) {
-        await this.db.insert(notifications).values({
-          userId: product.sellerId,
-          title: "New Safe Handover Order",
-          body: `A student submitted payment for "${product.title}". It is awaiting admin verification.`,
-          type: "ORDER",
-          data: { orderId: newOrder.id, productId: product.id },
-        });
-      }
-
-      await this.db.insert(notifications).values({
-        userId: buyerId,
-        title: "Payment Received in Safe Protection",
-        body: `Your payment of ETB ${totalAmount.toFixed(2)} with reference ${input.bankTransactionReference} has been received and queued for campus admin verification.`,
-        type: "PAYMENT",
-        data: { orderId: newOrder.id, paymentId: payment.id },
+    let autoVerified = false;
+    if (transferVerification.verified) {
+      const finance = new FinanceService(this.db);
+      await finance.settleVerifiedPayment(payment.id, "auto-transfer-verify", {
+        transactionRef: input.bankTransactionReference.trim(),
+        receiptUrl: input.screenshotUrl || undefined,
+        gatewayMetadata: {
+          method: transferVerification.method,
+          verifiedAmount: transferVerification.verifiedAmount,
+        },
       });
-    } catch (notifErr) {
-      console.warn("[Orders] Notification dispatch non-fatal error:", notifErr);
+      autoVerified = true;
+    } else {
+      // Dispatch notifications for pending admin review
+      try {
+        if (product.sellerId) {
+          await this.db.insert(notifications).values({
+            userId: product.sellerId,
+            title: "New Safe Handover Order",
+            body: `A student submitted payment for "${product.title}". It is awaiting admin verification.`,
+            type: "ORDER",
+            data: { orderId: newOrder.id, productId: product.id },
+          });
+        }
+
+        await this.db.insert(notifications).values({
+          userId: buyerId,
+          title: "Payment Received in Safe Protection",
+          body: `Your payment of ETB ${totalAmount.toFixed(2)} with reference ${input.bankTransactionReference} has been received and queued for campus admin verification.`,
+          type: "PAYMENT",
+          data: { orderId: newOrder.id, paymentId: payment.id },
+        });
+      } catch (notifErr) {
+        console.warn("[Orders] Notification dispatch non-fatal error:", notifErr);
+      }
     }
 
     return {
@@ -327,6 +350,7 @@ export class OrdersService {
       order: newOrder,
       payment,
       orderNumber,
+      autoVerified,
     };
   }
 
