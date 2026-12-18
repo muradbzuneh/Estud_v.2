@@ -33,6 +33,44 @@ export interface DisplayProduct {
   sellerContactHandle?: string | null;
   sellerContactAddress?: string | null;
   imageUrl: string;
+  availabilityState?: "AVAILABLE" | "PENDING" | "SOLD";
+}
+
+function AutoLoadMoreSentinel({
+  hasMore,
+  isFetching,
+  onLoadMore,
+}: {
+  hasMore: boolean;
+  isFetching: boolean;
+  onLoadMore: () => void;
+}) {
+  const sentinelRef = React.useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || !hasMore || isFetching) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          onLoadMore();
+        }
+      },
+      { rootMargin: "240px" }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [hasMore, isFetching, onLoadMore]);
+
+  if (!hasMore && !isFetching) return null;
+  return (
+    <div ref={sentinelRef} className="mt-8 flex items-center justify-center py-4 text-xs font-semibold text-slate-500">
+      <span className="inline-flex items-center gap-2">
+        <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-[#F97316] border-t-transparent" />
+        Loading more campus items...
+      </span>
+    </div>
+  );
 }
 
 export const SAMPLE_FEATURED_PRODUCTS: DisplayProduct[] = [
@@ -265,6 +303,10 @@ export function FeaturedProducts({
         sellerContactAddress:
           prod.sellerContactAddress || prod.campus?.name || "Wollo University (KIOT Campus)",
         imageUrl: prod.images?.[0]?.imageUrl || "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205480/estud/products/i1rk4m8ywq8mccyfzuv1.jpg",
+        availabilityState: (prod.availabilityState || (prod.status === "SOLD" ? "SOLD" : "AVAILABLE")) as
+          | "AVAILABLE"
+          | "PENDING"
+          | "SOLD",
       };
     });
 
@@ -410,19 +452,29 @@ export function FeaturedProducts({
                   <img
                     src={item.imageUrl}
                     alt={item.title}
-                    className="h-full w-full object-cover transition duration-500 ease-out group-hover:scale-105"
+                    className={`h-full w-full object-cover transition duration-500 ease-out group-hover:scale-105 ${
+                      item.availabilityState === "SOLD" ? "opacity-65 grayscale-[30%]" : ""
+                    }`}
                     onError={(e) => {
                       e.currentTarget.onerror = null;
                       e.currentTarget.src = "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205480/estud/products/i1rk4m8ywq8mccyfzuv1.jpg";
                     }}
                   />
-                  {item.badge && (
+                  {item.availabilityState === "SOLD" ? (
+                    <div className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-rose-600 px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-white shadow-xs">
+                      <span>SOLD</span>
+                    </div>
+                  ) : item.availabilityState === "PENDING" ? (
+                    <div className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-amber-500 px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-white shadow-xs">
+                      <span>Payment Pending</span>
+                    </div>
+                  ) : item.badge ? (
                     <div
                       className={`absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold tracking-wide shadow-xs ${getBadgeStyle(item.badge)}`}
                     >
                       <span>{item.badge}</span>
                     </div>
-                  )}
+                  ) : null}
                 </Link>
 
                 {/* Frosted Favorite Button */}
@@ -519,18 +571,22 @@ export function FeaturedProducts({
         </div>
       )}
 
-      {dbProductsQuery.data?.nextCursor !== null && dbProductsQuery.data?.nextCursor !== undefined && (
-        <div className="mt-8 flex justify-center">
-          <button
-            type="button"
-            disabled={dbProductsQuery.isFetching}
-            onClick={() => setDbCursor(dbProductsQuery.data!.nextCursor!)}
-            className="rounded-full border border-slate-200 bg-white hover:bg-slate-50 px-6 py-2.5 text-xs font-bold text-[#F97316] shadow-xs transition cursor-pointer disabled:opacity-50"
-          >
-            {dbProductsQuery.isFetching ? "Loading next 10 items..." : "Load Next 10 Items"}
-          </button>
-        </div>
-      )}
+      <AutoLoadMoreSentinel
+        hasMore={Boolean(
+          dbProductsQuery.data?.nextCursor !== null &&
+            dbProductsQuery.data?.nextCursor !== undefined
+        )}
+        isFetching={dbProductsQuery.isFetching}
+        onLoadMore={() => {
+          if (
+            !dbProductsQuery.isFetching &&
+            dbProductsQuery.data?.nextCursor !== null &&
+            dbProductsQuery.data?.nextCursor !== undefined
+          ) {
+            setDbCursor(dbProductsQuery.data.nextCursor);
+          }
+        }}
+      />
 
       {mapCampus && (
         <CampusMapModal

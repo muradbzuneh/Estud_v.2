@@ -584,6 +584,10 @@ export async function fetchLiveProductsMobile(
           sellerContactAddress:
             p.sellerContactAddress || p.campus?.name || "Wollo University (KIOT Campus)",
           allowInAppP2P: p.allowInAppP2P !== false,
+          availabilityState: (p.availabilityState || (p.status === "SOLD" ? "SOLD" : "AVAILABLE")) as
+            | "AVAILABLE"
+            | "PENDING"
+            | "SOLD",
           sellerVerified: Boolean(
             p.sellerVerified ||
               p.seller?.credentials?.kycStatus === "VERIFIED" ||

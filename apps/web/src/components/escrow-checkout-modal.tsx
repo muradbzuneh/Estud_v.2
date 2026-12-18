@@ -80,6 +80,8 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
   const cbeAccount = settingsQuery.data?.cbeAccount || "1000 2345 6789 1";
   const enabledProviders = settingsQuery.data?.enabledPaymentProviders ?? ["TXSURE", "MANUAL_RECEIPT"];
   const allowManualFallback = enabledProviders.includes("MANUAL_RECEIPT");
+  const allowTxsure =
+    settingsQuery.data?.txsureConfigured !== false && enabledProviders.includes("TXSURE");
 
   const copyToClipboard = (text: string, key: string) => {
     navigator.clipboard.writeText(text);
@@ -363,7 +365,7 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
             </div>
 
             {/* Method Switcher: Manual Transfer (Recommended) vs TXSure */}
-            {allowManualFallback && (
+            {allowManualFallback && allowTxsure && (
               <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
@@ -468,7 +470,7 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
           <div className="space-y-5">
             <div className="text-center space-y-2 pt-1">
               <h2 className="text-xl font-bold text-slate-900">Manual Transfer</h2>
-              {allowManualFallback && (
+              {allowManualFallback && allowTxsure && (
                 <div className="grid grid-cols-2 gap-2.5 text-left">
                   <div className="rounded-2xl border border-[#F97316] bg-orange-50/70 p-2.5">
                     <div className="flex items-center justify-between gap-1">

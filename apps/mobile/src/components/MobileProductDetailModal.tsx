@@ -669,6 +669,22 @@ export function MobileProductDetailModal() {
                 </View>
               )}
 
+              {/* Availability Notice (SOLD / Payment Pending) */}
+              {selectedProduct.availabilityState === "SOLD" && (
+                <View style={[styles.cashNoticeBox, { backgroundColor: "#FEF2F2", borderColor: "#FECACA", marginBottom: 12 }]}>
+                  <Text style={[styles.cashNoticeText, { color: "#B91C1C", fontWeight: "700" }]}>
+                    SOLD • This item has already been purchased and will be removed after 3 days.
+                  </Text>
+                </View>
+              )}
+              {selectedProduct.availabilityState === "PENDING" && (
+                <View style={[styles.cashNoticeBox, { backgroundColor: "#FFFBEB", borderColor: "#FDE68A", marginBottom: 12 }]}>
+                  <Text style={[styles.cashNoticeText, { color: "#B45309", fontWeight: "700" }]}>
+                    Payment Pending • Another student has an active pending payment for this item.
+                  </Text>
+                </View>
+              )}
+
               {/* Primary Action Buttons: Buy Now + Swap */}
               <View style={styles.bottomBar}>
                 <TouchableOpacity
@@ -683,11 +699,23 @@ export function MobileProductDetailModal() {
                 </TouchableOpacity>
 
                 <TouchableOpacity
+                  disabled={
+                    selectedProduct.availabilityState === "SOLD" ||
+                    selectedProduct.availabilityState === "PENDING"
+                  }
                   onPress={handleOpenExchange}
                   activeOpacity={0.85}
                   style={[
                     styles.exchangeBtn,
-                    { backgroundColor: "#EFF6FF", borderColor: "#2563EB" },
+                    {
+                      backgroundColor: "#EFF6FF",
+                      borderColor: "#2563EB",
+                      opacity:
+                        selectedProduct.availabilityState === "SOLD" ||
+                        selectedProduct.availabilityState === "PENDING"
+                          ? 0.45
+                          : 1,
+                    },
                   ]}
                 >
                   <Repeat size={16} color="#2563EB" />
@@ -698,12 +726,32 @@ export function MobileProductDetailModal() {
 
                 {selectedProduct.allowInAppP2P !== false && (
                   <TouchableOpacity
+                    disabled={
+                      selectedProduct.availabilityState === "SOLD" ||
+                      selectedProduct.availabilityState === "PENDING"
+                    }
                     onPress={handleProceedToCheckout}
                     activeOpacity={0.88}
-                    style={[styles.buyBtn, { backgroundColor: colors.primary }]}
+                    style={[
+                      styles.buyBtn,
+                      {
+                        backgroundColor: colors.primary,
+                        opacity:
+                          selectedProduct.availabilityState === "SOLD" ||
+                          selectedProduct.availabilityState === "PENDING"
+                            ? 0.45
+                            : 1,
+                      },
+                    ]}
                   >
                     <Text style={styles.buyBtnText} numberOfLines={1}>
-                      {language === "am" ? "አሁን ግዛ" : "Buy Now"}
+                      {selectedProduct.availabilityState === "SOLD"
+                        ? "Sold Out"
+                        : selectedProduct.availabilityState === "PENDING"
+                        ? "Pending"
+                        : language === "am"
+                        ? "አሁን ግዛ"
+                        : "Buy Now"}
                     </Text>
                     <ArrowRight size={15} color="#FFFFFF" />
                   </TouchableOpacity>
@@ -1015,31 +1063,33 @@ export function MobileProductDetailModal() {
                   </TouchableOpacity>
                 )}
 
-                {/* Option 2: TXSure Payment */}
-                <TouchableOpacity
-                  onPress={() => setPaymentMethod("txsure")}
-                  activeOpacity={0.8}
-                  style={[
-                    styles.payOptionCard,
-                    {
-                      backgroundColor: paymentMethod === "txsure" ? "rgba(5, 150, 105, 0.08)" : colors.cardElevated,
-                      borderColor: paymentMethod === "txsure" ? "#059669" : colors.border,
-                    },
-                  ]}
-                >
-                  <View style={styles.payOptionLeft}>
-                    <View style={[styles.radioCircle, paymentMethod === "txsure" && { borderColor: "#059669" }]}>
-                      {paymentMethod === "txsure" && <View style={[styles.radioDot, { backgroundColor: "#059669" }]} />}
+                {/* Option 2: TXSure Payment (only shown when configured on server) */}
+                {(platformSettings as any)?.txsureConfigured !== false && (
+                  <TouchableOpacity
+                    onPress={() => setPaymentMethod("txsure")}
+                    activeOpacity={0.8}
+                    style={[
+                      styles.payOptionCard,
+                      {
+                        backgroundColor: paymentMethod === "txsure" ? "rgba(5, 150, 105, 0.08)" : colors.cardElevated,
+                        borderColor: paymentMethod === "txsure" ? "#059669" : colors.border,
+                      },
+                    ]}
+                  >
+                    <View style={styles.payOptionLeft}>
+                      <View style={[styles.radioCircle, paymentMethod === "txsure" && { borderColor: "#059669" }]}>
+                        {paymentMethod === "txsure" && <View style={[styles.radioDot, { backgroundColor: "#059669" }]} />}
+                      </View>
+                      <ShieldCheck size={22} color="#059669" />
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.payOptionTitle, { color: colors.textPrimary }]}>TXSure Payment</Text>
+                        <Text style={[styles.payOptionSub, { color: colors.textSecondary }]}>
+                          Instant online payment via Telebirr, CBE, or Awash
+                        </Text>
+                      </View>
                     </View>
-                    <ShieldCheck size={22} color="#059669" />
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.payOptionTitle, { color: colors.textPrimary }]}>TXSure Payment</Text>
-                      <Text style={[styles.payOptionSub, { color: colors.textSecondary }]}>
-                        Instant online payment via Telebirr, CBE, or Awash
-                      </Text>
-                    </View>
-                  </View>
-                </TouchableOpacity>
+                  </TouchableOpacity>
+                )}
               </View>
 
               {/* Transfer Details Card */}

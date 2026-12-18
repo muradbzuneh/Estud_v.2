@@ -213,7 +213,13 @@ export class ProductsService {
   }
 
   private async fetchApprovedList(input: z.infer<typeof listProductsFilterSchema>) {
-    const conditions = [eq(products.status, "APPROVED")];
+    const threeDaysAgo = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
+    const conditions = [
+      or(
+        eq(products.status, "APPROVED"),
+        and(eq(products.status, "SOLD"), sql`${products.updatedAt} >= ${threeDaysAgo}`)
+      )!,
+    ];
 
     if (input.search && input.search.trim().length > 0) {
       const q = `%${input.search.trim()}%`;
@@ -267,10 +273,36 @@ export class ProductsService {
       },
     });
 
+    const productIds = items.map((i) => i.id);
+    const pendingOrders =
+      productIds.length > 0
+        ? await this.db.query.orders.findMany({
+            where: and(
+              inArray(orders.productId, productIds),
+              inArray(orders.status, [
+                "PAYMENT_PENDING",
+                "PAYMENT_SUBMITTED",
+                "PAYMENT_VERIFIED",
+                "IN_DELIVERY",
+                "DELIVERED",
+              ])
+            ),
+            columns: { productId: true },
+          })
+        : [];
+    const pendingProductIds = new Set(pendingOrders.map((o) => o.productId).filter(Boolean));
+
     const safeItems = items.map((item) => {
       const canShowContact = item.showSellerContact === true;
+      const availabilityState: "AVAILABLE" | "PENDING" | "SOLD" =
+        item.status === "SOLD"
+          ? "SOLD"
+          : pendingProductIds.has(item.id)
+          ? "PENDING"
+          : "AVAILABLE";
       return {
         ...item,
+        availabilityState,
         sellerVerified: Boolean(
           item.seller?.credentials?.kycStatus === "VERIFIED" || item.seller?.emailVerified
         ),
@@ -558,10 +590,33 @@ export class ProductsService {
       throw new TRPCError({ code: "NOT_FOUND", message: "Product not found." });
     }
 
+    const activeOrder = await this.db.query.orders.findFirst({
+      where: and(
+        eq(orders.productId, product.id),
+        inArray(orders.status, [
+          "PAYMENT_PENDING",
+          "PAYMENT_SUBMITTED",
+          "PAYMENT_VERIFIED",
+          "IN_DELIVERY",
+          "DELIVERED",
+          "COMPLETED",
+        ])
+      ),
+      columns: { id: true, status: true },
+    });
+
+    const availabilityState: "AVAILABLE" | "PENDING" | "SOLD" =
+      product.status === "SOLD"
+        ? "SOLD"
+        : activeOrder
+        ? "PENDING"
+        : "AVAILABLE";
+
     const canShowContact = product.showSellerContact === true;
 
     return {
       ...product,
+      availabilityState,
       sellerVerified: Boolean(
         product.seller?.credentials?.kycStatus === "VERIFIED" || (product.seller as any)?.emailVerified
       ),
