@@ -263,6 +263,11 @@ export default function ProductDetailPage() {
           dbProd.campus?.name ||
           "Wollo University (KIOT Campus)",
         allowInAppP2P: (dbProd as any).allowInAppP2P !== false,
+        availabilityState: ((dbProd as any).availabilityState ||
+          (dbProd.status === "SOLD" ? "SOLD" : "AVAILABLE")) as
+          | "AVAILABLE"
+          | "PENDING"
+          | "SOLD",
         sellerVerified: (dbProd as any).seller?.credentials?.kycStatus === "VERIFIED",
         seller: {
           name:
@@ -285,7 +290,11 @@ export default function ProductDetailPage() {
         ],
       }
     : FALLBACK_CATALOG[productId]
-    ? { ...FALLBACK_CATALOG[productId], isExchangeEligible: true }
+    ? {
+        ...FALLBACK_CATALOG[productId],
+        isExchangeEligible: true,
+        availabilityState: "AVAILABLE" as const,
+      }
     : null;
 
   const suggestedProducts = useMemo(() => {
@@ -528,23 +537,42 @@ export default function ProductDetailPage() {
                 )}
               </div>
 
+              {/* Availability Status Notice (SOLD / Pending) */}
+              {product.availabilityState === "SOLD" && (
+                <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700 font-semibold">
+                  SOLD &bull; This item has already been purchased and will be removed from listings after 3 days.
+                </div>
+              )}
+              {product.availabilityState === "PENDING" && (
+                <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800 font-semibold">
+                  Payment Pending &bull; Another student has an active pending payment for this item.
+                </div>
+              )}
+
               {/* Action Buttons */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
                 {product.allowInAppP2P !== false && (
                   <button
                     type="button"
+                    disabled={product.availabilityState !== "AVAILABLE"}
                     onClick={() => setIsCheckoutOpen(true)}
-                    className="h-11 rounded-full bg-[#F97316] hover:bg-[#EA580C] text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm transition cursor-pointer"
+                    className="h-11 rounded-full bg-[#F97316] hover:bg-[#EA580C] text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                   >
-                    <ShoppingBag className="h-4 w-4" /> Buy Now
+                    <ShoppingBag className="h-4 w-4" />{" "}
+                    {product.availabilityState === "SOLD"
+                      ? "Sold Out"
+                      : product.availabilityState === "PENDING"
+                      ? "Payment Pending"
+                      : "Buy Now"}
                   </button>
                 )}
 
                 {product.isExchangeEligible !== false && (
                   <button
                     type="button"
+                    disabled={product.availabilityState !== "AVAILABLE"}
                     onClick={() => setIsExchangeOpen(true)}
-                    className="h-11 rounded-full bg-[#EFF6FF] hover:bg-[#DBEAFE] border border-blue-200 text-[#1D4ED8] font-bold text-xs flex items-center justify-center gap-2 transition cursor-pointer"
+                    className="h-11 rounded-full bg-[#EFF6FF] hover:bg-[#DBEAFE] border border-blue-200 text-[#1D4ED8] font-bold text-xs flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                   >
                     <ArrowLeftRight className="h-4 w-4 text-[#2563EB]" /> Swap Item
                   </button>

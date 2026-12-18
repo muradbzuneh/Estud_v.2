@@ -23,7 +23,6 @@ import {
   CLEAN_MODAL_CARD,
   CLEAN_PILL_INPUT,
   CLEAN_PRIMARY_BTN,
-  FormStepper,
 } from "./ui/form-primitives";
 
 interface AuthModalProps {
@@ -79,7 +78,6 @@ export function AuthModal({
   const adminRequired = searchParams?.get("adminRequired") === "true";
 
   const [mode, setMode] = useState<"signin" | "signup">(initialMode);
-  const [signupStep, setSignupStep] = useState<1 | 2>(1);
   const [authMethod, setAuthMethod] = useState<"email" | "phone">("email");
   const [showPassword, setShowPassword] = useState(false);
 
@@ -103,7 +101,6 @@ export function AuthModal({
     setError(null);
     setFieldErrors({});
     setUnregisteredPrompt(false);
-    setSignupStep(1);
   };
 
   const handleClose = () => {
@@ -187,11 +184,6 @@ export function AuthModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isLoading) return;
-
-    if (mode === "signup" && signupStep === 1) {
-      if (validateSignupStep1()) setSignupStep(2);
-      return;
-    }
 
     if (!validateForm()) return;
     setIsLoading(true);
@@ -277,7 +269,6 @@ export function AuthModal({
 
   const handleSwitchMode = (nextMode: "signin" | "signup") => {
     setMode(nextMode);
-    setSignupStep(1);
     setError(null);
     setFieldErrors({});
     setUnregisteredPrompt(false);
@@ -336,21 +327,48 @@ export function AuthModal({
         </div>
       ) : (
         <div className="space-y-4">
-          {/* Centered Title */}
-          <div className="text-center space-y-2">
-            <h2 className="text-xl font-bold tracking-tight text-slate-900">
-              {mode === "signin" ? "Sign in" : "Sign up"}
-            </h2>
-            {mode === "signup" && (
-              <FormStepper
-                currentStep={signupStep}
-                onStepClick={(s) => setSignupStep(s as 1 | 2)}
-                steps={[
-                  { number: 1, label: "Basic Details" },
-                  { number: 2, label: "Campus & Security" },
-                ]}
-              />
-            )}
+          {/* Centered Title + Clean Mode Switcher */}
+          <div className="text-center space-y-3">
+            <div>
+              <h2 className="text-xl font-extrabold tracking-tight text-[#0A2458]">
+                {mode === "signin" ? "Welcome back" : "Create your student account"}
+              </h2>
+              <p className="mt-1 text-xs text-slate-500">
+                Buy, sell, swap &amp; recover items safely on campus
+              </p>
+            </div>
+            <div className="grid grid-cols-2 rounded-full bg-[#F3F5F9] p-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("signin");
+                  setError(null);
+                  setFieldErrors({});
+                }}
+                className={`rounded-full py-2 text-xs font-bold transition cursor-pointer ${
+                  mode === "signin"
+                    ? "bg-white text-[#0A2458] shadow-xs"
+                    : "text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                Sign In
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("signup");
+                  setError(null);
+                  setFieldErrors({});
+                }}
+                className={`rounded-full py-2 text-xs font-bold transition cursor-pointer ${
+                  mode === "signup"
+                    ? "bg-white text-[#0A2458] shadow-xs"
+                    : "text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                Sign Up
+              </button>
+            </div>
           </div>
 
           {adminRequired && (
@@ -364,9 +382,8 @@ export function AuthModal({
           )}
 
           {/* Google Pill */}
-          {(mode === "signin" || signupStep === 1) && (
-            <>
-              <button
+          <>
+            <button
                 type="button"
                 onClick={handleGoogleSignIn}
                 disabled={isLoading}
@@ -402,7 +419,6 @@ export function AuthModal({
                 </span>
               </div>
             </>
-          )}
 
           {/* Error */}
           {error && (
@@ -426,9 +442,8 @@ export function AuthModal({
           )}
 
           <form onSubmit={handleSubmit} className="space-y-3.5">
-            {(mode === "signin" || signupStep === 1) && (
-              <>
-                {mode === "signup" && (
+            <>
+              {mode === "signup" && (
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-700 mb-1.5">
                       Full Name
@@ -509,18 +524,16 @@ export function AuthModal({
                   {fieldErrors.email && (
                     <p className="text-[11px] text-[#F97316] mt-1 pl-2">{fieldErrors.email}</p>
                   )}
-                  {fieldErrors.phoneNumber && (
-                    <p className="text-[11px] text-[#F97316] mt-1 pl-2">
-                      {fieldErrors.phoneNumber}
-                    </p>
-                  )}
-                </div>
-              </>
-            )}
+              {fieldErrors.phoneNumber && (
+                <p className="text-[11px] text-[#F97316] mt-1 pl-2">
+                  {fieldErrors.phoneNumber}
+                </p>
+              )}
+            </div>
+          </>
 
-            {(mode === "signin" || signupStep === 2) && (
-              <>
-                {mode === "signup" && (
+          <>
+            {mode === "signup" && (
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-700 mb-1.5">
                       University / Campus
@@ -572,22 +585,12 @@ export function AuthModal({
                   )}
                 </div>
               </>
-            )}
 
             <div className="flex items-center justify-center gap-3 pt-2">
-              {mode === "signup" && signupStep === 2 && (
-                <button
-                  type="button"
-                  onClick={() => setSignupStep(1)}
-                  className="rounded-full px-5 py-3 text-xs font-semibold text-slate-600 hover:bg-[#F3F5F9] transition cursor-pointer"
-                >
-                  Back
-                </button>
-              )}
               <button
                 type="submit"
                 disabled={isLoading}
-                className={`${CLEAN_PRIMARY_BTN} ${mode === "signin" ? "w-full" : "min-w-[170px]"}`}
+                className={`${CLEAN_PRIMARY_BTN} w-full`}
               >
                 {isLoading ? (
                   <span className="flex items-center justify-center gap-2">
@@ -600,8 +603,6 @@ export function AuthModal({
                   ) : (
                     "Sign In"
                   )
-                ) : signupStep === 1 ? (
-                  "Save & Continue"
                 ) : (
                   "Create Account"
                 )}

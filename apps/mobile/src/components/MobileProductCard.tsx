@@ -40,6 +40,7 @@ export interface MobileProductItem {
   sellerContactAddress?: string | null;
   allowInAppP2P?: boolean;
   sellerVerified?: boolean;
+  availabilityState?: "AVAILABLE" | "PENDING" | "SOLD";
 }
 
 interface MobileProductCardProps {
@@ -92,13 +93,21 @@ export function MobileProductCard({
             resizeMode="cover"
           />
 
-          {product.badge && (
-            <View style={[styles.badge, { backgroundColor: badgeTheme.bg }]}>
-              <Text style={[styles.badgeText, { color: badgeTheme.text }]}>
-                {product.badge}
-              </Text>
-            </View>
-          )}
+        {product.availabilityState === "SOLD" ? (
+          <View style={[styles.badge, { backgroundColor: "#DC2626" }]}>
+            <Text style={[styles.badgeText, { color: "#FFFFFF" }]}>SOLD</Text>
+          </View>
+        ) : product.availabilityState === "PENDING" ? (
+          <View style={[styles.badge, { backgroundColor: "#D97706" }]}>
+            <Text style={[styles.badgeText, { color: "#FFFFFF" }]}>Pending</Text>
+          </View>
+        ) : product.badge ? (
+          <View style={[styles.badge, { backgroundColor: badgeTheme.bg }]}>
+            <Text style={[styles.badgeText, { color: badgeTheme.text }]}>
+              {product.badge}
+            </Text>
+          </View>
+        ) : null}
 
           {/* Favorite Heart Button */}
           <TouchableOpacity
