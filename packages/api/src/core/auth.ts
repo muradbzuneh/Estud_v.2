@@ -1,4 +1,5 @@
 import { betterAuth } from "better-auth";
+import { bearer } from "better-auth/plugins";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { Resend } from "resend";
 import {
@@ -25,6 +26,7 @@ const extraTrustedOrigins = (process.env.TRUSTED_ORIGINS || "")
   .filter(Boolean);
 
 export const auth = betterAuth({
+  plugins: [bearer()],
   secret: authSecret || "dev_only_secret_replace_in_production_1234567890",
   baseURL:
     process.env.BETTER_AUTH_URL ||

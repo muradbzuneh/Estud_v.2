@@ -523,9 +523,30 @@ export class ProductsService {
       txsureSessionId?: string;
       txsureReference?: string;
       paymentId?: string;
+      postingFeeAutoVerified?: boolean;
+      postingFeeStatus?: string;
     } = { checkoutUrl: null };
 
-    if (feeCalc.feeAmount > 0 && input.initiatePayment !== false && isTxsureConfigured()) {
+    if (feeCalc.feeAmount > 0 && input.postingFeeTransactionRef?.trim()) {
+      const feeRes = await this.submitPostingFeePayment(sellerId, {
+        productId: newProduct.id,
+        channel: input.postingFeeChannel || "TELEBIRR",
+        provider: "MANUAL_RECEIPT",
+        bankTransactionReference: input.postingFeeTransactionRef.trim(),
+        screenshotUrl: input.postingFeeScreenshotUrl || undefined,
+      });
+      paymentInfo = {
+        checkoutUrl: null,
+        paymentId: feeRes.payment?.id,
+        postingFeeAutoVerified: Boolean(feeRes.autoVerified),
+        postingFeeStatus: feeRes.status,
+      };
+    } else if (
+      feeCalc.feeAmount > 0 &&
+      input.initiatePayment !== false &&
+      input.postingFeePaymentMethod === "TXSURE" &&
+      isTxsureConfigured()
+    ) {
       try {
         const res = await this.createInitialPostingFeeCheckout({
           sellerId,
@@ -741,9 +762,30 @@ export class ProductsService {
       txsureSessionId?: string;
       txsureReference?: string;
       paymentId?: string;
+      postingFeeAutoVerified?: boolean;
+      postingFeeStatus?: string;
     } = { checkoutUrl: null };
 
-    if (feeCalc.feeAmount > 0 && input.initiatePayment !== false && isTxsureConfigured()) {
+    if (feeCalc.feeAmount > 0 && input.postingFeeTransactionRef?.trim()) {
+      const feeRes = await this.submitPostingFeePayment(sellerId, {
+        productId: newProduct.id,
+        channel: input.postingFeeChannel || "TELEBIRR",
+        provider: "MANUAL_RECEIPT",
+        bankTransactionReference: input.postingFeeTransactionRef.trim(),
+        screenshotUrl: input.postingFeeScreenshotUrl || undefined,
+      });
+      paymentInfo = {
+        checkoutUrl: null,
+        paymentId: feeRes.payment?.id,
+        postingFeeAutoVerified: Boolean(feeRes.autoVerified),
+        postingFeeStatus: feeRes.status,
+      };
+    } else if (
+      feeCalc.feeAmount > 0 &&
+      input.initiatePayment !== false &&
+      input.postingFeePaymentMethod === "TXSURE" &&
+      isTxsureConfigured()
+    ) {
       try {
         const res = await this.createInitialPostingFeeCheckout({
           sellerId,
@@ -764,6 +806,7 @@ export class ProductsService {
       }
     }
 
+    listCache.clear();
     return {
       ...newProduct,
       postingFeeAmount: feeCalc.feeAmount,

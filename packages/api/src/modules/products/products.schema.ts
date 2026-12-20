@@ -36,7 +36,7 @@ export const submitMobileListingSchema = z.object({
   price: z.number().positive("Price must be positive"),
   campus: z.string().optional(),
   imageUrl: z.string().optional(),
-  images: z.array(z.string()).optional(),
+  images: z.array(z.string().min(1)).optional(),
   isExchangeEligible: z.boolean().default(false),
   sellerName: z.string().optional(),
   sellerId: z.string().optional(),
@@ -49,6 +49,10 @@ export const submitMobileListingSchema = z.object({
   status: z.enum(["APPROVED", "PENDING_VALUATION"]).default("PENDING_VALUATION"),
   initiatePayment: z.boolean().default(true),
   webBaseUrl: z.string().url().optional(),
+  postingFeePaymentMethod: z.enum(["MANUAL", "TXSURE"]).optional(),
+  postingFeeChannel: z.enum(["TELEBIRR", "CBE_BIRR", "CBE_TRANSFER"]).optional(),
+  postingFeeTransactionRef: z.string().optional(),
+  postingFeeScreenshotUrl: z.string().optional(),
 }).superRefine((data, ctx) => {
   if (!data.showSellerContact && !data.allowInAppP2P) {
     ctx.addIssue({
@@ -88,7 +92,7 @@ export const submitListingSchema = z.object({
   locationId: z.string().uuid().optional(),
   institutionId: z.string().uuid().optional(),
   campusId: z.string().uuid().optional(),
-  images: z.array(z.string().url()).min(1),
+  images: z.array(z.string().min(1)).min(1),
   sellerContactPhone: z.string().optional(),
   sellerContactHandle: z.string().optional(),
   sellerContactAddress: z.string().optional(),
@@ -97,6 +101,10 @@ export const submitListingSchema = z.object({
   termsAccepted: z.boolean().default(true),
   initiatePayment: z.boolean().default(true),
   webBaseUrl: z.string().url().optional(),
+  postingFeePaymentMethod: z.enum(["MANUAL", "TXSURE"]).optional(),
+  postingFeeChannel: z.enum(["TELEBIRR", "CBE_BIRR", "CBE_TRANSFER"]).optional(),
+  postingFeeTransactionRef: z.string().optional(),
+  postingFeeScreenshotUrl: z.string().optional(),
   attributes: z
     .array(z.object({ name: z.string(), value: z.string() }))
     .optional(),
