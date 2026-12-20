@@ -55,13 +55,13 @@ export async function createTRPCContext(opts: {
       }
 
       try {
-        // Enforce a strict 1200ms timeout on session resolution
+        // Enforce a 5000ms timeout on session resolution (resilient to Neon cold starts)
         const sessionPromise = auth.api.getSession({
           headers: opts.req.headers,
         });
 
         const timeoutPromise = new Promise<null>((resolve) =>
-          setTimeout(() => resolve(null), 1200)
+          setTimeout(() => resolve(null), 5000)
         );
 
         const session = await Promise.race([sessionPromise, timeoutPromise]);

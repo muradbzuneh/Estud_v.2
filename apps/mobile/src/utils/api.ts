@@ -126,6 +126,15 @@ export interface AppReleaseInfo {
 
 export const PRODUCTION_API_URL = "https://estud-5857bef5aaa0.herokuapp.com";
 let customApiBaseUrl: string | null = null;
+let mobileSessionToken: string | null = null;
+
+export function setMobileSessionToken(token: string | null) {
+  mobileSessionToken = token && token.trim().length > 0 ? token.trim() : null;
+}
+
+export function getMobileSessionToken(): string | null {
+  return mobileSessionToken;
+}
 
 /**
  * Normalizes input URL: ensures protocol (http/https), appends default port 3000 for local IPs if omitted,
@@ -244,10 +253,12 @@ async function resilientFetch(
     try {
       const response = await fetch(url, {
         ...init,
+        credentials: "include",
         signal: controller.signal,
         headers: {
           Accept: "application/json",
           "Cache-Control": "no-cache",
+          ...(mobileSessionToken ? { Authorization: `Bearer ${mobileSessionToken}` } : {}),
           ...(init.headers || {}),
         },
       });
@@ -486,7 +497,14 @@ export async function uploadImageToCloudinaryMobile(
  * Submits a new sell listing from the mobile app directly to PostgreSQL.
  * Appears immediately in Admin Marketplace Listings and Mobile feeds!
  */
-export async function submitProductMobile(payload: MobileProductSubmissionPayload) {
+export async function submitProductMobile(
+  payload: MobileProductSubmissionPayload & {
+    postingFeePaymentMethod?: "MANUAL" | "TXSURE";
+    postingFeeChannel?: "TELEBIRR" | "CBE_BIRR" | "CBE_TRANSFER";
+    postingFeeTransactionRef?: string;
+    postingFeeScreenshotUrl?: string;
+  }
+) {
   return postTrpcMutation(
     "products.submitMobileListing",
     {
@@ -508,6 +526,10 @@ export async function submitProductMobile(payload: MobileProductSubmissionPayloa
       allowInAppP2P: payload.allowInAppP2P ?? true,
       termsAccepted: payload.termsAccepted ?? true,
       initiatePayment: payload.initiatePayment ?? true,
+      postingFeePaymentMethod: payload.postingFeePaymentMethod,
+      postingFeeChannel: payload.postingFeeChannel,
+      postingFeeTransactionRef: payload.postingFeeTransactionRef,
+      postingFeeScreenshotUrl: payload.postingFeeScreenshotUrl,
       status: "PENDING_VALUATION",
     },
     "Server rejected listing submission."
@@ -1067,6 +1089,8 @@ export async function signUpMobileUser(payload: {
   if (!response.ok || !data?.user) {
     throw new Error(data?.message || data?.error?.message || "Could not create account.");
   }
+  const token = data?.token || response.headers.get("set-auth-token");
+  if (token) setMobileSessionToken(token);
   return data;
 }
 
@@ -1090,6 +1114,8 @@ export async function signInMobileUser(payload: {
   if (!response.ok || !data?.user) {
     throw new Error(data?.message || data?.error?.message || "Invalid email or password.");
   }
+  const token = data?.token || response.headers.get("set-auth-token");
+  if (token) setMobileSessionToken(token);
   return data;
 }
 

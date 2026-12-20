@@ -86,6 +86,9 @@ export function SellScreen() {
   const [contactPhone, setContactPhone] = useState("");
   const [contactHandle, setContactHandle] = useState("");
   const [termsAccepted, setTermsAccepted] = useState(false);
+  const [feePayMethod, setFeePayMethod] = useState<"MANUAL" | "TXSURE">("MANUAL");
+  const [feeChannel, setFeeChannel] = useState<"TELEBIRR" | "CBE_TRANSFER">("TELEBIRR");
+  const [feeTransactionRef, setFeeTransactionRef] = useState("");
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittedProduct, setSubmittedProduct] = useState<{
@@ -217,6 +220,9 @@ export function SellScreen() {
     setContactPhone("");
     setContactHandle("");
     setTermsAccepted(false);
+    setFeePayMethod("MANUAL");
+    setFeeChannel("TELEBIRR");
+    setFeeTransactionRef("");
     setSubmittedProduct(null);
   };
 
@@ -260,6 +266,14 @@ export function SellScreen() {
       return;
     }
 
+    if (estimatedPostingFee > 0 && feePayMethod === "MANUAL" && feeTransactionRef.trim().length < 6) {
+      showErrorToast(
+        "Transfer Code Required",
+        `Transfer ETB ${estimatedPostingFee.toFixed(2)} and enter your 6+ character Telebirr/CBE reference code.`
+      );
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       const orderedPhotos = [
@@ -281,6 +295,9 @@ export function SellScreen() {
         showSellerContact?: boolean;
         allowInAppP2P?: boolean;
         termsAccepted?: boolean;
+        postingFeePaymentMethod?: "MANUAL" | "TXSURE";
+        postingFeeChannel?: "TELEBIRR" | "CBE_BIRR" | "CBE_TRANSFER";
+        postingFeeTransactionRef?: string;
       } = {
         title: title.trim(),
         price: numericPrice,
@@ -298,6 +315,12 @@ export function SellScreen() {
         showSellerContact,
         allowInAppP2P,
         termsAccepted: true,
+        postingFeePaymentMethod: estimatedPostingFee > 0 ? feePayMethod : undefined,
+        postingFeeChannel: estimatedPostingFee > 0 && feePayMethod === "MANUAL" ? feeChannel : undefined,
+        postingFeeTransactionRef:
+          estimatedPostingFee > 0 && feePayMethod === "MANUAL"
+            ? feeTransactionRef.trim()
+            : undefined,
       };
 
       const res = await addProduct(payload);
@@ -904,15 +927,97 @@ export function SellScreen() {
                 </View>
 
                 {estimatedPostingFee > 0 && (
-                  <View style={[styles.feeNoticeBox, { backgroundColor: colors.background, borderColor: colors.border, marginTop: 12 }]}>
+                  <View style={[styles.feeNoticeBox, { backgroundColor: colors.background, borderColor: colors.border, marginTop: 12, gap: 10 }]}>
                     <View style={styles.feeRow}>
                       <Text style={[styles.feeLabel, { color: colors.textMuted }]}>
-                        One-Time Listing Fee ({postingFeeLabel})
+                        Posting Fee ({postingFeeLabel})
                       </Text>
                       <Text style={[styles.feeValue, { color: "#059669" }]}>
-                        {estimatedPostingFee.toFixed(2)} ETB via TXSure
+                        ETB {estimatedPostingFee.toFixed(2)}
                       </Text>
                     </View>
+                    <View style={{ flexDirection: "row", gap: 8 }}>
+                      <TouchableOpacity
+                        onPress={() => setFeePayMethod("MANUAL")}
+                        style={{
+                          flex: 1,
+                          paddingVertical: 8,
+                          paddingHorizontal: 10,
+                          borderRadius: 12,
+                          borderWidth: 1,
+                          borderColor: feePayMethod === "MANUAL" ? "#059669" : colors.border,
+                          backgroundColor: feePayMethod === "MANUAL" ? "rgba(5,150,105,0.1)" : colors.card,
+                        }}
+                      >
+                        <Text style={{ fontSize: 11, fontWeight: "700", color: feePayMethod === "MANUAL" ? "#059669" : colors.textSecondary, textAlign: "center" }}>
+                          Manual Transfer (Rec.)
+                        </Text>
+                      </TouchableOpacity>
+                      {(platformSettings as any)?.txsureConfigured !== false && (
+                        <TouchableOpacity
+                          onPress={() => setFeePayMethod("TXSURE")}
+                          style={{
+                            flex: 1,
+                            paddingVertical: 8,
+                            paddingHorizontal: 10,
+                            borderRadius: 12,
+                            borderWidth: 1,
+                            borderColor: feePayMethod === "TXSURE" ? "#059669" : colors.border,
+                            backgroundColor: feePayMethod === "TXSURE" ? "rgba(5,150,105,0.1)" : colors.card,
+                          }}
+                        >
+                          <Text style={{ fontSize: 11, fontWeight: "700", color: feePayMethod === "TXSURE" ? "#059669" : colors.textSecondary, textAlign: "center" }}>
+                            TXSure Online
+                          </Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                    {feePayMethod === "MANUAL" && (
+                      <View style={{ gap: 8 }}>
+                        <View style={{ flexDirection: "row", gap: 8 }}>
+                          <TouchableOpacity
+                            onPress={() => setFeeChannel("TELEBIRR")}
+                            style={{
+                              flex: 1,
+                              paddingVertical: 6,
+                              borderRadius: 999,
+                              backgroundColor: feeChannel === "TELEBIRR" ? "#059669" : colors.card,
+                              borderWidth: 1,
+                              borderColor: feeChannel === "TELEBIRR" ? "#059669" : colors.border,
+                            }}
+                          >
+                            <Text style={{ fontSize: 10, fontWeight: "700", color: feeChannel === "TELEBIRR" ? "#FFF" : colors.textSecondary, textAlign: "center" }}>
+                              Telebirr ({platformSettings?.telebirrAccount || "0911002233"})
+                            </Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            onPress={() => setFeeChannel("CBE_TRANSFER")}
+                            style={{
+                              flex: 1,
+                              paddingVertical: 6,
+                              borderRadius: 999,
+                              backgroundColor: feeChannel === "CBE_TRANSFER" ? "#059669" : colors.card,
+                              borderWidth: 1,
+                              borderColor: feeChannel === "CBE_TRANSFER" ? "#059669" : colors.border,
+                            }}
+                          >
+                            <Text style={{ fontSize: 10, fontWeight: "700", color: feeChannel === "CBE_TRANSFER" ? "#FFF" : colors.textSecondary, textAlign: "center" }}>
+                              CBE ({platformSettings?.cbeAccount || "1000234567891"})
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+                        <TextInput
+                          value={feeTransactionRef}
+                          onChangeText={setFeeTransactionRef}
+                          placeholder="Enter Telebirr/CBE Transfer Code (e.g. BL72K9M4X1)"
+                          placeholderTextColor={colors.textMuted}
+                          style={[
+                            styles.spaciousContactInput,
+                            { backgroundColor: colors.inputBg, borderColor: colors.border, color: colors.textPrimary },
+                          ]}
+                        />
+                      </View>
+                    )}
                   </View>
                 )}
 

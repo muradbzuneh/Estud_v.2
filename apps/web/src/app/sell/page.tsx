@@ -74,6 +74,9 @@ export default function SellPage() {
   const [sellerContactHandle, setSellerContactHandle] = useState("");
   const [allowInAppP2P, setAllowInAppP2P] = useState(true);
   const [termsAccepted, setTermsAccepted] = useState(false);
+  const [feePayMethod, setFeePayMethod] = useState<"MANUAL" | "TXSURE">("MANUAL");
+  const [feeChannel, setFeeChannel] = useState<"TELEBIRR" | "CBE_TRANSFER">("TELEBIRR");
+  const [feeTransactionRef, setFeeTransactionRef] = useState("");
 
   React.useEffect(() => {
     if (adminCampusOptions.length > 0 && !selectedCampusId) {
@@ -153,6 +156,15 @@ export default function SellPage() {
       return;
     }
 
+    if (estimatedPostingFee > 0 && feePayMethod === "MANUAL") {
+      if (feeTransactionRef.trim().length < 6) {
+        setErrorMessage(
+          `Please transfer ETB ${estimatedPostingFee.toFixed(2)} and enter your 6+ character Telebirr/CBE transaction reference code.`
+        );
+        return;
+      }
+    }
+
     setIsSubmitting(true);
 
     try {
@@ -191,6 +203,12 @@ export default function SellPage() {
         allowInAppP2P,
         termsAccepted: true,
         initiatePayment: true,
+        postingFeePaymentMethod: estimatedPostingFee > 0 ? feePayMethod : undefined,
+        postingFeeChannel: estimatedPostingFee > 0 && feePayMethod === "MANUAL" ? feeChannel : undefined,
+        postingFeeTransactionRef:
+          estimatedPostingFee > 0 && feePayMethod === "MANUAL"
+            ? feeTransactionRef.trim()
+            : undefined,
         webBaseUrl: typeof window !== "undefined" ? window.location.origin : undefined,
       });
 
@@ -572,11 +590,79 @@ export default function SellPage() {
                   </div>
 
                   {estimatedPostingFee > 0 && (
-                    <div className="rounded-2xl bg-emerald-50/70 border border-emerald-200/80 px-4 py-3 text-xs text-slate-700 flex items-center justify-between">
-                      <span>
-                        One-Time Listing Fee ({feeType === "FIXED" ? `ETB ${feeValue.toFixed(2)} flat` : `${feeValue}%`})
-                      </span>
-                      <strong className="text-[#059669]">ETB {estimatedPostingFee.toFixed(2)} via TXSure</strong>
+                    <div className="rounded-2xl bg-emerald-50/70 border border-emerald-200/80 p-4 space-y-3 text-xs text-slate-700">
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold text-slate-800">
+                          Posting Fee ({feeType === "FIXED" ? `ETB ${feeValue.toFixed(2)} flat` : `${feeValue}%`})
+                        </span>
+                        <strong className="text-[#059669] text-sm">
+                          ETB {estimatedPostingFee.toFixed(2)}
+                        </strong>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setFeePayMethod("MANUAL")}
+                          className={`rounded-xl border px-3 py-2 text-left transition cursor-pointer ${
+                            feePayMethod === "MANUAL"
+                              ? "border-[#059669] bg-white font-bold text-[#059669]"
+                              : "border-slate-200 bg-white/60 text-slate-600"
+                          }`}
+                        >
+                          Manual Transfer (Recommended)
+                        </button>
+                        {settingsQuery.data?.txsureConfigured !== false && (
+                          <button
+                            type="button"
+                            onClick={() => setFeePayMethod("TXSURE")}
+                            className={`rounded-xl border px-3 py-2 text-left transition cursor-pointer ${
+                              feePayMethod === "TXSURE"
+                                ? "border-[#059669] bg-white font-bold text-[#059669]"
+                                : "border-slate-200 bg-white/60 text-slate-600"
+                            }`}
+                          >
+                            TXSure Online
+                          </button>
+                        )}
+                      </div>
+
+                      {feePayMethod === "MANUAL" && (
+                        <div className="space-y-2.5 pt-1">
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setFeeChannel("TELEBIRR")}
+                              className={`flex-1 rounded-full py-1.5 text-[11px] font-bold border cursor-pointer ${
+                                feeChannel === "TELEBIRR"
+                                  ? "bg-[#059669] text-white border-[#059669]"
+                                  : "bg-white text-slate-600 border-slate-200"
+                              }`}
+                            >
+                              Telebirr ({settingsQuery.data?.telebirrAccount || "0911 002 233"})
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setFeeChannel("CBE_TRANSFER")}
+                              className={`flex-1 rounded-full py-1.5 text-[11px] font-bold border cursor-pointer ${
+                                feeChannel === "CBE_TRANSFER"
+                                  ? "bg-[#059669] text-white border-[#059669]"
+                                  : "bg-white text-slate-600 border-slate-200"
+                              }`}
+                            >
+                              CBE ({settingsQuery.data?.cbeAccount || "1000 2345 6789 1"})
+                            </button>
+                          </div>
+                          <input
+                            type="text"
+                            required
+                            value={feeTransactionRef}
+                            onChange={(e) => setFeeTransactionRef(e.target.value)}
+                            placeholder="Enter Telebirr/CBE Transfer Code (e.g. BL72K9M4X1)"
+                            className="w-full h-10 rounded-full bg-white border border-slate-200 px-4 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#059669] focus:outline-none"
+                          />
+                        </div>
+                      )}
                     </div>
                   )}
 

@@ -44,6 +44,7 @@ import {
   submitCredentialsMobile,
   signUpMobileUser,
   signInMobileUser,
+  setMobileSessionToken,
   deleteMyListingMobile,
   clearNonPendingListingsMobile,
   deleteMyOrderMobile,
@@ -270,6 +271,10 @@ interface AppContextType {
       showSellerContact?: boolean;
       allowInAppP2P?: boolean;
       termsAccepted?: boolean;
+      postingFeePaymentMethod?: "MANUAL" | "TXSURE";
+      postingFeeChannel?: "TELEBIRR" | "CBE_BIRR" | "CBE_TRANSFER";
+      postingFeeTransactionRef?: string;
+      postingFeeScreenshotUrl?: string;
     }
   ) => Promise<{
     id: string;
@@ -277,6 +282,7 @@ interface AppContextType {
     txsureReference?: string;
     paymentId?: string;
     postingFeeAmount: number;
+    postingFeeAutoVerified?: boolean;
   }>;
   platformSettings: MobilePlatformSettings | null;
   submitPostingFee: (payload: {
@@ -1144,6 +1150,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   };
 
   const logout = () => {
+    setMobileSessionToken(null);
     setUser(null);
     showInfoToast(
       language === "am" ? "ከመለያዎ ወጥተዋል" : "Signed Out",
@@ -1164,6 +1171,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       showSellerContact?: boolean;
       allowInAppP2P?: boolean;
       termsAccepted?: boolean;
+      postingFeePaymentMethod?: "MANUAL" | "TXSURE";
+      postingFeeChannel?: "TELEBIRR" | "CBE_BIRR" | "CBE_TRANSFER";
+      postingFeeTransactionRef?: string;
+      postingFeeScreenshotUrl?: string;
     }
   ) => {
     const tempId = "prod-" + Date.now();
@@ -1212,6 +1223,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
         allowInAppP2P: newProduct.allowInAppP2P ?? true,
         termsAccepted: newProduct.termsAccepted ?? true,
         initiatePayment: true,
+        postingFeePaymentMethod: newProduct.postingFeePaymentMethod,
+        postingFeeChannel: newProduct.postingFeeChannel,
+        postingFeeTransactionRef: newProduct.postingFeeTransactionRef,
+        postingFeeScreenshotUrl: newProduct.postingFeeScreenshotUrl,
       });
 
       if (!created?.id) {
@@ -1234,6 +1249,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         txsureReference: created.txsureReference as string | undefined,
         paymentId: created.paymentId as string | undefined,
         postingFeeAmount: Number(created.postingFeeAmount ?? 0),
+        postingFeeAutoVerified: Boolean(created.postingFeeAutoVerified),
       };
     } catch (err: any) {
       const errMsg = err?.message || "Could not reach the Bekise server.";
