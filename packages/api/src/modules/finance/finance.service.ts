@@ -109,6 +109,11 @@ export class FinanceService {
       ...settings,
       txsureConfigured: isTxsureConfigured(),
       txsureUrl: getTxsureBaseUrl(),
+      verifyEtConfigured: Boolean(
+        process.env.VERIFY_ET_API_KEY ||
+          process.env.VERIFY_ET_API_URL ||
+          process.env.TRANSFER_VERIFY_API_URL
+      ),
     };
   }
 
