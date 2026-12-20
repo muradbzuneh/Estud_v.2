@@ -51,14 +51,18 @@ export async function verifyTransferCodeAndAmount(
     });
   }
 
-  const verifyApiUrl = process.env.TRANSFER_VERIFY_API_URL;
+  const verifyApiUrl =
+    process.env.VERIFY_ET_API_URL || process.env.TRANSFER_VERIFY_API_URL;
+  const verifyApiKey =
+    process.env.VERIFY_ET_API_KEY || process.env.TRANSFER_VERIFY_API_KEY;
   if (verifyApiUrl) {
     try {
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
       };
-      if (process.env.TRANSFER_VERIFY_API_KEY) {
-        headers.Authorization = `Bearer ${process.env.TRANSFER_VERIFY_API_KEY}`;
+      if (verifyApiKey) {
+        headers.Authorization = `Bearer ${verifyApiKey}`;
+        headers["x-api-key"] = verifyApiKey;
       }
 
       const res = await fetch(verifyApiUrl, {
