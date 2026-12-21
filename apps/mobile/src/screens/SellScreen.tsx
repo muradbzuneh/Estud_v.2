@@ -34,6 +34,7 @@ import {
   XCircle,
 } from "lucide-react-native";
 import * as Animatable from "react-native-animatable";
+import { TelebirrLogo, CbeLogo } from "../components/PaymentLogos";
 import { useApp } from "../context/AppContext";
 import type { MobileProductItem } from "../components/MobileProductCard";
 import { pickImageFromDevice, takePhotoWithCamera } from "../utils/imagePicker";
@@ -86,7 +87,7 @@ export function SellScreen() {
   const [contactPhone, setContactPhone] = useState("");
   const [contactHandle, setContactHandle] = useState("");
   const [termsAccepted, setTermsAccepted] = useState(false);
-  const [feePayMethod, setFeePayMethod] = useState<"MANUAL" | "TXSURE">("MANUAL");
+  const [feePayMethod] = useState<"MANUAL">("MANUAL");
   const [feeChannel, setFeeChannel] = useState<"TELEBIRR" | "CBE_TRANSFER">("TELEBIRR");
   const [feeTransactionRef, setFeeTransactionRef] = useState("");
 
@@ -220,7 +221,6 @@ export function SellScreen() {
     setContactPhone("");
     setContactHandle("");
     setTermsAccepted(false);
-    setFeePayMethod("MANUAL");
     setFeeChannel("TELEBIRR");
     setFeeTransactionRef("");
     setSubmittedProduct(null);
@@ -941,88 +941,78 @@ export function SellScreen() {
                         ETB {estimatedPostingFee.toFixed(2)}
                       </Text>
                     </View>
-                    <View style={{ flexDirection: "row", gap: 8 }}>
-                      <TouchableOpacity
-                        onPress={() => setFeePayMethod("MANUAL")}
-                        style={{
-                          flex: 1,
-                          paddingVertical: 8,
-                          paddingHorizontal: 10,
-                          borderRadius: 12,
-                          borderWidth: 1,
-                          borderColor: feePayMethod === "MANUAL" ? "#059669" : colors.border,
-                          backgroundColor: feePayMethod === "MANUAL" ? "rgba(5,150,105,0.1)" : colors.card,
-                        }}
-                      >
-                        <Text style={{ fontSize: 11, fontWeight: "700", color: feePayMethod === "MANUAL" ? "#059669" : colors.textSecondary, textAlign: "center" }}>
-                          Manual Transfer (Rec.)
-                        </Text>
-                      </TouchableOpacity>
-                      {(platformSettings as any)?.txsureConfigured !== false && (
+                    <View style={{ gap: 8 }}>
+                      <View style={{ flexDirection: "row", gap: 8 }}>
                         <TouchableOpacity
-                          onPress={() => setFeePayMethod("TXSURE")}
+                          onPress={() => setFeeChannel("TELEBIRR")}
                           style={{
                             flex: 1,
+                            flexDirection: "row",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            gap: 6,
                             paddingVertical: 8,
                             paddingHorizontal: 10,
-                            borderRadius: 12,
-                            borderWidth: 1,
-                            borderColor: feePayMethod === "TXSURE" ? "#059669" : colors.border,
-                            backgroundColor: feePayMethod === "TXSURE" ? "rgba(5,150,105,0.1)" : colors.card,
+                            borderRadius: 999,
+                            backgroundColor: feeChannel === "TELEBIRR" ? "rgba(0, 120, 212, 0.12)" : colors.card,
+                            borderWidth: 1.5,
+                            borderColor: feeChannel === "TELEBIRR" ? "#0078D4" : colors.border,
                           }}
                         >
-                          <Text style={{ fontSize: 11, fontWeight: "700", color: feePayMethod === "TXSURE" ? "#059669" : colors.textSecondary, textAlign: "center" }}>
-                            TXSure Online
+                          <TelebirrLogo size={18} showText={false} />
+                          <Text
+                            numberOfLines={1}
+                            style={{
+                              fontSize: 11,
+                              fontWeight: "700",
+                              color: feeChannel === "TELEBIRR" ? "#0078D4" : colors.textSecondary,
+                              flexShrink: 1,
+                            }}
+                          >
+                            Telebirr ({platformSettings?.telebirrAccount || "0911002233"})
                           </Text>
                         </TouchableOpacity>
-                      )}
-                    </View>
-                    {feePayMethod === "MANUAL" && (
-                      <View style={{ gap: 8 }}>
-                        <View style={{ flexDirection: "row", gap: 8 }}>
-                          <TouchableOpacity
-                            onPress={() => setFeeChannel("TELEBIRR")}
+                        <TouchableOpacity
+                          onPress={() => setFeeChannel("CBE_TRANSFER")}
+                          style={{
+                            flex: 1,
+                            flexDirection: "row",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            gap: 6,
+                            paddingVertical: 8,
+                            paddingHorizontal: 10,
+                            borderRadius: 999,
+                            backgroundColor: feeChannel === "CBE_TRANSFER" ? "rgba(139, 47, 158, 0.12)" : colors.card,
+                            borderWidth: 1.5,
+                            borderColor: feeChannel === "CBE_TRANSFER" ? "#8B2F9E" : colors.border,
+                          }}
+                        >
+                          <CbeLogo size={18} showText={false} />
+                          <Text
+                            numberOfLines={1}
                             style={{
-                              flex: 1,
-                              paddingVertical: 6,
-                              borderRadius: 999,
-                              backgroundColor: feeChannel === "TELEBIRR" ? "#059669" : colors.card,
-                              borderWidth: 1,
-                              borderColor: feeChannel === "TELEBIRR" ? "#059669" : colors.border,
+                              fontSize: 11,
+                              fontWeight: "700",
+                              color: feeChannel === "CBE_TRANSFER" ? "#8B2F9E" : colors.textSecondary,
+                              flexShrink: 1,
                             }}
                           >
-                            <Text style={{ fontSize: 10, fontWeight: "700", color: feeChannel === "TELEBIRR" ? "#FFF" : colors.textSecondary, textAlign: "center" }}>
-                              Telebirr ({platformSettings?.telebirrAccount || "0911002233"})
-                            </Text>
-                          </TouchableOpacity>
-                          <TouchableOpacity
-                            onPress={() => setFeeChannel("CBE_TRANSFER")}
-                            style={{
-                              flex: 1,
-                              paddingVertical: 6,
-                              borderRadius: 999,
-                              backgroundColor: feeChannel === "CBE_TRANSFER" ? "#059669" : colors.card,
-                              borderWidth: 1,
-                              borderColor: feeChannel === "CBE_TRANSFER" ? "#059669" : colors.border,
-                            }}
-                          >
-                            <Text style={{ fontSize: 10, fontWeight: "700", color: feeChannel === "CBE_TRANSFER" ? "#FFF" : colors.textSecondary, textAlign: "center" }}>
-                              CBE ({platformSettings?.cbeAccount || "1000234567891"})
-                            </Text>
-                          </TouchableOpacity>
-                        </View>
-                        <TextInput
-                          value={feeTransactionRef}
-                          onChangeText={setFeeTransactionRef}
-                          placeholder="Enter Telebirr/CBE Transfer Code (e.g. BL72K9M4X1)"
-                          placeholderTextColor={colors.textMuted}
-                          style={[
-                            styles.spaciousContactInput,
-                            { backgroundColor: colors.inputBg, borderColor: colors.border, color: colors.textPrimary },
-                          ]}
-                        />
+                            CBE ({platformSettings?.cbeAccount || "1000234567891"})
+                          </Text>
+                        </TouchableOpacity>
                       </View>
-                    )}
+                      <TextInput
+                        value={feeTransactionRef}
+                        onChangeText={setFeeTransactionRef}
+                        placeholder="Enter Telebirr/CBE Transfer Code (e.g. BL72K9M4X1)"
+                        placeholderTextColor={colors.textMuted}
+                        style={[
+                          styles.spaciousContactInput,
+                          { backgroundColor: colors.inputBg, borderColor: colors.border, color: colors.textPrimary },
+                        ]}
+                      />
+                    </View>
                   </View>
                 )}
 

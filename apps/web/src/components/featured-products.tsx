@@ -343,16 +343,21 @@ export function FeaturedProducts({
       !q ||
       item.title.toLowerCase().includes(q) ||
       item.description.toLowerCase().includes(q) ||
-      item.location.toLowerCase().includes(q);
+      item.location.toLowerCase().includes(q) ||
+      (item.sellerContactAddress || "").toLowerCase().includes(q) ||
+      item.category.toLowerCase().includes(q) ||
+      item.condition.toLowerCase().includes(q);
 
     return matchesCategory && matchesSearch;
   });
 
+  const isSearching = searchQuery.trim().length > 0;
   const pageSize = 4;
   const maxPage = Math.max(0, Math.ceil(filteredProducts.length / pageSize) - 1);
-  const displayedList = showAll
-    ? filteredProducts
-    : filteredProducts.slice(pageIndex * pageSize, pageIndex * pageSize + pageSize);
+  const displayedList =
+    showAll || isSearching
+      ? filteredProducts
+      : filteredProducts.slice(pageIndex * pageSize, pageIndex * pageSize + pageSize);
 
   return (
     <section id="products" className="mx-auto max-w-7xl px-4 pt-8 pb-16 sm:px-6">

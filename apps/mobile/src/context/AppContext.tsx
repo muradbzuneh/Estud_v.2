@@ -414,6 +414,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [products, setProducts] = useState<MobileProductItem[]>([]);
   const [nextProductCursor, setNextProductCursor] = useState<number | null>(null);
   const [isLoadingMoreProducts, setIsLoadingMoreProducts] = useState(false);
+  const nextCursorRef = useRef<number | null>(null);
+  const isLoadingMoreRef = useRef(false);
   const [myListings, setMyListings] = useState<MobileProductItem[]>([]);
   const [exchanges, setExchanges] = useState<MobileExchangeRecord[]>([]);
   const [lostFoundItems, setLostFoundItems] = useState<MobileLostFoundRecord[]>([]);
@@ -600,6 +602,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (live) {
         setProducts(live.items);
         setNextProductCursor(live.nextCursor);
+        nextCursorRef.current = live.nextCursor;
         setIsLiveConnected(true);
         setSyncError(null);
         setLastSyncedAt(new Date());
@@ -616,21 +619,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const loadMoreProducts = useCallback(async () => {
-    if (nextProductCursor === null || isLoadingMoreProducts) return;
+    const cursor = nextCursorRef.current;
+    if (cursor === null || isLoadingMoreRef.current) return;
+    isLoadingMoreRef.current = true;
     setIsLoadingMoreProducts(true);
     try {
-      const next = await fetchLiveProductsMobile(nextProductCursor, 10);
+      const next = await fetchLiveProductsMobile(cursor, 10);
       if (next) {
         setProducts((prev) => {
           const seen = new Set(prev.map((p) => p.id));
           return [...prev, ...next.items.filter((item) => !seen.has(item.id))];
         });
+        nextCursorRef.current = next.nextCursor;
         setNextProductCursor(next.nextCursor);
       }
     } finally {
+      isLoadingMoreRef.current = false;
       setIsLoadingMoreProducts(false);
     }
-  }, [nextProductCursor, isLoadingMoreProducts]);
+  }, []);
 
   /**
    * Refreshes listings submitted by this student (tracks Pending Approval -> Approved / Rejected)
