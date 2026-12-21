@@ -14,13 +14,10 @@ import {
   Check,
   Phone,
   Copy,
-  ShoppingBag,
 } from "lucide-react";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
 import { ProductGallery } from "@/components/product-gallery";
-import { EscrowCheckoutModal } from "@/components/escrow-checkout-modal";
-import { ExchangeProposalModal } from "@/components/exchange-proposal-modal";
 import { CampusMapModal } from "@/components/campus-map-modal";
 import { SAMPLE_FEATURED_PRODUCTS } from "@/components/featured-products";
 import { trpc } from "@/trpc/client";
@@ -190,8 +187,6 @@ export default function ProductDetailPage() {
   const params = useParams();
   const productId = (params?.id as string) || "prod-1";
 
-  const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
-  const [isExchangeOpen, setIsExchangeOpen] = useState(false);
   const [isMapOpen, setIsMapOpen] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
   const [copiedContact, setCopiedContact] = useState(false);
@@ -491,49 +486,41 @@ export default function ProductDetailPage() {
                   </span>
                 </div>
 
-                {product.showSellerContact !== false ? (
-                  <>
-                    {product.sellerContactPhone && (
-                      <div className="flex items-center justify-between gap-2 bg-white rounded-lg px-3 py-1.5 border border-slate-200/80">
-                        <a
-                          href={`tel:${product.sellerContactPhone}`}
-                          className="inline-flex items-center gap-1.5 font-mono font-bold text-slate-900 hover:text-[#F97316] truncate"
-                        >
-                          <Phone className="h-3.5 w-3.5 text-[#059669] shrink-0" />
-                          <span className="truncate">{product.sellerContactPhone}</span>
-                        </a>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            navigator.clipboard.writeText(product.sellerContactPhone!);
-                            setCopiedContact(true);
-                            setTimeout(() => setCopiedContact(false), 2000);
-                          }}
-                          className="text-[11px] font-semibold text-slate-500 hover:text-slate-900 inline-flex items-center gap-1 cursor-pointer shrink-0"
-                        >
-                          {copiedContact ? (
-                            <Check className="h-3 w-3 text-emerald-600" />
-                          ) : (
-                            <Copy className="h-3 w-3" />
-                          )}
-                          {copiedContact ? "Copied" : "Copy"}
-                        </button>
-                      </div>
-                    )}
+                {product.sellerContactPhone && (
+                  <div className="flex items-center justify-between gap-2 bg-white rounded-lg px-3 py-1.5 border border-slate-200/80">
+                    <a
+                      href={`tel:${product.sellerContactPhone}`}
+                      className="inline-flex items-center gap-1.5 font-mono font-bold text-slate-900 hover:text-[#F97316] truncate"
+                    >
+                      <Phone className="h-3.5 w-3.5 text-[#059669] shrink-0" />
+                      <span className="truncate">{product.sellerContactPhone}</span>
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(product.sellerContactPhone!);
+                        setCopiedContact(true);
+                        setTimeout(() => setCopiedContact(false), 2000);
+                      }}
+                      className="text-[11px] font-semibold text-slate-500 hover:text-slate-900 inline-flex items-center gap-1 cursor-pointer shrink-0"
+                    >
+                      {copiedContact ? (
+                        <Check className="h-3 w-3 text-emerald-600" />
+                      ) : (
+                        <Copy className="h-3 w-3" />
+                      )}
+                      {copiedContact ? "Copied" : "Copy"}
+                    </button>
+                  </div>
+                )}
 
-                    {product.sellerContactHandle && (
-                      <div className="flex items-center gap-1.5 text-slate-700">
-                        <MessageSquare className="h-3.5 w-3.5 text-[#2563EB] shrink-0" />
-                        <span className="font-semibold text-slate-900">
-                          {product.sellerContactHandle}
-                        </span>
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <p className="text-[11px] text-slate-500">
-                    Seller prefers in-app Protected Checkout (direct contact hidden).
-                  </p>
+                {product.sellerContactHandle && (
+                  <div className="flex items-center gap-1.5 text-slate-700">
+                    <MessageSquare className="h-3.5 w-3.5 text-[#2563EB] shrink-0" />
+                    <span className="font-semibold text-slate-900">
+                      {product.sellerContactHandle}
+                    </span>
+                  </div>
                 )}
               </div>
 
@@ -544,30 +531,63 @@ export default function ProductDetailPage() {
                 </div>
               )}
 
-              {/* Action Buttons */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-                {product.allowInAppP2P !== false && (
-                  <button
-                    type="button"
-                    disabled={product.availabilityState === "SOLD"}
-                    onClick={() => setIsCheckoutOpen(true)}
-                    className="h-11 rounded-full bg-[#F97316] hover:bg-[#EA580C] text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-                  >
-                    <ShoppingBag className="h-4 w-4" />{" "}
-                    {product.availabilityState === "SOLD" ? "Sold Out" : "Buy Now"}
-                  </button>
-                )}
+                {/* Direct Contact Actions: Call / Social / Swap by Meetup */}
+              <div className="space-y-2.5 pt-1">
+                {product.availabilityState === "SOLD" ? (
+                  <div className="h-11 rounded-full bg-slate-200 text-slate-500 font-bold text-xs flex items-center justify-center">
+                    Sold Out
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {product.sellerContactPhone ? (
+                      <a
+                        href={`tel:${product.sellerContactPhone}`}
+                        className="h-11 rounded-full bg-[#F97316] hover:bg-[#EA580C] text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm transition"
+                      >
+                        <Phone className="h-4 w-4" /> Call Seller
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setIsMapOpen(true)}
+                        className="h-11 rounded-full bg-[#F97316] hover:bg-[#EA580C] text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm transition cursor-pointer"
+                      >
+                        <MapPin className="h-4 w-4" /> Meet on Campus
+                      </button>
+                    )}
 
-                {product.isExchangeEligible !== false && (
-                  <button
-                    type="button"
-                    disabled={product.availabilityState === "SOLD"}
-                    onClick={() => setIsExchangeOpen(true)}
-                    className="h-11 rounded-full bg-[#EFF6FF] hover:bg-[#DBEAFE] border border-blue-200 text-[#1D4ED8] font-bold text-xs flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-                  >
-                    <ArrowLeftRight className="h-4 w-4 text-[#2563EB]" /> Swap Item
-                  </button>
+                    {product.sellerContactHandle ? (
+                      <a
+                        href={
+                          product.sellerContactHandle.startsWith("http")
+                            ? product.sellerContactHandle
+                            : `https://t.me/${product.sellerContactHandle.replace(/^@/, "")}`
+                        }
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="h-11 rounded-full bg-[#EFF6FF] hover:bg-[#DBEAFE] border border-blue-200 text-[#1D4ED8] font-bold text-xs flex items-center justify-center gap-2 transition"
+                      >
+                        <MessageSquare className="h-4 w-4 text-[#2563EB]" />{" "}
+                        {product.isExchangeEligible ? "Message / Swap" : "Message Seller"}
+                      </a>
+                    ) : product.isExchangeEligible ? (
+                      <div className="h-11 rounded-full bg-[#EFF6FF] border border-blue-200 text-[#1D4ED8] font-bold text-xs flex items-center justify-center gap-2 px-4">
+                        <ArrowLeftRight className="h-4 w-4 text-[#2563EB]" /> Swap Eligible (Meet Seller)
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setIsMapOpen(true)}
+                        className="h-11 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center gap-2 transition cursor-pointer"
+                      >
+                        <MapPin className="h-4 w-4" /> Campus Meetup Map
+                      </button>
+                    )}
+                  </div>
                 )}
+                <p className="text-[11px] text-slate-500">
+                  Contact the seller directly by phone, social media, or meet on campus to inspect &amp; buy/swap safely.
+                </p>
               </div>
             </div>
           </div>
@@ -626,34 +646,6 @@ export default function ProductDetailPage() {
           </section>
         )}
       </main>
-
-      {isCheckoutOpen && (
-        <EscrowCheckoutModal
-          isOpen={isCheckoutOpen}
-          onClose={() => setIsCheckoutOpen(false)}
-          product={{
-            id: product.id,
-            title: product.title,
-            price: product.price,
-            campus: product.campus,
-            sellerName: product.seller.name,
-          }}
-        />
-      )}
-
-      {isExchangeOpen && (
-        <ExchangeProposalModal
-          isOpen={isExchangeOpen}
-          onClose={() => setIsExchangeOpen(false)}
-          targetProduct={{
-            id: product.id,
-            title: product.title,
-            price: product.price,
-            campus: product.campus,
-            sellerName: product.seller.name,
-          }}
-        />
-      )}
 
       {isMapOpen && (
         <CampusMapModal

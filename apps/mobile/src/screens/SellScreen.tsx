@@ -83,7 +83,7 @@ export function SellScreen() {
   const [campus, setCampus] = useState(currentCampus || campuses[0] || "Wollo University – KIOT Campus");
   const [sellerContactAddress, setSellerContactAddress] = useState("");
   const [showSellerContact, setShowSellerContact] = useState(true);
-  const [allowInAppP2P, setAllowInAppP2P] = useState(true);
+  const [allowInAppP2P] = useState(false);
   const [contactPhone, setContactPhone] = useState("");
   const [contactHandle, setContactHandle] = useState("");
   const [termsAccepted, setTermsAccepted] = useState(false);
@@ -217,7 +217,6 @@ export function SellScreen() {
     setCampus(currentCampus || campuses[0] || "Wollo University – KIOT Campus");
     setSellerContactAddress("");
     setShowSellerContact(true);
-    setAllowInAppP2P(true);
     setContactPhone("");
     setContactHandle("");
     setTermsAccepted(false);
@@ -916,20 +915,6 @@ export function SellScreen() {
                     />
                   </View>
                 )}
-
-                <View style={[styles.switchRow, { marginTop: 12 }]}>
-                  <View style={{ flex: 1, paddingRight: 12 }}>
-                    <Text style={[styles.switchTitle, { color: colors.textPrimary }]}>
-                      Allow Protected Online Checkout
-                    </Text>
-                  </View>
-                  <Switch
-                    value={allowInAppP2P}
-                    onValueChange={setAllowInAppP2P}
-                    trackColor={{ false: colors.border, true: "#059669" }}
-                    thumbColor="#FFFFFF"
-                  />
-                </View>
 
                 {estimatedPostingFee > 0 && (
                   <View style={[styles.feeNoticeBox, { backgroundColor: colors.background, borderColor: colors.border, marginTop: 12, gap: 10 }]}>

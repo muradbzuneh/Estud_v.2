@@ -47,22 +47,18 @@ const navSections: NavSection[] = [
     ],
   },
   {
-    title: "Marketplace Moderation",
+    title: "Ads & Marketplace",
     items: [
-      { title: "Listings & Valuation", href: "/admin/marketplace/listings", icon: Package },
+      { title: "Listings & Ad Review", href: "/admin/marketplace/listings", icon: Package },
       { title: "Categories & Education", href: "/admin/marketplace/categories", icon: Layers },
-      { title: "Orders & Escrow", href: "/admin/marketplace/orders", icon: ShoppingBag },
-      { title: "Barter Exchanges", href: "/admin/marketplace/exchanges", icon: ArrowLeftRight },
       { title: "Lost & Found Desk", href: "/admin/marketplace/lost-found", icon: Search },
     ],
   },
   {
-    title: "Escrow & Logistics",
+    title: "Ad Fees & Campuses",
     items: [
-      { title: "Payment Verification", href: "/admin/operations/payments", icon: CreditCard },
-      { title: "Financial Payouts", href: "/admin/operations/finance", icon: Wallet },
-      { title: "Delivery & Handover", href: "/admin/operations/delivery", icon: Truck },
-      { title: "Disputes & Refunds", href: "/admin/operations/disputes", icon: ShieldAlert },
+      { title: "Ad Fee Verification", href: "/admin/operations/payments", icon: CreditCard },
+      { title: "Ad Revenue & Finance", href: "/admin/operations/finance", icon: Wallet },
       { title: "Campus Hubs & Map", href: "/admin/operations/campuses", icon: Building2 },
     ],
   },
