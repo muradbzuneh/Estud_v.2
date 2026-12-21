@@ -344,6 +344,11 @@ export function SellScreen() {
             "Open Activity tab to complete your posting fee payment."
           );
         }
+      } else if (res.postingFeeAutoVerified) {
+        showSuccessToast(
+          "Verified & Published!",
+          "Your posting fee transfer was verified and your item is now live."
+        );
       } else {
         showSuccessToast("Listing Submitted!", "Your item has been sent to Admin for review.");
       }

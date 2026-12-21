@@ -1236,9 +1236,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // Refresh live approved products and student's pending listings
       await Promise.all([refreshLiveProducts(), refreshMyListings()]);
 
+      const autoVerified = Boolean(created.postingFeeAutoVerified);
       showSuccessToast(
-        language === "am" ? "ዕቃዎ ለግምገማ ቀርቧል!" : "Submitted for Review!",
-        language === "am"
+        autoVerified
+          ? language === "am"
+            ? "ክፍያ ተረጋግጦ ዕቃዎ ታትሟል!"
+            : "Verified & Published!"
+          : language === "am"
+          ? "ዕቃዎ ለግምገማ ቀርቧል!"
+          : "Submitted for Review!",
+        autoVerified
+          ? language === "am"
+            ? `"${item.title}" ክፍያዎ ተረጋግጦ አሁን በገበያው ላይ ታይቷል።`
+            : `"${item.title}" posting fee was verified and your item is now live!`
+          : language === "am"
           ? `"${item.title}" በአድሚን ተገምግሞ ሲፈቀድ በገበያው ላይ ይታያል።`
           : `"${item.title}" has been sent to Admin for quick approval.`
       );

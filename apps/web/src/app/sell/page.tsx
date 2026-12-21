@@ -77,6 +77,7 @@ export default function SellPage() {
   const [feePayMethod, setFeePayMethod] = useState<"MANUAL" | "TXSURE">("MANUAL");
   const [feeChannel, setFeeChannel] = useState<"TELEBIRR" | "CBE_TRANSFER">("TELEBIRR");
   const [feeTransactionRef, setFeeTransactionRef] = useState("");
+  const [isAutoApproved, setIsAutoApproved] = useState(false);
 
   React.useEffect(() => {
     if (adminCampusOptions.length > 0 && !selectedCampusId) {
@@ -218,6 +219,7 @@ export default function SellPage() {
       }
 
       setIsSubmitting(false);
+      setIsAutoApproved(Boolean((res as any)?.postingFeeAutoVerified));
       setIsSuccess(true);
     } catch (err: any) {
       setIsSubmitting(false);
@@ -275,10 +277,18 @@ export default function SellPage() {
 
             <div>
               <h2 className="text-2xl font-bold text-slate-900">
-                Listing Submitted for Review!
+                {isAutoApproved ? "Posting Fee Verified & Listing Live!" : "Listing Submitted for Review!"}
               </h2>
               <p className="mt-2 text-xs sm:text-sm text-slate-600 leading-relaxed font-normal">
-                Your item <strong className="text-slate-900">"{title}"</strong> has been sent to Admin for quick approval before going live.
+                {isAutoApproved ? (
+                  <>
+                    Your transfer was verified automatically and <strong className="text-slate-900">"{title}"</strong> is now published live on Bekise!
+                  </>
+                ) : (
+                  <>
+                    Your item <strong className="text-slate-900">"{title}"</strong> has been sent to Admin for quick approval before going live.
+                  </>
+                )}
               </p>
             </div>
 
