@@ -470,28 +470,6 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
           <div className="space-y-5">
             <div className="text-center space-y-2 pt-1">
               <h2 className="text-xl font-bold text-slate-900">Manual Transfer</h2>
-              {allowManualFallback && allowTxsure && (
-                <div className="grid grid-cols-2 gap-2.5 text-left">
-                  <div className="rounded-2xl border border-[#F97316] bg-orange-50/70 p-2.5">
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="text-xs font-bold text-slate-900">Manual Transfer</span>
-                      <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[9px] font-bold text-emerald-700">
-                        Recommended
-                      </span>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setErrorMsg(null);
-                      setMode("txsure");
-                    }}
-                    className="rounded-2xl border border-slate-200 bg-[#F8FAFC] hover:border-slate-300 p-2.5 transition cursor-pointer text-left"
-                  >
-                    <span className="text-xs font-bold text-slate-900">TXSure Payment</span>
-                  </button>
-                </div>
-              )}
               <FormStepper
                 currentStep={step}
                 onStepClick={(s) => setStep(s as 1 | 2)}
@@ -516,16 +494,38 @@ export function EscrowCheckoutModal({ isOpen, onClose, product }: EscrowCheckout
                     Select Transfer Wallet
                   </label>
                   <div className="grid grid-cols-2 gap-2.5">
-                    <CleanCircleCheck
-                      checked={paymentProvider === "telebirr"}
-                      label="Telebirr SuperApp"
-                      onChange={() => setPaymentProvider("telebirr")}
-                    />
-                    <CleanCircleCheck
-                      checked={paymentProvider === "cbe"}
-                      label="CBE Birr / Bank"
-                      onChange={() => setPaymentProvider("cbe")}
-                    />
+                    <button
+                      type="button"
+                      onClick={() => setPaymentProvider("telebirr")}
+                      className={`flex items-center justify-center gap-2 rounded-2xl border py-2.5 px-3 text-xs font-bold transition cursor-pointer ${
+                        paymentProvider === "telebirr"
+                          ? "border-[#0078D4] bg-[#0078D4]/10 text-[#0078D4]"
+                          : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                      }`}
+                    >
+                      <img
+                        src="/images/logos/telebirr-icon.png"
+                        alt="Telebirr"
+                        className="h-5 w-5 object-contain shrink-0"
+                      />
+                      <span>Telebirr</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPaymentProvider("cbe")}
+                      className={`flex items-center justify-center gap-2 rounded-2xl border py-2.5 px-3 text-xs font-bold transition cursor-pointer ${
+                        paymentProvider === "cbe"
+                          ? "border-[#8B2F9E] bg-[#8B2F9E]/10 text-[#8B2F9E]"
+                          : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                      }`}
+                    >
+                      <img
+                        src="/images/logos/cbe-icon.png"
+                        alt="CBE"
+                        className="h-5 w-5 object-contain shrink-0"
+                      />
+                      <span>CBE / Bank</span>
+                    </button>
                   </div>
                 </div>
 

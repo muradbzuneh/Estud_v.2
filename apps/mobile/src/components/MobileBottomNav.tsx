@@ -8,7 +8,7 @@ import {
 } from "react-native";
 import {
   Home,
-  Compass,
+  Search,
   Plus,
   Clock,
   User,
@@ -51,13 +51,13 @@ export function MobileBottomNav({
           </Text>
         </TouchableOpacity>
 
-        {/* Tab 2: Explore */}
+        {/* Tab 2: Search */}
         <TouchableOpacity
           onPress={() => onTabChange("explore")}
           activeOpacity={0.7}
           style={styles.tabButton}
         >
-          <Compass
+          <Search
             size={22}
             color={currentTab === "explore" ? colors.primary : colors.textMuted}
             strokeWidth={currentTab === "explore" ? 2.5 : 1.8}

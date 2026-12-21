@@ -41,6 +41,7 @@ import {
   MessageCircle,
   ExternalLink,
   RefreshCw,
+  User,
 } from "lucide-react-native";
 import { useApp } from "../context/AppContext";
 import { showErrorToast, showSuccessToast, showInfoToast } from "../utils/toast";
@@ -624,50 +625,50 @@ export function MobileProductDetailModal() {
               </View>
 
               {/* Seller Address & Contact */}
-              {(selectedProduct.sellerContactPhone ||
-                selectedProduct.sellerContactHandle ||
-                selectedProduct.sellerContactAddress) && (
-                <View
-                  style={[
-                    styles.specsCard,
-                    {
-                      backgroundColor: colors.cardElevated,
-                      borderColor: colors.border,
-                    },
-                  ]}
-                >
-                  <Text style={[styles.sectionHeading, { color: colors.textPrimary }]}>
-                    {language === "am" ? "የሻጭ አድራሻ እና መገናኛ" : "Seller Contact & Address"}
+              <View
+                style={[
+                  styles.specsCard,
+                  {
+                    backgroundColor: colors.cardElevated,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                <Text style={[styles.sectionHeading, { color: colors.textPrimary }]}>
+                  {language === "am" ? "የሻጭ አድራሻ እና መገናኛ" : "Seller Info & Address"}
+                </Text>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 }}>
+                  <User size={14} color={colors.primary} />
+                  <Text style={{ fontSize: 13, fontWeight: "700", color: colors.textPrimary, flex: 1 }}>
+                    {selectedProduct.sellerName || "Verified Student Seller"}
                   </Text>
-                  {selectedProduct.sellerContactAddress && (
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 }}>
-                      <MapPin size={14} color={colors.primary} />
-                      <Text style={{ fontSize: 12, fontWeight: "700", color: colors.textSecondary, flex: 1 }}>
-                        {selectedProduct.sellerContactAddress}
-                      </Text>
-                    </View>
-                  )}
-                  {selectedProduct.sellerContactPhone && (
-                    <TouchableOpacity
-                      onPress={() => Linking.openURL(`tel:${selectedProduct.sellerContactPhone}`)}
-                      style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 }}
-                    >
-                      <Phone size={14} color="#059669" />
-                      <Text style={{ fontSize: 13, fontWeight: "800", color: colors.textPrimary }}>
-                        {selectedProduct.sellerContactPhone}
-                      </Text>
-                    </TouchableOpacity>
-                  )}
-                  {selectedProduct.sellerContactHandle && (
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                      <MessageCircle size={14} color="#2563EB" />
-                      <Text style={{ fontSize: 12, fontWeight: "700", color: colors.textSecondary }}>
-                        {selectedProduct.sellerContactHandle}
-                      </Text>
-                    </View>
-                  )}
                 </View>
-              )}
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 }}>
+                  <MapPin size={14} color={colors.primary} />
+                  <Text style={{ fontSize: 12, fontWeight: "700", color: colors.textSecondary, flex: 1 }}>
+                    {selectedProduct.sellerContactAddress || selectedProduct.location}
+                  </Text>
+                </View>
+                {selectedProduct.sellerContactPhone && (
+                  <TouchableOpacity
+                    onPress={() => Linking.openURL(`tel:${selectedProduct.sellerContactPhone}`)}
+                    style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 }}
+                  >
+                    <Phone size={14} color="#059669" />
+                    <Text style={{ fontSize: 13, fontWeight: "800", color: colors.textPrimary }}>
+                      {selectedProduct.sellerContactPhone}
+                    </Text>
+                  </TouchableOpacity>
+                )}
+                {selectedProduct.sellerContactHandle && (
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                    <MessageCircle size={14} color="#2563EB" />
+                    <Text style={{ fontSize: 12, fontWeight: "700", color: colors.textSecondary }}>
+                      {selectedProduct.sellerContactHandle}
+                    </Text>
+                  </View>
+                )}
+              </View>
 
               {/* Availability Notice (SOLD only) */}
               {selectedProduct.availabilityState === "SOLD" && (
@@ -1002,85 +1003,9 @@ export function MobileProductDetailModal() {
                 </Text>
               </View>
 
-              {/* Professional Payment Method Selector */}
-              <Text style={[styles.sectionHeading, { color: colors.textPrimary }]}>Select Payment Method</Text>
-              <View style={styles.payOptionsCol}>
-                {/* Recommended Option 1: Manual Transfer (Telebirr / CBE with instant code verify) */}
-                {(platformSettings?.enabledPaymentProviders?.includes("MANUAL_RECEIPT") ?? true) && (
-                  <TouchableOpacity
-                    onPress={() => {
-                      if (!isManualTransfer) setPaymentMethod("telebirr");
-                    }}
-                    activeOpacity={0.8}
-                    style={[
-                      styles.payOptionCard,
-                      {
-                        backgroundColor: isManualTransfer ? "rgba(249, 115, 22, 0.08)" : colors.cardElevated,
-                        borderColor: isManualTransfer ? colors.primary : colors.border,
-                      },
-                    ]}
-                  >
-                    <View style={styles.payOptionLeft}>
-                      <View style={[styles.radioCircle, isManualTransfer && { borderColor: colors.primary }]}>
-                        {isManualTransfer && <View style={[styles.radioDot, { backgroundColor: colors.primary }]} />}
-                      </View>
-                      <Building2 size={22} color={colors.primary} />
-                      <View style={{ flex: 1 }}>
-                        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                          <Text style={[styles.payOptionTitle, { color: colors.textPrimary }]}>Manual Transfer</Text>
-                          <View style={styles.recommendedPill}>
-                            <Text style={styles.recommendedPillText}>Recommended</Text>
-                          </View>
-                        </View>
-                        <Text style={[styles.payOptionSub, { color: colors.textSecondary }]}>
-                          Telebirr / CBE with instant transfer code verification
-                        </Text>
-                      </View>
-                    </View>
-                  </TouchableOpacity>
-                )}
-
-                {/* Option 2: TXSure Payment (only shown when configured on server) */}
-                {(platformSettings as any)?.txsureConfigured !== false && (
-                  <TouchableOpacity
-                    onPress={() => setPaymentMethod("txsure")}
-                    activeOpacity={0.8}
-                    style={[
-                      styles.payOptionCard,
-                      {
-                        backgroundColor: paymentMethod === "txsure" ? "rgba(5, 150, 105, 0.08)" : colors.cardElevated,
-                        borderColor: paymentMethod === "txsure" ? "#059669" : colors.border,
-                      },
-                    ]}
-                  >
-                    <View style={styles.payOptionLeft}>
-                      <View style={[styles.radioCircle, paymentMethod === "txsure" && { borderColor: "#059669" }]}>
-                        {paymentMethod === "txsure" && <View style={[styles.radioDot, { backgroundColor: "#059669" }]} />}
-                      </View>
-                      <ShieldCheck size={22} color="#059669" />
-                      <View style={{ flex: 1 }}>
-                        <Text style={[styles.payOptionTitle, { color: colors.textPrimary }]}>TXSure Payment</Text>
-                        <Text style={[styles.payOptionSub, { color: colors.textSecondary }]}>
-                          Instant online payment via Telebirr, CBE, or Awash
-                        </Text>
-                      </View>
-                    </View>
-                  </TouchableOpacity>
-                )}
-              </View>
-
-              {/* Transfer Details Card */}
-              {paymentMethod === "txsure" ? (
-                <View style={[styles.cashNoticeBox, { backgroundColor: "rgba(5, 150, 105, 0.08)", borderColor: "rgba(5, 150, 105, 0.30)" }]}>
-                  <ShieldCheck size={16} color="#059669" />
-                  <Text style={[styles.cashNoticeText, { color: colors.textSecondary }]}>
-                    {language === "am"
-                      ? "በTXSure ኦንላይን ክፍያውን ያጠናቅቁ። ክፍያው ሲረጋገጥ የ4-አሃዝ መረከቢያ ፒን በቀጥታ ይከፈታል።"
-                      : "Complete payment securely via TXSure online checkout. Your 4-digit pickup PIN is unlocked automatically right after transfer verification."}
-                  </Text>
-                </View>
-              ) : (
-                <View style={[styles.accountCard, { backgroundColor: colors.cardElevated, borderColor: colors.border }]}>
+              {/* Manual Transfer Method Selector (Telebirr & CBE) */}
+              <Text style={[styles.sectionHeading, { color: colors.textPrimary }]}>Manual Transfer Payment</Text>
+              <View style={[styles.accountCard, { backgroundColor: colors.cardElevated, borderColor: colors.border }]}>
                   {/* Choose Telebirr vs CBE inside Manual Transfer */}
                   <View style={styles.manualWalletTabs}>
                     <TouchableOpacity
@@ -1217,7 +1142,6 @@ export function MobileProductDetailModal() {
                     )}
                   </View>
                 </View>
-              )}
 
               {/* Clean Pricing Breakdown */}
               <View style={[styles.breakdownBox, { backgroundColor: colors.cardElevated, borderColor: colors.border }]}>

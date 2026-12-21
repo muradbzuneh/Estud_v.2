@@ -211,13 +211,33 @@ export function HomeScreen() {
             <ScrollView
               showsVerticalScrollIndicator={false}
               contentContainerStyle={styles.scrollContent}
-              scrollEventThrottle={250}
+              scrollEventThrottle={100}
               onScroll={(e) => {
                 const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent;
                 if (
                   hasMoreProducts &&
                   !isLoadingMoreProducts &&
-                  layoutMeasurement.height + contentOffset.y >= contentSize.height - 350
+                  layoutMeasurement.height + contentOffset.y >= contentSize.height - 420
+                ) {
+                  loadMoreProducts();
+                }
+              }}
+              onScrollEndDrag={(e) => {
+                const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent;
+                if (
+                  hasMoreProducts &&
+                  !isLoadingMoreProducts &&
+                  layoutMeasurement.height + contentOffset.y >= contentSize.height - 420
+                ) {
+                  loadMoreProducts();
+                }
+              }}
+              onMomentumScrollEnd={(e) => {
+                const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent;
+                if (
+                  hasMoreProducts &&
+                  !isLoadingMoreProducts &&
+                  layoutMeasurement.height + contentOffset.y >= contentSize.height - 420
                 ) {
                   loadMoreProducts();
                 }

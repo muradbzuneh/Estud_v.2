@@ -223,7 +223,13 @@ export class ProductsService {
 
     if (input.search && input.search.trim().length > 0) {
       const q = `%${input.search.trim()}%`;
-      conditions.push(or(ilike(products.title, q), ilike(products.description, q))!);
+      conditions.push(
+        or(
+          ilike(products.title, q),
+          ilike(products.description, q),
+          ilike(products.sellerContactAddress, q)
+        )!
+      );
     }
     if (input.categoryId) {
       conditions.push(eq(products.categoryId, input.categoryId));
@@ -274,12 +280,13 @@ export class ProductsService {
     });
 
     const safeItems = items.map((item) => {
-      const canShowContact = item.showSellerContact === true;
+      const canShowContact = item.showSellerContact === true || Boolean(item.sellerContactPhone);
       const availabilityState: "AVAILABLE" | "SOLD" =
         item.status === "SOLD" ? "SOLD" : "AVAILABLE";
       return {
         ...item,
         availabilityState,
+        sellerName: item.seller?.profile?.fullName || item.seller?.name || "Verified Student",
         sellerVerified: Boolean(
           item.seller?.credentials?.kycStatus === "VERIFIED" || item.seller?.emailVerified
         ),
@@ -591,7 +598,7 @@ export class ProductsService {
     const availabilityState: "AVAILABLE" | "SOLD" =
       product.status === "SOLD" ? "SOLD" : "AVAILABLE";
 
-    const canShowContact = product.showSellerContact === true;
+    const canShowContact = product.showSellerContact === true || Boolean(product.sellerContactPhone);
 
     return {
       ...product,

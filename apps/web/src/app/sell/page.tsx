@@ -69,12 +69,12 @@ export default function SellPage() {
   // Step 2: Campus / Address & Visibility Preferences
   const [selectedCampusId, setSelectedCampusId] = useState("");
   const [sellerContactAddress, setSellerContactAddress] = useState("");
-  const [showSellerContact, setShowSellerContact] = useState(false);
+  const [showSellerContact, setShowSellerContact] = useState(true);
   const [sellerContactPhone, setSellerContactPhone] = useState("");
   const [sellerContactHandle, setSellerContactHandle] = useState("");
   const [allowInAppP2P, setAllowInAppP2P] = useState(true);
   const [termsAccepted, setTermsAccepted] = useState(false);
-  const [feePayMethod, setFeePayMethod] = useState<"MANUAL" | "TXSURE">("MANUAL");
+  const [feePayMethod] = useState<"MANUAL">("MANUAL");
   const [feeChannel, setFeeChannel] = useState<"TELEBIRR" | "CBE_TRANSFER">("TELEBIRR");
   const [feeTransactionRef, setFeeTransactionRef] = useState("");
   const [isAutoApproved, setIsAutoApproved] = useState(false);
@@ -610,59 +610,45 @@ export default function SellPage() {
                         </strong>
                       </div>
 
-                      <div className="grid grid-cols-2 gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setFeePayMethod("MANUAL")}
-                          className={`rounded-xl border px-3 py-2 text-left transition cursor-pointer ${
-                            feePayMethod === "MANUAL"
-                              ? "border-[#059669] bg-white font-bold text-[#059669]"
-                              : "border-slate-200 bg-white/60 text-slate-600"
-                          }`}
-                        >
-                          Manual Transfer (Recommended)
-                        </button>
-                        {settingsQuery.data?.txsureConfigured !== false && (
+                      <div className="space-y-2.5 pt-1">
+                        <div className="flex gap-2">
                           <button
                             type="button"
-                            onClick={() => setFeePayMethod("TXSURE")}
-                            className={`rounded-xl border px-3 py-2 text-left transition cursor-pointer ${
-                              feePayMethod === "TXSURE"
-                                ? "border-[#059669] bg-white font-bold text-[#059669]"
-                                : "border-slate-200 bg-white/60 text-slate-600"
+                            onClick={() => setFeeChannel("TELEBIRR")}
+                            className={`flex-1 inline-flex items-center justify-center gap-2 rounded-full py-2 px-3 text-[11px] font-bold border transition cursor-pointer ${
+                              feeChannel === "TELEBIRR"
+                                ? "bg-[#0078D4]/10 text-[#0078D4] border-[#0078D4]"
+                                : "bg-white text-slate-600 border-slate-200 hover:border-slate-300"
                             }`}
                           >
-                            TXSure Online
-                          </button>
-                        )}
-                      </div>
-
-                      {feePayMethod === "MANUAL" && (
-                        <div className="space-y-2.5 pt-1">
-                          <div className="flex gap-2">
-                            <button
-                              type="button"
-                              onClick={() => setFeeChannel("TELEBIRR")}
-                              className={`flex-1 rounded-full py-1.5 text-[11px] font-bold border cursor-pointer ${
-                                feeChannel === "TELEBIRR"
-                                  ? "bg-[#059669] text-white border-[#059669]"
-                                  : "bg-white text-slate-600 border-slate-200"
-                              }`}
-                            >
+                            <img
+                              src="/images/logos/telebirr-icon.png"
+                              alt="Telebirr"
+                              className="h-4 w-4 object-contain shrink-0"
+                            />
+                            <span className="truncate">
                               Telebirr ({settingsQuery.data?.telebirrAccount || "0911 002 233"})
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setFeeChannel("CBE_TRANSFER")}
-                              className={`flex-1 rounded-full py-1.5 text-[11px] font-bold border cursor-pointer ${
-                                feeChannel === "CBE_TRANSFER"
-                                  ? "bg-[#059669] text-white border-[#059669]"
-                                  : "bg-white text-slate-600 border-slate-200"
-                              }`}
-                            >
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setFeeChannel("CBE_TRANSFER")}
+                            className={`flex-1 inline-flex items-center justify-center gap-2 rounded-full py-2 px-3 text-[11px] font-bold border transition cursor-pointer ${
+                              feeChannel === "CBE_TRANSFER"
+                                ? "bg-[#8B2F9E]/10 text-[#8B2F9E] border-[#8B2F9E]"
+                                : "bg-white text-slate-600 border-slate-200 hover:border-slate-300"
+                            }`}
+                          >
+                            <img
+                              src="/images/logos/cbe-icon.png"
+                              alt="CBE"
+                              className="h-4 w-4 object-contain shrink-0"
+                            />
+                            <span className="truncate">
                               CBE ({settingsQuery.data?.cbeAccount || "1000 2345 6789 1"})
-                            </button>
-                          </div>
+                            </span>
+                          </button>
+                        </div>
                           <input
                             type="text"
                             required
@@ -672,7 +658,6 @@ export default function SellPage() {
                             className="w-full h-10 rounded-full bg-white border border-slate-200 px-4 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#059669] focus:outline-none"
                           />
                         </div>
-                      )}
                     </div>
                   )}
 
