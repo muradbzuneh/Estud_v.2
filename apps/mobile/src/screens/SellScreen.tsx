@@ -111,7 +111,7 @@ export function SellScreen() {
 
   const numericPrice = Number(price) || 0;
   const feeType = platformSettings?.postingFeeType === "FIXED" ? "FIXED" : "PERCENTAGE";
-  const feeValue = Number(platformSettings?.postingFeeValue ?? 5);
+  const feeValue = Number(platformSettings?.postingFeeValue ?? 0);
 
   const estimatedPostingFee = useMemo(() => {
     if (numericPrice <= 0) return 0;
@@ -782,14 +782,16 @@ export function SellScreen() {
                       {numericPrice > 0 ? `${numericPrice.toLocaleString()} ETB (0% markup)` : "—"}
                     </Text>
                   </View>
-                  <View style={styles.feeRow}>
-                    <Text style={[styles.feeLabel, { color: colors.textMuted }]}>
-                      Seller Posting Fee ({postingFeeLabel})
-                    </Text>
-                    <Text style={[styles.feeValue, { color: colors.primary }]}>
-                      {numericPrice > 0 ? `${estimatedPostingFee.toLocaleString()} ETB` : "—"}
-                    </Text>
-                  </View>
+                  {estimatedPostingFee > 0 && (
+                    <View style={styles.feeRow}>
+                      <Text style={[styles.feeLabel, { color: colors.textMuted }]}>
+                        Seller Posting Fee ({postingFeeLabel})
+                      </Text>
+                      <Text style={[styles.feeValue, { color: colors.primary }]}>
+                        {numericPrice > 0 ? `${estimatedPostingFee.toLocaleString()} ETB` : "—"}
+                      </Text>
+                    </View>
+                  )}
                 </View>
 
                 <View style={styles.switchRow}>

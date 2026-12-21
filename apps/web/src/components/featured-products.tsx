@@ -40,10 +40,12 @@ function AutoLoadMoreSentinel({
   hasMore,
   isFetching,
   onLoadMore,
+  itemCount,
 }: {
   hasMore: boolean;
   isFetching: boolean;
   onLoadMore: () => void;
+  itemCount: number;
 }) {
   const sentinelRef = React.useRef<HTMLDivElement | null>(null);
 
@@ -62,13 +64,31 @@ function AutoLoadMoreSentinel({
     return () => observer.disconnect();
   }, [hasMore, isFetching, onLoadMore]);
 
-  if (!hasMore && !isFetching) return null;
+  if (!hasMore && !isFetching) {
+    if (itemCount === 0) return null;
+    return (
+      <div className="mt-8 flex items-center justify-center py-3 text-xs font-medium text-slate-400">
+        All {itemCount} campus items loaded
+      </div>
+    );
+  }
+
   return (
     <div ref={sentinelRef} className="mt-8 flex items-center justify-center py-4 text-xs font-semibold text-slate-500">
-      <span className="inline-flex items-center gap-2">
-        <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-[#F97316] border-t-transparent" />
-        Loading more campus items...
-      </span>
+      {isFetching ? (
+        <span className="inline-flex items-center gap-2">
+          <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-[#F97316] border-t-transparent" />
+          Loading more campus items...
+        </span>
+      ) : (
+        <button
+          type="button"
+          onClick={onLoadMore}
+          className="rounded-full border border-slate-200 bg-white px-4 py-1.5 text-xs font-semibold text-slate-600 hover:border-[#F97316]/40 hover:text-[#F97316] transition cursor-pointer"
+        >
+          Load more items
+        </button>
+      )}
     </div>
   );
 }
@@ -568,22 +588,25 @@ export function FeaturedProducts({
         </div>
       )}
 
-      <AutoLoadMoreSentinel
-        hasMore={Boolean(
-          dbProductsQuery.data?.nextCursor !== null &&
-            dbProductsQuery.data?.nextCursor !== undefined
-        )}
-        isFetching={dbProductsQuery.isFetching}
-        onLoadMore={() => {
-          if (
-            !dbProductsQuery.isFetching &&
+      {(showAll || isSearching) && (
+        <AutoLoadMoreSentinel
+          hasMore={Boolean(
             dbProductsQuery.data?.nextCursor !== null &&
-            dbProductsQuery.data?.nextCursor !== undefined
-          ) {
-            setDbCursor(dbProductsQuery.data.nextCursor);
-          }
-        }}
-      />
+              dbProductsQuery.data?.nextCursor !== undefined
+          )}
+          isFetching={dbProductsQuery.isFetching}
+          itemCount={displayedList.length}
+          onLoadMore={() => {
+            if (
+              !dbProductsQuery.isFetching &&
+              dbProductsQuery.data?.nextCursor !== null &&
+              dbProductsQuery.data?.nextCursor !== undefined
+            ) {
+              setDbCursor(dbProductsQuery.data.nextCursor);
+            }
+          }}
+        />
+      )}
 
       {mapCampus && (
         <CampusMapModal
