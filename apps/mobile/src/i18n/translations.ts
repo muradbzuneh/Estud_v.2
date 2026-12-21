@@ -121,7 +121,7 @@ export interface Translations {
 export const translations: Record<Language, Translations> = {
   en: {
     tabHome: "Home",
-    tabExplore: "Search",
+    tabExplore: "Explore",
     tabSell: "Sell",
     tabActivity: "Activity",
     tabProfile: "Profile",
@@ -229,7 +229,7 @@ export const translations: Record<Language, Translations> = {
   },
   am: {
     tabHome: "መነሻ",
-    tabExplore: "ፈልግ",
+    tabExplore: "አስስ",
     tabSell: "ሽጥ",
     tabActivity: "እንቅስቃሴ",
     tabProfile: "መገለጫ",

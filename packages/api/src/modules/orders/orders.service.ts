@@ -67,7 +67,6 @@ export class OrdersService {
       where: and(
         eq(orders.productId, product.id),
         inArray(orders.status, [
-          "PAYMENT_SUBMITTED",
           "PAYMENT_VERIFIED",
           "IN_DELIVERY",
           "DELIVERED",
@@ -188,7 +187,6 @@ export class OrdersService {
       where: and(
         eq(orders.productId, product.id),
         inArray(orders.status, [
-          "PAYMENT_SUBMITTED",
           "PAYMENT_VERIFIED",
           "IN_DELIVERY",
           "DELIVERED",
@@ -395,7 +393,6 @@ export class OrdersService {
       where: and(
         eq(orders.productId, product.id),
         inArray(orders.status, [
-          "PAYMENT_SUBMITTED",
           "PAYMENT_VERIFIED",
           "IN_DELIVERY",
           "DELIVERED",

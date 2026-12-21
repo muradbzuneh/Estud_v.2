@@ -205,7 +205,6 @@ export function HomeScreen() {
               <MobileSearchBar
                 value={searchQuery}
                 onChangeText={setSearchQuery}
-                onPress={() => setActiveTab("explore")}
                 onFilterPress={() => setCampusModalVisible(true)}
               />
             </View>
@@ -218,7 +217,7 @@ export function HomeScreen() {
                 if (
                   hasMoreProducts &&
                   !isLoadingMoreProducts &&
-                  layoutMeasurement.height + contentOffset.y >= contentSize.height - 220
+                  layoutMeasurement.height + contentOffset.y >= contentSize.height - 350
                 ) {
                   loadMoreProducts();
                 }
@@ -395,6 +394,11 @@ export function HomeScreen() {
                       {language === "am" ? "አዳዲስ ምርቶች" : "Latest Products"}
                     </Text>
                   </View>
+                  <TouchableOpacity onPress={() => setActiveTab("explore")}>
+                    <Text style={styles.latestViewAll}>
+                      {language === "am" ? "ሁሉንም እይ" : "View all"}
+                    </Text>
+                  </TouchableOpacity>
                 </View>
 
                 <ScrollView
@@ -540,6 +544,7 @@ export function HomeScreen() {
                 if (found) setSelectedProduct(found);
               }}
               onFavoritePress={toggleFavorite}
+              onViewAllPress={() => setActiveTab("explore")}
               title={t.featuredTitle}
             />
 

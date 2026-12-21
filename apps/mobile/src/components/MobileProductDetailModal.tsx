@@ -669,18 +669,11 @@ export function MobileProductDetailModal() {
                 </View>
               )}
 
-              {/* Availability Notice (SOLD / Payment Pending) */}
+              {/* Availability Notice (SOLD only) */}
               {selectedProduct.availabilityState === "SOLD" && (
                 <View style={[styles.cashNoticeBox, { backgroundColor: "#FEF2F2", borderColor: "#FECACA", marginBottom: 12 }]}>
                   <Text style={[styles.cashNoticeText, { color: "#B91C1C", fontWeight: "700" }]}>
                     SOLD • This item has already been purchased and will be removed after 3 days.
-                  </Text>
-                </View>
-              )}
-              {selectedProduct.availabilityState === "PENDING" && (
-                <View style={[styles.cashNoticeBox, { backgroundColor: "#FFFBEB", borderColor: "#FDE68A", marginBottom: 12 }]}>
-                  <Text style={[styles.cashNoticeText, { color: "#B45309", fontWeight: "700" }]}>
-                    Payment Pending • Another student has an active pending payment for this item.
                   </Text>
                 </View>
               )}
@@ -699,10 +692,7 @@ export function MobileProductDetailModal() {
                 </TouchableOpacity>
 
                 <TouchableOpacity
-                  disabled={
-                    selectedProduct.availabilityState === "SOLD" ||
-                    selectedProduct.availabilityState === "PENDING"
-                  }
+                  disabled={selectedProduct.availabilityState === "SOLD"}
                   onPress={handleOpenExchange}
                   activeOpacity={0.85}
                   style={[
@@ -710,11 +700,7 @@ export function MobileProductDetailModal() {
                     {
                       backgroundColor: "#EFF6FF",
                       borderColor: "#2563EB",
-                      opacity:
-                        selectedProduct.availabilityState === "SOLD" ||
-                        selectedProduct.availabilityState === "PENDING"
-                          ? 0.45
-                          : 1,
+                      opacity: selectedProduct.availabilityState === "SOLD" ? 0.45 : 1,
                     },
                   ]}
                 >
@@ -726,29 +712,20 @@ export function MobileProductDetailModal() {
 
                 {selectedProduct.allowInAppP2P !== false && (
                   <TouchableOpacity
-                    disabled={
-                      selectedProduct.availabilityState === "SOLD" ||
-                      selectedProduct.availabilityState === "PENDING"
-                    }
+                    disabled={selectedProduct.availabilityState === "SOLD"}
                     onPress={handleProceedToCheckout}
                     activeOpacity={0.88}
                     style={[
                       styles.buyBtn,
                       {
                         backgroundColor: colors.primary,
-                        opacity:
-                          selectedProduct.availabilityState === "SOLD" ||
-                          selectedProduct.availabilityState === "PENDING"
-                            ? 0.45
-                            : 1,
+                        opacity: selectedProduct.availabilityState === "SOLD" ? 0.45 : 1,
                       },
                     ]}
                   >
                     <Text style={styles.buyBtnText} numberOfLines={1}>
                       {selectedProduct.availabilityState === "SOLD"
                         ? "Sold Out"
-                        : selectedProduct.availabilityState === "PENDING"
-                        ? "Pending"
                         : language === "am"
                         ? "አሁን ግዛ"
                         : "Buy Now"}
