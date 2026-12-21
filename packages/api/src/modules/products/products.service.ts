@@ -1036,18 +1036,6 @@ export class ProductsService {
       .set({ status: "FEE_SUBMITTED", updatedAt: new Date() })
       .where(eq(products.id, product.id));
 
-    if (product.sellerId) {
-      try {
-        await this.db.insert(notifications).values({
-          userId: product.sellerId,
-          title: "Posting Fee Proof Submitted",
-          body: `Your ETB ${amountDue.toFixed(2)} posting fee proof (${input.bankTransactionReference}) for "${product.title}" is queued for Admin confirmation.`,
-          type: "PAYMENT",
-          data: { productId: product.id, paymentId: payment.id, status: "FEE_SUBMITTED" },
-        });
-      } catch {}
-    }
-
     await recordAuditLog({
       db: this.db,
       actorId: resolvedSellerId,
@@ -1056,7 +1044,11 @@ export class ProductsService {
       targetId: payment.id,
       metadata: {
         productId: product.id,
+        sellerAmount: baseValue,
+        sellingFee: amountDue,
         amountDue,
+        verifiedAmount: transferVerification.verifiedAmount,
+        verificationMethod: transferVerification.method,
         channel: input.channel,
         bankRef: input.bankTransactionReference,
       },
@@ -1066,14 +1058,31 @@ export class ProductsService {
     if (transferVerification.verified) {
       const finance = new FinanceService(this.db);
       await finance.settleVerifiedPayment(payment.id, "auto-transfer-verify", {
-        transactionRef: input.bankTransactionReference.trim(),
+        transactionRef: transferVerification.referenceNumber || input.bankTransactionReference.trim(),
         receiptUrl: evidenceUrl,
         gatewayMetadata: {
           method: transferVerification.method,
           verifiedAmount: transferVerification.verifiedAmount,
+          sellerAmount: baseValue,
+          sellingFee: amountDue,
+          receiptNumber: transferVerification.receiptNumber,
+          receiverAccount: transferVerification.receiverAccount,
+          senderName: transferVerification.senderName,
         },
       });
       autoVerified = true;
+    } else if (product.sellerId) {
+      try {
+        await this.db.insert(notifications).values({
+          userId: product.sellerId,
+          title: "Posting Fee Proof Submitted",
+          body:
+            transferVerification.reason ||
+            `Your ETB ${amountDue.toFixed(2)} posting fee proof (${input.bankTransactionReference}) for "${product.title}" is queued for Admin confirmation.`,
+          type: "PAYMENT",
+          data: { productId: product.id, paymentId: payment.id, status: "FEE_SUBMITTED" },
+        });
+      } catch {}
     }
 
     listCache.clear();
@@ -1083,6 +1092,8 @@ export class ProductsService {
       payment,
       status: autoVerified ? "APPROVED" : "FEE_SUBMITTED",
       amountDue,
+      sellerAmount: baseValue,
+      verifiedAmount: transferVerification.verifiedAmount,
       autoVerified,
     };
   }

@@ -289,7 +289,9 @@ export class OrdersService {
       orderId: newOrder.id,
       status: "PAYMENT_SUBMITTED",
       actorId: buyerId,
-      notes: `Buyer submitted ${input.channel} proof with ref ${input.bankTransactionReference}. Escrow funds locked pending admin verification.`,
+      notes: transferVerification.verified
+        ? `Buyer ${input.channel} transfer (${input.bankTransactionReference}) verified automatically for ETB ${transferVerification.verifiedAmount.toFixed(2)}.`
+        : `Buyer submitted ${input.channel} proof with ref ${input.bankTransactionReference}. Escrow funds locked pending admin verification.`,
     });
 
     await recordAuditLog({
@@ -310,11 +312,14 @@ export class OrdersService {
     if (transferVerification.verified) {
       const finance = new FinanceService(this.db);
       await finance.settleVerifiedPayment(payment.id, "auto-transfer-verify", {
-        transactionRef: input.bankTransactionReference.trim(),
+        transactionRef: transferVerification.referenceNumber || input.bankTransactionReference.trim(),
         receiptUrl: input.screenshotUrl || undefined,
         gatewayMetadata: {
           method: transferVerification.method,
           verifiedAmount: transferVerification.verifiedAmount,
+          receiptNumber: transferVerification.receiptNumber,
+          receiverAccount: transferVerification.receiverAccount,
+          senderName: transferVerification.senderName,
         },
       });
       autoVerified = true;
