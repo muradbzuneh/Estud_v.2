@@ -99,7 +99,7 @@ export default function SellPage() {
 
   const numericPrice = typeof price === "number" ? price : 0;
   const feeType = settingsQuery.data?.postingFeeType === "FIXED" ? "FIXED" : "PERCENTAGE";
-  const feeValue = Number(settingsQuery.data?.postingFeeValue ?? 5);
+  const feeValue = Number(settingsQuery.data?.postingFeeValue ?? 0);
   const estimatedPostingFee =
     numericPrice > 0
       ? feeType === "FIXED"

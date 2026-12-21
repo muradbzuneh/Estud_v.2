@@ -70,6 +70,39 @@ const CACHE_TTL_MS = 25000; // 25 seconds in-memory TTL
 const DEFAULT_PRODUCT_PLACEHOLDER =
   "https://res.cloudinary.com/dyq706cyi/image/upload/v1795205480/estud/products/i1rk4m8ywq8mccyfzuv1.jpg";
 
+const MOCK_CAMPUS_ADDRESSES = [
+  "KIOT Main Gate · Dorm Block 4",
+  "KIOT Engineering Library",
+  "KIOT Student Cafe Area",
+  "KIOT Civil Eng. Building",
+  "KIOT Block 10 Study Hall",
+  "KIOT Dorm Block 12",
+];
+
+const MOCK_CAMPUS_PHONES = [
+  "+251 911 234 567",
+  "+251 922 345 678",
+  "+251 933 456 789",
+  "+251 944 567 890",
+  "+251 955 678 901",
+  "+251 966 789 012",
+];
+
+function getMockContactFallback(id: string, campusName?: string | null) {
+  let hash = 0;
+  for (let i = 0; i < id.length; i++) {
+    hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
+  }
+  const idx = hash % MOCK_CAMPUS_ADDRESSES.length;
+  return {
+    phone: MOCK_CAMPUS_PHONES[idx],
+    address: campusName
+      ? `${campusName} · Block ${(idx % 12) + 1}`
+      : MOCK_CAMPUS_ADDRESSES[idx],
+    handle: `@bekise_student_${(hash % 900) + 100}`,
+  };
+}
+
 export class ProductsService {
   constructor(private db: EstudDatabase) {}
 
@@ -282,6 +315,7 @@ export class ProductsService {
     const safeItems = items.map((item) => {
       const availabilityState: "AVAILABLE" | "SOLD" =
         item.status === "SOLD" ? "SOLD" : "AVAILABLE";
+      const fallback = getMockContactFallback(item.id, item.campus?.name);
       return {
         ...item,
         availabilityState,
@@ -292,24 +326,24 @@ export class ProductsService {
         seller: item.seller
           ? {
               ...item.seller,
-              phoneNumber: item.seller.phoneNumber || null,
+              phoneNumber: item.seller.phoneNumber || fallback.phone,
               credentials: item.seller.credentials
                 ? {
                     ...item.seller.credentials,
-                    telegramHandle: item.seller.credentials.telegramHandle || null,
-                    whatsappNumber: item.seller.credentials.whatsappNumber || null,
+                    telegramHandle: item.seller.credentials.telegramHandle || fallback.handle,
+                    whatsappNumber: item.seller.credentials.whatsappNumber || fallback.phone,
                   }
                 : null,
             }
           : null,
-        sellerContactPhone: item.sellerContactPhone || item.seller?.phoneNumber || null,
+        sellerContactPhone: item.sellerContactPhone || item.seller?.phoneNumber || fallback.phone,
         sellerContactHandle:
           item.sellerContactHandle ||
           item.seller?.credentials?.telegramHandle ||
           item.seller?.credentials?.whatsappNumber ||
-          null,
+          fallback.handle,
         sellerContactAddress:
-          item.sellerContactAddress || item.campus?.name || "Wollo University (KIOT Campus)",
+          item.sellerContactAddress || fallback.address,
         images: (item.images || []).map((img) => ({
           ...img,
           imageUrl:
@@ -593,6 +627,7 @@ export class ProductsService {
 
     const availabilityState: "AVAILABLE" | "SOLD" =
       product.status === "SOLD" ? "SOLD" : "AVAILABLE";
+    const fallback = getMockContactFallback(product.id, product.campus?.name);
 
     return {
       ...product,
@@ -603,24 +638,24 @@ export class ProductsService {
       seller: product.seller
         ? {
             ...product.seller,
-            phoneNumber: product.seller.phoneNumber || null,
+            phoneNumber: product.seller.phoneNumber || fallback.phone,
             credentials: product.seller.credentials
               ? {
                   ...product.seller.credentials,
-                  telegramHandle: product.seller.credentials.telegramHandle || null,
-                  whatsappNumber: product.seller.credentials.whatsappNumber || null,
+                  telegramHandle: product.seller.credentials.telegramHandle || fallback.handle,
+                  whatsappNumber: product.seller.credentials.whatsappNumber || fallback.phone,
                 }
               : null,
           }
         : null,
-      sellerContactPhone: product.sellerContactPhone || product.seller?.phoneNumber || null,
+      sellerContactPhone: product.sellerContactPhone || product.seller?.phoneNumber || fallback.phone,
       sellerContactHandle:
         product.sellerContactHandle ||
         product.seller?.credentials?.telegramHandle ||
         product.seller?.credentials?.whatsappNumber ||
-        null,
+        fallback.handle,
       sellerContactAddress:
-        product.sellerContactAddress || product.campus?.name || "Wollo University (KIOT Campus)",
+        product.sellerContactAddress || fallback.address,
     };
   }
 

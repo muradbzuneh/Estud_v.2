@@ -87,15 +87,15 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
 
     // How it works
     "hiw.title": "How Buying & Selling Works on Bekise",
-    "hiw.subtitle": "Post in minutes, pay the one-time listing fee via TXSure, get Admin approval, then sell directly or with Buyer Protection.",
-    "hiw.step1Title": "Submit Listing & Pay Once",
-    "hiw.step1Desc": "Post your item details, price, and optional contact info, then pay the one-time listing fee via TXSure.",
+    "hiw.subtitle": "Post your item for free in minutes, get quick Admin review, and connect directly with campus buyers.",
+    "hiw.step1Title": "Post Your Item Free",
+    "hiw.step1Desc": "Add your photos, price, campus address, and phone or social handle — 100% free to publish.",
     "hiw.step2Title": "Quick Admin Review",
     "hiw.step2Desc": "Admin checks your photos and description once to keep the marketplace clean and spam-free.",
     "hiw.step3Title": "Go Live Everywhere",
-    "hiw.step3Desc": "Once approved, your item appears across all campuses automatically — no extra fee steps needed.",
-    "hiw.step4Title": "Direct Contact or Protected Pay",
-    "hiw.step4Desc": "Buyers pay 0% marketplace markup — message the seller directly or pay safely with a 4-digit Pickup Code.",
+    "hiw.step3Desc": "Once approved, your item appears across all campuses automatically.",
+    "hiw.step4Title": "Meet or Message Directly",
+    "hiw.step4Desc": "Buyers call or message sellers via social media or meet physically on campus to buy or swap.",
 
     // Bekise Services
     "services.title": "Bekise Services",

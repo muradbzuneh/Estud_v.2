@@ -31,7 +31,7 @@ export interface PlatformSettingsRecord {
 export const DEFAULT_PLATFORM_SETTINGS: PlatformSettingsRecord = {
   id: "default",
   postingFeeType: "PERCENTAGE",
-  postingFeeValue: "5.00",
+  postingFeeValue: "0.00",
   escrowFeeType: "PERCENTAGE",
   escrowFeeValue: "0.00",
   exchangeFeeType: "PERCENTAGE",
