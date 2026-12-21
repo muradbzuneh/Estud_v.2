@@ -97,10 +97,6 @@ export function MobileProductCard({
           <View style={[styles.badge, { backgroundColor: "#DC2626" }]}>
             <Text style={[styles.badgeText, { color: "#FFFFFF" }]}>SOLD</Text>
           </View>
-        ) : product.availabilityState === "PENDING" ? (
-          <View style={[styles.badge, { backgroundColor: "#D97706" }]}>
-            <Text style={[styles.badgeText, { color: "#FFFFFF" }]}>Pending</Text>
-          </View>
         ) : product.badge ? (
           <View style={[styles.badge, { backgroundColor: badgeTheme.bg }]}>
             <Text style={[styles.badgeText, { color: badgeTheme.text }]}>

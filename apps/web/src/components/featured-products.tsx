@@ -56,7 +56,7 @@ function AutoLoadMoreSentinel({
           onLoadMore();
         }
       },
-      { rootMargin: "240px" }
+      { rootMargin: "360px" }
     );
     observer.observe(el);
     return () => observer.disconnect();
@@ -219,6 +219,8 @@ export function FeaturedProducts({
 }: FeaturedProductsProps) {
   const { t } = useLanguage();
   const [favorites, setFavorites] = useState<Record<string, boolean>>({});
+  const [showAll, setShowAll] = useState(false);
+  const [pageIndex, setPageIndex] = useState(0);
   const [mapCampus, setMapCampus] = useState<string | null>(null);
 
   useEffect(() => {
@@ -346,7 +348,11 @@ export function FeaturedProducts({
     return matchesCategory && matchesSearch;
   });
 
-  const displayedList = filteredProducts;
+  const pageSize = 4;
+  const maxPage = Math.max(0, Math.ceil(filteredProducts.length / pageSize) - 1);
+  const displayedList = showAll
+    ? filteredProducts
+    : filteredProducts.slice(pageIndex * pageSize, pageIndex * pageSize + pageSize);
 
   return (
     <section id="products" className="mx-auto max-w-7xl px-4 pt-8 pb-16 sm:px-6">
@@ -365,6 +371,7 @@ export function FeaturedProducts({
             value={selectedCampusId}
             onChange={(e) => {
               setSelectedCampusId(e.target.value);
+              setPageIndex(0);
             }}
             aria-label="Filter by campus"
             className="h-9 rounded-full border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 shadow-xs focus:outline-none focus:border-[#F97316]"
@@ -377,11 +384,48 @@ export function FeaturedProducts({
             ))}
           </select>
         )}
+
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => setShowAll(!showAll)}
+            className="flex items-center gap-1.5 rounded-full bg-white border border-slate-200 px-4 py-1.5 text-xs font-bold text-slate-700 hover:border-[#F97316]/40 hover:text-[#F97316] shadow-xs transition cursor-pointer"
+          >
+            {showAll ? t("products.showLess") : t("products.viewAll")}
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+
+          {!showAll && filteredProducts.length > pageSize && (
+            <div className="flex items-center gap-1.5 pl-2 border-l border-slate-200">
+              <button
+                type="button"
+                onClick={() => setPageIndex((p) => Math.max(0, p - 1))}
+                disabled={pageIndex === 0}
+                className="flex h-7 w-7 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 hover:border-[#F97316]/40 hover:text-[#F97316] transition disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setPageIndex((p) => Math.min(maxPage, p + 1))}
+                disabled={pageIndex >= maxPage}
+                className="flex h-7 w-7 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 hover:border-[#F97316]/40 hover:text-[#F97316] transition disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
       {displayedList.length === 0 ? (
         <div className="rounded-3xl border border-dashed border-slate-300 p-12 text-center">
           <p className="text-sm font-semibold text-slate-500">{t("products.noResults")}</p>
+          <button
+            onClick={() => setShowAll(true)}
+            className="mt-3 text-xs font-bold text-[#F97316] hover:underline"
+          >
+            {t("products.clearFilters")}
+          </button>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
@@ -415,10 +459,6 @@ export function FeaturedProducts({
                   {item.availabilityState === "SOLD" ? (
                     <div className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-rose-600 px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-white shadow-xs">
                       <span>SOLD</span>
-                    </div>
-                  ) : item.availabilityState === "PENDING" ? (
-                    <div className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-amber-500 px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-white shadow-xs">
-                      <span>Payment Pending</span>
                     </div>
                   ) : item.badge ? (
                     <div

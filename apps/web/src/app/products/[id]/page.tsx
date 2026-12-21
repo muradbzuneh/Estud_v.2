@@ -537,15 +537,10 @@ export default function ProductDetailPage() {
                 )}
               </div>
 
-              {/* Availability Status Notice (SOLD / Pending) */}
+              {/* Availability Status Notice (SOLD only) */}
               {product.availabilityState === "SOLD" && (
                 <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700 font-semibold">
                   SOLD &bull; This item has already been purchased and will be removed from listings after 3 days.
-                </div>
-              )}
-              {product.availabilityState === "PENDING" && (
-                <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800 font-semibold">
-                  Payment Pending &bull; Another student has an active pending payment for this item.
                 </div>
               )}
 
@@ -554,23 +549,19 @@ export default function ProductDetailPage() {
                 {product.allowInAppP2P !== false && (
                   <button
                     type="button"
-                    disabled={product.availabilityState !== "AVAILABLE"}
+                    disabled={product.availabilityState === "SOLD"}
                     onClick={() => setIsCheckoutOpen(true)}
                     className="h-11 rounded-full bg-[#F97316] hover:bg-[#EA580C] text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                   >
                     <ShoppingBag className="h-4 w-4" />{" "}
-                    {product.availabilityState === "SOLD"
-                      ? "Sold Out"
-                      : product.availabilityState === "PENDING"
-                      ? "Payment Pending"
-                      : "Buy Now"}
+                    {product.availabilityState === "SOLD" ? "Sold Out" : "Buy Now"}
                   </button>
                 )}
 
                 {product.isExchangeEligible !== false && (
                   <button
                     type="button"
-                    disabled={product.availabilityState !== "AVAILABLE"}
+                    disabled={product.availabilityState === "SOLD"}
                     onClick={() => setIsExchangeOpen(true)}
                     className="h-11 rounded-full bg-[#EFF6FF] hover:bg-[#DBEAFE] border border-blue-200 text-[#1D4ED8] font-bold text-xs flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                   >

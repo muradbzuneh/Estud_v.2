@@ -273,33 +273,10 @@ export class ProductsService {
       },
     });
 
-    const productIds = items.map((i) => i.id);
-    const pendingOrders =
-      productIds.length > 0
-        ? await this.db.query.orders.findMany({
-            where: and(
-              inArray(orders.productId, productIds),
-              inArray(orders.status, [
-                "PAYMENT_PENDING",
-                "PAYMENT_SUBMITTED",
-                "PAYMENT_VERIFIED",
-                "IN_DELIVERY",
-                "DELIVERED",
-              ])
-            ),
-            columns: { productId: true },
-          })
-        : [];
-    const pendingProductIds = new Set(pendingOrders.map((o) => o.productId).filter(Boolean));
-
     const safeItems = items.map((item) => {
       const canShowContact = item.showSellerContact === true;
-      const availabilityState: "AVAILABLE" | "PENDING" | "SOLD" =
-        item.status === "SOLD"
-          ? "SOLD"
-          : pendingProductIds.has(item.id)
-          ? "PENDING"
-          : "AVAILABLE";
+      const availabilityState: "AVAILABLE" | "SOLD" =
+        item.status === "SOLD" ? "SOLD" : "AVAILABLE";
       return {
         ...item,
         availabilityState,
@@ -611,27 +588,8 @@ export class ProductsService {
       throw new TRPCError({ code: "NOT_FOUND", message: "Product not found." });
     }
 
-    const activeOrder = await this.db.query.orders.findFirst({
-      where: and(
-        eq(orders.productId, product.id),
-        inArray(orders.status, [
-          "PAYMENT_PENDING",
-          "PAYMENT_SUBMITTED",
-          "PAYMENT_VERIFIED",
-          "IN_DELIVERY",
-          "DELIVERED",
-          "COMPLETED",
-        ])
-      ),
-      columns: { id: true, status: true },
-    });
-
-    const availabilityState: "AVAILABLE" | "PENDING" | "SOLD" =
-      product.status === "SOLD"
-        ? "SOLD"
-        : activeOrder
-        ? "PENDING"
-        : "AVAILABLE";
+    const availabilityState: "AVAILABLE" | "SOLD" =
+      product.status === "SOLD" ? "SOLD" : "AVAILABLE";
 
     const canShowContact = product.showSellerContact === true;
 
