@@ -215,38 +215,20 @@ export default function AdminSettingsPage() {
           <Card className="border border-border">
             <CardHeader>
               <CardTitle className="text-base font-bold flex items-center gap-2">
-                <Percent className="w-4 h-4 text-primary" /> Customizable Platform Fees
+                <Percent className="w-4 h-4 text-primary" /> Seller Ad &amp; Listing Fee
               </CardTitle>
               <CardDescription className="text-xs">
-                Switch any fee between % percentage or fixed ETB (with cents) and adjust with +/- controls.
+                Set the fee charged to sellers for publishing an item ad (% or fixed ETB). Buyers contact sellers directly for free.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               {renderFeeControl(
-                "Seller Listing Posting Fee",
-                "Charged to the seller after online acceptance before the listing goes live. Buyers pay 0%.",
+                "Seller Ad / Posting Fee",
+                "Charged to the seller when publishing a listing or ad. Buyers pay 0%.",
                 postingFeeType,
                 setPostingFeeType,
                 postingFeeValue,
                 setPostingFeeValue
-              )}
-
-              {renderFeeControl(
-                "In-App P2P Escrow Fee",
-                "Optional fee applied only when buyer & seller choose in-app SafeTrade escrow (0 in Beta).",
-                escrowFeeType,
-                setEscrowFeeType,
-                escrowFeeValue,
-                setEscrowFeeValue
-              )}
-
-              {renderFeeControl(
-                "Barter / Exchange Posting Fee",
-                "Customizable fee applied to campus exchange/barter posts (can be overridden per exchange).",
-                exchangeFeeType,
-                setExchangeFeeType,
-                exchangeFeeValue,
-                setExchangeFeeValue
               )}
             </CardContent>
           </Card>
@@ -255,10 +237,10 @@ export default function AdminSettingsPage() {
             <Card className="border border-border">
               <CardHeader>
                 <CardTitle className="text-base font-bold flex items-center gap-2">
-                  <CreditCard className="w-4 h-4 text-emerald-600" /> Platform Receiving Accounts &amp; Escrow Window
+                  <CreditCard className="w-4 h-4 text-emerald-600" /> Platform Receiving Accounts
                 </CardTitle>
                 <CardDescription className="text-xs">
-                  Official accounts displayed for Telebirr &amp; CBE posting fee and SafeTrade transfers
+                  Official Telebirr &amp; CBE accounts displayed to sellers for Ad / Posting Fee transfers
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -276,19 +258,6 @@ export default function AdminSettingsPage() {
                     value={cbeAccount}
                     onChange={(e) => setCbeAccount(e.target.value)}
                   />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-muted-foreground">P2P Handover Escrow Window (Hours)</label>
-                  <Input
-                    type="number"
-                    min="1"
-                    value={escrowTimeout}
-                    onChange={(e) => setEscrowTimeout(e.target.value)}
-                  />
-                  <p className="text-[11px] text-muted-foreground">
-                    Time window for buyer/seller handover PIN confirmation before escalation.
-                  </p>
                 </div>
               </CardContent>
             </Card>

@@ -679,7 +679,7 @@ export function MobileProductDetailModal() {
                 </View>
               )}
 
-              {/* Primary Action Buttons: Buy Now + Swap */}
+              {/* Primary Action Buttons: Direct Seller Contact & Physical/Social Meetup */}
               <View style={styles.bottomBar}>
                 <TouchableOpacity
                   onPress={() => toggleFavorite(selectedProduct.id)}
@@ -692,48 +692,86 @@ export function MobileProductDetailModal() {
                   />
                 </TouchableOpacity>
 
-                <TouchableOpacity
-                  disabled={selectedProduct.availabilityState === "SOLD"}
-                  onPress={handleOpenExchange}
-                  activeOpacity={0.85}
-                  style={[
-                    styles.exchangeBtn,
-                    {
-                      backgroundColor: "#EFF6FF",
-                      borderColor: "#2563EB",
-                      opacity: selectedProduct.availabilityState === "SOLD" ? 0.45 : 1,
-                    },
-                  ]}
-                >
-                  <Repeat size={16} color="#2563EB" />
-                  <Text style={[styles.exchangeBtnText, { color: "#2563EB" }]}>
-                    {language === "am" ? "ልውውጥ" : "Swap"}
-                  </Text>
-                </TouchableOpacity>
-
-                {selectedProduct.allowInAppP2P !== false && (
+                {selectedProduct.sellerContactHandle ? (
                   <TouchableOpacity
                     disabled={selectedProduct.availabilityState === "SOLD"}
-                    onPress={handleProceedToCheckout}
-                    activeOpacity={0.88}
+                    onPress={() => {
+                      const raw = selectedProduct.sellerContactHandle || "";
+                      const url = raw.startsWith("http")
+                        ? raw
+                        : `https://t.me/${raw.replace(/^@/, "")}`;
+                      Linking.openURL(url);
+                    }}
+                    activeOpacity={0.85}
                     style={[
-                      styles.buyBtn,
+                      styles.exchangeBtn,
                       {
-                        backgroundColor: colors.primary,
+                        backgroundColor: "#EFF6FF",
+                        borderColor: "#2563EB",
                         opacity: selectedProduct.availabilityState === "SOLD" ? 0.45 : 1,
                       },
                     ]}
                   >
-                    <Text style={styles.buyBtnText} numberOfLines={1}>
-                      {selectedProduct.availabilityState === "SOLD"
-                        ? "Sold Out"
+                    <MessageCircle size={16} color="#2563EB" />
+                    <Text style={[styles.exchangeBtnText, { color: "#2563EB" }]}>
+                      {selectedProduct.isExchangeEligible
+                        ? language === "am"
+                          ? "መልዕክት / ልውውጥ"
+                          : "Message / Swap"
                         : language === "am"
-                        ? "አሁን ግዛ"
-                        : "Buy Now"}
+                        ? "መልዕክት"
+                        : "Message"}
                     </Text>
-                    <ArrowRight size={15} color="#FFFFFF" />
                   </TouchableOpacity>
-                )}
+                ) : selectedProduct.isExchangeEligible ? (
+                  <View
+                    style={[
+                      styles.exchangeBtn,
+                      {
+                        backgroundColor: "#EFF6FF",
+                        borderColor: "#2563EB",
+                        opacity: selectedProduct.availabilityState === "SOLD" ? 0.45 : 1,
+                      },
+                    ]}
+                  >
+                    <Repeat size={15} color="#2563EB" />
+                    <Text style={[styles.exchangeBtnText, { color: "#2563EB" }]}>
+                      {language === "am" ? "በመገናኘት ልውውጥ" : "Swap by Meet"}
+                    </Text>
+                  </View>
+                ) : null}
+
+                <TouchableOpacity
+                  disabled={selectedProduct.availabilityState === "SOLD"}
+                  onPress={() => {
+                    if (selectedProduct.sellerContactPhone) {
+                      Linking.openURL(`tel:${selectedProduct.sellerContactPhone}`);
+                    } else if (selectedProduct.sellerContactAddress) {
+                      handleCopyAccount(selectedProduct.sellerContactAddress);
+                    }
+                  }}
+                  activeOpacity={0.88}
+                  style={[
+                    styles.buyBtn,
+                    {
+                      backgroundColor: colors.primary,
+                      opacity: selectedProduct.availabilityState === "SOLD" ? 0.45 : 1,
+                    },
+                  ]}
+                >
+                  <Phone size={15} color="#FFFFFF" />
+                  <Text style={styles.buyBtnText} numberOfLines={1}>
+                    {selectedProduct.availabilityState === "SOLD"
+                      ? "Sold Out"
+                      : selectedProduct.sellerContactPhone
+                      ? language === "am"
+                        ? "ሻጩን ይደውሉ"
+                        : "Call Seller"
+                      : language === "am"
+                      ? "አድራሻ ቅዳ"
+                      : "Copy Address"}
+                  </Text>
+                </TouchableOpacity>
               </View>
 
               {/* Formal E-Commerce Suggested Products Strip */}

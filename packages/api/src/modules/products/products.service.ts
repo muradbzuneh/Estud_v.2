@@ -280,7 +280,6 @@ export class ProductsService {
     });
 
     const safeItems = items.map((item) => {
-      const canShowContact = item.showSellerContact === true || Boolean(item.sellerContactPhone);
       const availabilityState: "AVAILABLE" | "SOLD" =
         item.status === "SOLD" ? "SOLD" : "AVAILABLE";
       return {
@@ -293,25 +292,22 @@ export class ProductsService {
         seller: item.seller
           ? {
               ...item.seller,
-              phoneNumber: canShowContact ? item.seller.phoneNumber : null,
+              phoneNumber: item.seller.phoneNumber || null,
               credentials: item.seller.credentials
                 ? {
                     ...item.seller.credentials,
-                    telegramHandle: canShowContact ? item.seller.credentials.telegramHandle : null,
-                    whatsappNumber: canShowContact ? item.seller.credentials.whatsappNumber : null,
+                    telegramHandle: item.seller.credentials.telegramHandle || null,
+                    whatsappNumber: item.seller.credentials.whatsappNumber || null,
                   }
                 : null,
             }
           : null,
-        sellerContactPhone: canShowContact
-          ? item.sellerContactPhone || item.seller?.phoneNumber || null
-          : null,
-        sellerContactHandle: canShowContact
-          ? item.sellerContactHandle ||
-            item.seller?.credentials?.telegramHandle ||
-            item.seller?.credentials?.whatsappNumber ||
-            null
-          : null,
+        sellerContactPhone: item.sellerContactPhone || item.seller?.phoneNumber || null,
+        sellerContactHandle:
+          item.sellerContactHandle ||
+          item.seller?.credentials?.telegramHandle ||
+          item.seller?.credentials?.whatsappNumber ||
+          null,
         sellerContactAddress:
           item.sellerContactAddress || item.campus?.name || "Wollo University (KIOT Campus)",
         images: (item.images || []).map((img) => ({
@@ -598,8 +594,6 @@ export class ProductsService {
     const availabilityState: "AVAILABLE" | "SOLD" =
       product.status === "SOLD" ? "SOLD" : "AVAILABLE";
 
-    const canShowContact = product.showSellerContact === true || Boolean(product.sellerContactPhone);
-
     return {
       ...product,
       availabilityState,
@@ -609,25 +603,22 @@ export class ProductsService {
       seller: product.seller
         ? {
             ...product.seller,
-            phoneNumber: canShowContact ? product.seller.phoneNumber : null,
+            phoneNumber: product.seller.phoneNumber || null,
             credentials: product.seller.credentials
               ? {
                   ...product.seller.credentials,
-                  telegramHandle: canShowContact ? product.seller.credentials.telegramHandle : null,
-                  whatsappNumber: canShowContact ? product.seller.credentials.whatsappNumber : null,
+                  telegramHandle: product.seller.credentials.telegramHandle || null,
+                  whatsappNumber: product.seller.credentials.whatsappNumber || null,
                 }
               : null,
           }
         : null,
-      sellerContactPhone: canShowContact
-        ? product.sellerContactPhone || product.seller?.phoneNumber || null
-        : null,
-      sellerContactHandle: canShowContact
-        ? product.sellerContactHandle ||
-          product.seller?.credentials?.telegramHandle ||
-          product.seller?.credentials?.whatsappNumber ||
-          null
-        : null,
+      sellerContactPhone: product.sellerContactPhone || product.seller?.phoneNumber || null,
+      sellerContactHandle:
+        product.sellerContactHandle ||
+        product.seller?.credentials?.telegramHandle ||
+        product.seller?.credentials?.whatsappNumber ||
+        null,
       sellerContactAddress:
         product.sellerContactAddress || product.campus?.name || "Wollo University (KIOT Campus)",
     };

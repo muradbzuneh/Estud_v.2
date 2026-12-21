@@ -72,7 +72,7 @@ export default function SellPage() {
   const [showSellerContact, setShowSellerContact] = useState(true);
   const [sellerContactPhone, setSellerContactPhone] = useState("");
   const [sellerContactHandle, setSellerContactHandle] = useState("");
-  const [allowInAppP2P, setAllowInAppP2P] = useState(true);
+  const [allowInAppP2P] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [feePayMethod] = useState<"MANUAL">("MANUAL");
   const [feeChannel, setFeeChannel] = useState<"TELEBIRR" | "CBE_TRANSFER">("TELEBIRR");
@@ -590,13 +590,6 @@ export default function SellPage() {
                         </div>
                       </div>
                     )}
-
-                    <CleanCircleCheck
-                      accent="emerald"
-                      checked={allowInAppP2P}
-                      label="Allow Protected Online Checkout"
-                      onChange={() => setAllowInAppP2P((v) => !v)}
-                    />
                   </div>
 
                   {estimatedPostingFee > 0 && (

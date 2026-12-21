@@ -34,7 +34,7 @@ export default function ActivityPage() {
   const isSignedIn = Boolean(session?.user);
   const [activeTab, setActiveTab] = useState<
     "purchases" | "sales" | "exchanges" | "credentials"
-  >("purchases");
+  >("sales");
   const [showPin, setShowPin] = useState<Record<string, boolean>>({});
   const [copiedPin, setCopiedPin] = useState<string | null>(null);
   const [completedOrderIds, setCompletedOrderIds] = useState<Record<string, boolean>>({});

@@ -61,7 +61,7 @@ export function ActivityScreen() {
     t,
     language,
   } = useApp();
-  const [filter, setFilter] = useState<"active" | "listings" | "exchanges" | "completed">("active");
+  const [filter, setFilter] = useState<"active" | "listings" | "exchanges" | "completed">("listings");
   const [showAllOrders, setShowAllOrders] = useState(false);
   const [showAllListings, setShowAllListings] = useState(false);
   const [showAllExchanges, setShowAllExchanges] = useState(false);
