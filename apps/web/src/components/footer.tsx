@@ -101,6 +101,11 @@ export function Footer() {
                 </Link>
               </li>
               <li>
+                <Link href={"/waitlist" as any} className="hover:text-[#F97316] transition font-semibold">
+                  Campus Waitlist
+                </Link>
+              </li>
+              <li>
                 <Link href="/sell" className="hover:text-[#F97316] transition">
                   Seller Fee Policy
                 </Link>
