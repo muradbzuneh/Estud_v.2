@@ -20,6 +20,7 @@
     "jose": "^5.9.6",
     "resend": "^6.37.0",
     "superjson": "^2.2.2",
+    "waitkit": "^1.1.0",
     "zod": "^3.24.2"
   },
   "devDependencies": {
