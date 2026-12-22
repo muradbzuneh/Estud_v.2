@@ -4,6 +4,7 @@ export * from "./core/audit";
 export * from "./core/txsure";
 export * from "./core/txsure-webhook";
 export * from "./core/waitkit";
+export * from "./core/telegram";
 export * from "./root";
 
 // Re-export all module schemas for mobile and web forms

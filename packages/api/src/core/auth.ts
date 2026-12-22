@@ -10,6 +10,8 @@ import {
   verifications,
 } from "@estud/db";
 import { syncUserToTxsureCustomer } from "./txsure";
+import { joinWaitkitWaitlist } from "./waitkit";
+import { sendTelegramNewUserAlert } from "./telegram";
 
 const resend = new Resend(process.env.RESEND_API_KEY || "re_dummy_key_for_dev");
 
@@ -153,19 +155,36 @@ export const auth = betterAuth({
     user: {
       create: {
         after: async (user) => {
-          await syncUserToTxsureCustomer({
-            id: user.id,
-            email: user.email,
-            name: user.name,
-            phoneNumber:
-              typeof (user as Record<string, unknown>).phoneNumber === "string"
-                ? ((user as Record<string, unknown>).phoneNumber as string)
-                : null,
-            role:
-              typeof (user as Record<string, unknown>).role === "string"
-                ? ((user as Record<string, unknown>).role as string)
-                : "student",
-          });
+          const phone =
+            typeof (user as Record<string, unknown>).phoneNumber === "string"
+              ? ((user as Record<string, unknown>).phoneNumber as string)
+              : null;
+
+          await Promise.allSettled([
+            syncUserToTxsureCustomer({
+              id: user.id,
+              email: user.email,
+              name: user.name,
+              phoneNumber: phone,
+              role:
+                typeof (user as Record<string, unknown>).role === "string"
+                  ? ((user as Record<string, unknown>).role as string)
+                  : "student",
+            }),
+            joinWaitkitWaitlist({
+              email: user.email,
+              name: user.name,
+              source: "bekise-signup",
+            }).catch((err) => {
+              console.warn("[Auth] WaitKit sync skipped:", err instanceof Error ? err.message : err);
+            }),
+            sendTelegramNewUserAlert({
+              name: user.name,
+              email: user.email,
+              phone,
+              source: "bekise-signup",
+            }),
+          ]);
         },
       },
     },

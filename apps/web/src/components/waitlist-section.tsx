@@ -81,7 +81,7 @@ export function WaitlistSection() {
   };
 
   return (
-    <div className="rounded-3xl border border-slate-200/80 bg-white p-6 sm:p-10 shadow-sm">
+    <div className="mx-auto max-w-xl rounded-2xl border border-slate-200/80 bg-white p-6 sm:p-8 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div className="inline-flex items-center gap-2 rounded-full bg-orange-50 border border-orange-200/70 px-3 py-1 text-xs font-bold text-[#F97316]">
           <Sparkles className="h-3.5 w-3.5" />
@@ -138,7 +138,7 @@ export function WaitlistSection() {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Abebe Bikila"
-                className="w-full h-11 rounded-full border border-slate-200 bg-[#F8FAFC] px-4 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#F97316] focus:bg-white focus:outline-none"
+                className="w-full h-10 rounded-xl border border-slate-200 bg-[#F8FAFC] px-3.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#F97316] focus:bg-white focus:outline-none"
               />
             </div>
 
@@ -153,9 +153,9 @@ export function WaitlistSection() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="student@university.edu.et"
-                  className="w-full h-11 rounded-full border border-slate-200 bg-[#F8FAFC] pl-10 pr-4 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#F97316] focus:bg-white focus:outline-none"
+                  className="w-full h-10 rounded-xl border border-slate-200 bg-[#F8FAFC] pl-9 pr-3.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#F97316] focus:bg-white focus:outline-none"
                 />
-                <Mail className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Mail className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               </div>
             </div>
           </div>
@@ -167,7 +167,7 @@ export function WaitlistSection() {
             <select
               value={campus}
               onChange={(e) => setCampus(e.target.value)}
-              className="w-full h-11 rounded-full border border-slate-200 bg-[#F8FAFC] px-4 text-xs font-medium text-slate-800 focus:border-[#F97316] focus:bg-white focus:outline-none"
+              className="w-full h-10 rounded-xl border border-slate-200 bg-[#F8FAFC] px-3.5 text-xs font-medium text-slate-800 focus:border-[#F97316] focus:bg-white focus:outline-none"
             >
               {UPCOMING_CAMPUSES.map((c) => (
                 <option key={c} value={c}>
@@ -180,7 +180,7 @@ export function WaitlistSection() {
           <button
             type="submit"
             disabled={isSubmitting}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full bg-[#F97316] hover:bg-[#EA580C] px-7 h-11 text-xs font-bold text-white shadow-sm transition cursor-pointer disabled:opacity-60"
+            className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#F97316] hover:bg-[#EA580C] px-6 h-10 text-xs font-bold text-white shadow-sm transition cursor-pointer disabled:opacity-60"
           >
             {isSubmitting ? (
               <>

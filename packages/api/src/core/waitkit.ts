@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { WaitKit, DEFAULT_BASE_URL } from "waitkit";
 import { createHttpClient } from "@estud/db";
 import { recordAuditLog } from "./audit";
+import { sendTelegramNewUserAlert } from "./telegram";
 
 export interface WaitkitJoinInput {
   email: string;
@@ -172,6 +173,15 @@ export async function handleWaitkitWebhookRequest(req: Request): Promise<Respons
   const eventName = String(payload.event || payload.type || "waitkit.event");
   const data = (payload.data as Record<string, unknown>) || {};
   const subscriberEmail = typeof data.email === "string" ? data.email : undefined;
+  const subscriberName = typeof data.name === "string" ? data.name : undefined;
+
+  if (subscriberEmail) {
+    await sendTelegramNewUserAlert({
+      name: subscriberName,
+      email: subscriberEmail,
+      source: typeof data.source === "string" ? data.source : `waitkit:${eventName}`,
+    });
+  }
 
   try {
     const db = createHttpClient();
